@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capybara Springs — painel</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    color: #594132;
+    background: #dfebd6;
+    min-height: 100dvh;
+  }
+  button, input { font: inherit; }
+  button { border: 0; cursor: pointer; touch-action: manipulation; color: inherit; }
+  button:focus-visible { outline: 3px solid #d98939; }
+  button:disabled { opacity: .48; }
+  .wrap { width: min(100%, 480px); margin: 0 auto; padding: 20px 16px 40px; }
+  .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .17em; color: #b58a65; margin: 0; text-transform: uppercase; }
+  h1 { font-size: 34px; line-height: 1.05; margin: 8px 0 10px; letter-spacing: -.03em; }
+  h1 em { font-style: normal; color: #d07835; }
+  .summary { font-size: 19px; font-weight: 800; margin: 0 0 6px; }
+  .summary.ok { color: #5b7d3c; }
+  .summary.warn { color: #b0412e; }
+  .stale { font-size: 13px; font-weight: 700; color: #8b5e2f; background: #fbf0d6; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; }
+  .card {
+    background: #fff9ec;
+    border: 1px solid #fff;
+    border-radius: 28px;
+    box-shadow: 0 10px 30px #47301f33;
+    padding: 20px;
+    margin-top: 16px;
+  }
+  .card h2 { font-size: 18px; margin: 0 0 14px; }
+  .meter { margin-bottom: 16px; }
+  .meter:last-child { margin-bottom: 0; }
+  .meter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .meter-head span { font-size: 14px; font-weight: 700; color: #8b745f; }
+  .meter-head b { font-size: 15px; text-align: right; }
+  .bar { height: 14px; border-radius: 999px; background: #efdfc8; overflow: hidden; }
+  .fill { height: 100%; width: 0%; background: #8fbf6f; border-radius: 999px; transition: width .4s ease; }
+  .fill.hot { background: #d98939; }
+  .fill.over { background: #c65d4a; }
+  #chart { width: 100%; height: 120px; display: block; }
+  #chart .line { fill: none; stroke: #d77e36; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  #chart .area { fill: #d77e3640; stroke: none; }
+  #chart .base { stroke: #dfc9aa; stroke-width: 1; }
+  #chart .dot { fill: #d77e36; }
+  .rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .room {
+    background: #fffefa;
+    border: 1px solid #dfc9aa;
+    border-radius: 16px;
+    padding: 12px 14px;
+  }
+  .room-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .room-name { font-weight: 800; overflow-wrap: anywhere; }
+  .room-meta { font-size: 13px; color: #8b745f; font-weight: 700; margin-top: 3px; }
+  .remove {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background: #f3e4c8;
+    color: #a34d3d;
+    font-weight: 800;
+  }
+  .confirm { margin-top: 12px; border-top: 1px solid #efdfc8; padding-top: 12px; }
+  .confirm p { margin: 0 0 10px; font-weight: 700; color: #a34d3d; }
+  .confirm-row { display: flex; gap: 10px; }
+  .confirm-row button { flex: 1; min-height: 48px; border-radius: 13px; font-weight: 800; }
+  .confirm-yes { background: #c65d4a; color: white; }
+  .confirm-no { background: #f3e4c8; color: #7a5a3c; }
+  .empty, .updated { color: #ad947c; font-size: 13px; }
+  .updated { margin-top: 16px; text-align: center; }
+  .room-message { color: #a34d3d; font-weight: 700; font-size: 14px; margin: 12px 0 0; min-height: 1em; }
+  .room-message.ok { color: #5b7d3c; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="eyebrow">Capybara Springs</p>
+  <h1>O jogo está <em>bem?</em></h1>
+  <p id="summary" class="summary ok" role="status">Carregando…</p>
+  <p id="stale" class="stale" hidden>Não consegui atualizar agora. Mostrando os dados de antes.</p>
+
+  <section class="card" aria-label="Como está o jogo">
+    <div class="meter">
+      <div class="meter-head"><span>Jogadores agora</span><b id="playersValue">—</b></div>
+      <div class="bar" aria-hidden="true"><div id="playersFill" class="fill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Processador</span><b id="cpuValue">—</b></div>
+      <div class="bar" aria-hidden="true"><div id="cpuFill" class="fill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Memória</span><b id="memoryValue">—</b></div>
+      <div class="bar" aria-hidden="true"><div id="memoryFill" class="fill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Disco</span><b id="diskValue">—</b></div>
+      <div class="bar" aria-hidden="true"><div id="diskFill" class="fill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Tráfego do mês</span><b id="trafficValue">—</b></div>
+      <div class="bar" aria-hidden="true"><div id="trafficFill" class="fill"></div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Jogadores nas últimas 24 horas">
+    <h2>Jogadores nas últimas 24 horas</h2>
+    <svg id="chart" viewBox="0 0 320 120" role="img" aria-label="Gráfico de jogadores nas últimas 24 horas"></svg>
+    <p id="chartEmpty" class="empty">Ainda não há histórico.</p>
+  </section>
+
+  <section class="card" aria-label="Salas">
+    <h2>Salas</h2>
+    <ul id="rooms" class="rooms"></ul>
+    <p id="roomsEmpty" class="empty">Nenhuma sala.</p>
+    <p id="roomMessage" class="room-message"></p>
+  </section>
+
+  <p id="updated" class="updated"></p>
+</main>
+<script src="/admin/admin.js" defer></script>
+</body>
+</html>

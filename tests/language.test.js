@@ -44,8 +44,18 @@ test('messages in the client code are Portuguese', async () => {
   assert.ok(sentences(await read('client/rooms.js')).length > 25);
 });
 
+test('the admin page and its script are Portuguese', async () => {
+  const html = await read('server/admin.html');
+  assert.match(html, /<html lang="pt-BR">/);
+  const body = html.slice(html.indexOf('<body>')).replace(/<script[\s\S]*?<\/script>/g, '');
+  const texts = [...body.replace(/<[^>]+>/g, '\n').split('\n'), ...[...body.matchAll(/(?:aria-label|alt|title)="([^"]*)"/g)].map((m) => m[1])].filter(Boolean);
+  assert.ok(texts.length > 10);
+  assert.deepEqual(english(texts), []);
+  assert.deepEqual(english(sentences(await read('server/admin-page.js'))), []);
+});
+
 test('terminal messages and the README are Portuguese', async () => {
-  for (const file of ['server/server.js', 'server/app.js', 'server/room.js', 'server/rooms.js', 'server/files.js']) {
+  for (const file of ['server/server.js', 'server/app.js', 'server/room.js', 'server/rooms.js', 'server/files.js', 'server/admin.js', 'server/usage.js', 'server/admin-page.js']) {
     // what log(), print and why say, whatever their first letter; developers' errors about the code itself may stay English
     const said = [...(await read(file)).matchAll(/(?:log\('[\w-]+', |leaveAlone\([\w.]+, |console\.\w+\(|stdout\.write\(\s*|why: |SAVE_\w+: |why \?\? |basename\(file\)\} )(['"`]?)((?:\\.|(?!\1)[^\\\n])+)\1/g)]
       .map((m) => m[2].replace(/\$\{[^}]*\}/g, '…'));
