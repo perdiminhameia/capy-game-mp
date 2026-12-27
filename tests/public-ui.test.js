@@ -61,6 +61,8 @@ test('friendly join errors', async () => {
     for (const [code, text] of Object.entries({ crowded: 'muita gente', wait: 'Muitas tentativas', full: 'está cheia', room: 'não existe mais' })) {
       t.joinError = { code };
       await t.page.goto(new URL(`/?room=${first.id}`, t.page.url()).href);
+      await t.page.waitForFunction(() => document.querySelector('#play').textContent.includes('Lua'));
+      if (code === 'room') t.setRooms([]);
       await t.page.locator('#play').click();
       await t.page.waitForFunction(() => !document.querySelector('#start').hidden && document.querySelector('#roomMessage').textContent.length > 0);
       assert.ok((await t.page.locator('#roomMessage').innerText()).includes(text));
@@ -142,7 +144,16 @@ test('what the server says stays: an update, a full room and a room that is gone
     await t.page.waitForTimeout(6000); // the next lookup has failed meanwhile
     assert.match(await t.page.locator('#roomMessage').innerText(), /está cheia/);
     await tap('room', 'não existe mais');
-    assert.deepEqual(await t.page.evaluate(() => JSON.parse(localStorage.getItem('myRooms')).map(r => r.id)), [second.id]);
+    const kept = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('myRooms')).map(r => r.id));
+    assert.deepEqual(await kept(), [first.id, second.id], 'only a lookup lets go of a room');
+    await t.page.unroute('**/api/rooms/find');
+    await tap('room', 'Não consegui abrir essa sala agora'); // it exists, but the server cannot open it
+    assert.deepEqual(await kept(), [first.id, second.id]);
+    t.setRooms([second]);
+    await tap('room', 'não existe mais');
+    await t.page.waitForFunction(() => JSON.parse(localStorage.getItem('myRooms')).length === 1);
+    assert.deepEqual(await kept(), [second.id]);
+    await tap('bad', 'Não deu para entrar');
     t.joinError = { code: 'version' };
     await t.page.locator('#play').click();
     await t.page.waitForSelector('#error:visible');

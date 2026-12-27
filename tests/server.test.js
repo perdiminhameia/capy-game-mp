@@ -1213,7 +1213,7 @@ test('slow client: skipped snapshot events are queued for that socket', async (t
     monoMs += 1000; // mono-driven loop: advance before the first snapshot can appear
     await c.coll.next((m) => m.t === 'snap', 3000, 'initial snap');
     c.ws._socket.pause();
-    for (let i = 0; i < 30; i++) { monoMs += 1000; await sleep(25); }
+    for (let i = 0; i < 150; i++) { monoMs += 1000; await sleep(20); } // enough to fill also large socket buffers
     c.ws._socket.resume();
     let found = null;
     const drainDeadline = Date.now() + 10_000;

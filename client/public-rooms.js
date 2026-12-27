@@ -77,6 +77,8 @@ export class PublicRooms {
           $('roomMessage').textContent = 'Essa sala não existe mais. Você pode começar outra.';
           try { history.replaceState(null, '', location.pathname); } catch {}
         }
+        if (this.refused && found.some(r => r.id === this.refused)) $('roomMessage').textContent = 'Não consegui abrir essa sala agora. Tente de novo mais tarde.';
+        this.refused = null;
         this.found = found;
         this.lookupWorked();
       } catch {
@@ -162,13 +164,8 @@ export class PublicRooms {
   }
   forget(id) { this.list = this.read().filter(r => r.id !== id); this.save(); }
   showJoinError({ code, room }) {
-    if (code === 'room') { // the server knows: no need to look it up
-      this.forget(room);
-      if (this.invite === room) {
-        this.invite = null;
-        try { history.replaceState(null, '', location.pathname); } catch {}
-      }
-    }
+    // Gone, or only not to be opened right now: this phone may hold the family's only link, so nothing but a lookup lets go of it.
+    this.refused = code === 'room' ? room : null;
     $('error').hidden = true;
     $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
     this.render();

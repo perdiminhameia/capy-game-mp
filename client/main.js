@@ -120,6 +120,7 @@ function startGame({ room = null, code = null } = {}) {
   net = new Net(join, (m) => {
     if (m.t === "err") {
       clearTimeout(welcomeTimer); welcomeTimer = null; // an answer came: it says what is wrong
+      if (m.code === "bad" && publicMode && !pid) returnToStart({ code: "bad", room });
       if (m.code === "crowded") returnToStart({ code: "crowded", room });
       if (m.code === "full") returnToStart({ code: "full", room });
       if (m.code === "room") returnToStart({ code: "room", room });
