@@ -395,6 +395,7 @@ small {
 }
 #emotes {
   position: absolute;
+  z-index: 3; /* above the guide's arrow */
   right: 18px;
   bottom: 80px;
   background: #fff9ec;
