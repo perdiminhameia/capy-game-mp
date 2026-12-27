@@ -34,6 +34,7 @@ SIGTERM saves everything and exits, as at home.
 - `join` needs `room`; `name` must be in `PLAYER_NAMES`. New error codes: `crowded` (`MAX_ONLINE` players are playing), and `wait` for too many tries. After both the server closes the socket.
 - `welcome.you` is not the `id` the phone sent but a hash of it: the others in a room see only the hash, so they cannot take over somebody's seat with it. `code` and `lan` are null.
 - A room removed by the owner while people play: they get `{t:'err', code:'room'}` and are disconnected.
+  They play on until its folder has moved; what they do in those last moments is not in the copy in `deleted/`.
 - Snapshots are compressed (permessage-deflate, level 1, windows of 13 bits, memLevel 7, threshold 512, context kept).
 
 ## Rooms on disk and in memory
@@ -43,13 +44,17 @@ SIGTERM saves everything and exits, as at home.
 - A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
   Only when the folder `rooms/` itself cannot be read the server does not start: every phone would hear that its room is gone, and forget it.
 - Nobody played for 30 days: the room is removed (moved to `deleted/`). A room in which nobody ever played: after 1 day. Never a room with players, never one whose times cannot be read.
+  The times come from `save.json` and `save.bak.json`, the newest counts, and are read again right before a room is moved. When one of the files is there but
+  unusable, the room stays. After a day or more without play, the save that says "played now" (`playedAt`) is on disk before the first `welcome`, unless that takes over 2 s or fails.
   Checked at the start and every hour. What is in `deleted/` for 7 days is erased.
 
 ## Limits (all in memory; every number in one table in `server/limits.js`)
 - Address: the socket's; only when the socket comes from loopback (our proxy) the **last** entry of `X-Forwarded-For`. IPv6 counts by /64. People in one restaurant share an address, so limits
   per address are generous and a limit reached by one address never affects another.
-- Per address: 40 open sockets; 20 new rooms per hour and 60 per day; HTTP 400 at once, refilled 20/s; joins 60 at once, refilled 1/s. All addresses together: 300 new rooms per hour.
-- Sockets: 200 open in total; one that has not joined after 10 s is closed; more than 60 messages/s (120 at once) are dropped, after 600 dropped the socket is closed.
+- Per address: 40 open sockets; 20 new rooms per hour and 60 per day; HTTP 1500 at once, refilled 40/s; joins 60 at once, refilled 1/s. All addresses together: 300 new rooms per hour.
+- Sockets: 200 open in total; one that has not joined after 10 s is closed; more than 60 messages/s (120 at once) are dropped, after 600 dropped the socket is closed; ping and pong frames count too.
+  One that does not read is cut off: more than 256 KB waiting to be sent, or 1000 messages from it while there was always something waiting (small answers take
+  far more memory than their bytes). A socket we close is cut off after 2 s if it does not answer.
 - The tables of addresses are bounded and forget the ones not seen for a day.
 
 ## Admin

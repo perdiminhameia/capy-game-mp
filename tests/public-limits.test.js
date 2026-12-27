@@ -35,12 +35,12 @@ test('X-Forwarded-For is believed only from loopback, and only its last entry', 
 
 test('requests and joins: a burst, a refill, and every address by itself', () => {
   const { clock, limits } = setUp();
-  for (let i = 0; i < 400; i++) assert.equal(limits.request('a'), 0);
+  for (let i = 0; i < 1500; i++) assert.equal(limits.request('a'), 0);
   assert.equal(limits.request('a'), 1);
   assert.equal(limits.request('b'), 0, 'somebody else notices nothing');
   assert.equal(limits.join('a'), 0, 'joins are counted by themselves');
   clock.t += 1000;
-  for (let i = 0; i < 20; i++) assert.equal(limits.request('a'), 0);
+  for (let i = 0; i < 40; i++) assert.equal(limits.request('a'), 0);
   assert.equal(limits.request('a'), 1);
   for (let i = 0; i < 60; i++) assert.equal(limits.join('b'), 0);
   assert.equal(limits.join('b'), 1);

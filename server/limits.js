@@ -10,7 +10,7 @@ export const LIMITS = {
   // one address: people in one restaurant share it
   socketsPerAddress: 40,
   roomsPerAddress: [{ count: 20, ms: HOUR }, { count: 60, ms: DAY }],
-  requests: { burst: 400, perSecond: 20 },
+  requests: { burst: 1500, perSecond: 40 }, // a phone opening the page makes about 30
   joins: { burst: 60, perSecond: 1 },
   // all addresses together
   newRooms: [{ count: 300, ms: HOUR }],
@@ -20,6 +20,10 @@ export const LIMITS = {
   joinWithinMs: 10_000,
   messages: { burst: 120, perSecond: 60 },
   droppedMessages: 600,
+  bufferedBytes: 256 * 1024, // waiting to be sent to somebody who does not read
+  unreadAnswers: 1_000, // small answers take ten times their bytes: how many messages while our side never gets empty
+  checkEveryMs: 1_000,
+  closeWithinMs: 2_000, // after that a socket we close is cut off, whatever the other side says
   // the table of addresses
   addresses: 10_000,
   forgetMs: DAY,

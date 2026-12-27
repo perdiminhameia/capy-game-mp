@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 import { MAX_PLAYERS } from '../shared/config.js';
-import { createRoom, isFiniteNumber } from './room.js';
+import { createRoom, isFiniteNumber, isSave } from './room.js';
 import { createRoomFolders } from './rooms.js';
 import { readPatiently } from './files.js';
 import { turnAway } from './app.js';
@@ -14,6 +14,7 @@ const DAY = 24 * HOUR;
 const KEEP_PLAYED_MS = 30 * DAY;
 const KEEP_UNPLAYED_MS = DAY;
 const KEEP_DELETED_MS = 7 * DAY;
+const MARK_WITHIN_MS = 2_000;
 const READERS = 64; // files read at the same time at the start
 const ID_LENGTH = 16;
 const ID_IN_TEXT_RE = /(?<![a-z0-9])[a-z0-9]{16}(?![a-z0-9])/g;
@@ -31,7 +32,8 @@ export async function createPublicRooms({
   const log = createLog(null);
   const folders = createRoomFolders({ dataDir, idLength: ID_LENGTH, now, fsp, log });
   // id -> {id, ref, name, madeAt, lastPlayedAt: ms | null (never) | undefined (cannot be read),
-  //   room: its state while in memory, opening, deletion: promises while under way}
+  //   room: its state while in memory, onDiskAt: what lastPlayedAt would be after a crash, as far as known (set while in memory),
+  //   opening, marking, deletion: promises while under way}
   const rooms = new Map();
   const refs = new Map(); // ref -> the same entries
   const seats = new Map(); // player id -> {entry, socket, turn}: everybody who plays, each in one room
@@ -44,7 +46,7 @@ export async function createPublicRooms({
   const timers = [];
 
   function add({ id, name, madeAt }, lastPlayedAt) {
-    const entry = { id, ref: refOf(id), name, madeAt, lastPlayedAt, room: null, opening: null, deletion: null };
+    const entry = { id, ref: refOf(id), name, madeAt, lastPlayedAt, room: null, onDiskAt: null, opening: null, marking: null, deletion: null };
     rooms.set(id, entry);
     refs.set(entry.ref, entry);
   }
@@ -57,20 +59,29 @@ export async function createPublicRooms({
   }
 
   // ---- The start -----------------------------------------------------------
-  // Every room is saved as soon as somebody comes in, so its save files tell whether and when it was played.
+  // Every room is saved as soon as somebody comes in, so its save files tell whether and when it was played: the newest time
+  // counts. One file that is there but no use makes the answer unknown, whatever the other says.
   async function readLastPlayed(id) {
+    let newest = null;
     try {
       for (const file of ['save.json', 'save.bak.json']) {
         const text = await readPatiently(() => fsp.readFile(path.join(folders.of(id), file), 'utf8'));
         if (text === null) continue;
-        const { savedAt, emptySince } = JSON.parse(text);
-        const at = isFiniteNumber(emptySince) ? emptySince : savedAt;
-        return isFiniteNumber(at) ? at : undefined;
+        const save = JSON.parse(text);
+        if (!isSave(save)) return undefined;
+        const { savedAt, emptySince, playedAt } = save;
+        newest = Math.max(newest ?? -Infinity, isFiniteNumber(emptySince) ? emptySince : savedAt, isFiniteNumber(playedAt) ? playedAt : -Infinity);
       }
-      return null;
+      return newest;
     } catch {
       return undefined;
     }
+  }
+
+  // The same for a room we know: when saves that were there are gone, that is not "never played".
+  async function readAgain({ id, lastPlayedAt }) {
+    const at = await readLastPlayed(id);
+    return at === null && isFiniteNumber(lastPlayedAt) ? undefined : at;
   }
 
   async function loadRooms() {
@@ -104,7 +115,10 @@ export async function createPublicRooms({
     try {
       const { info, why } = await folders.readInfo(entry.id);
       if (!info) throw new Error(why);
-      const played = entry.lastPlayedAt !== null;
+      const at = await readAgain(entry);
+      if (at !== undefined) entry.lastPlayedAt = at;
+      entry.onDiskAt = at;
+      const played = at !== null;
       entry.room = await createRoom({
         info, dataDir: folders.of(entry.id), fresh: !played, mustLoad: played, sim, now, mono, fsp, log: createLog(entry.ref),
       });
@@ -129,17 +143,36 @@ export async function createPublicRooms({
     for (const entry of again) settle(entry);
   }
 
+  // Before the first player after a long time gets in, the disk has to know that the room is played: a crash right after the
+  // welcome would else let it expire. Waits for that, but not for ever: a disk in trouble keeps nobody from playing.
+  const isOldOnDisk = (entry) => !(now() - (entry.onDiskAt ?? -Infinity) < KEEP_UNPLAYED_MS);
+  async function markPlayed(entry) {
+    entry.marking ??= (async () => {
+      const at = now();
+      if (await entry.room.markPlayed()) entry.onDiskAt = at;
+    })().finally(() => { entry.marking = null; });
+    let timer;
+    await Promise.race([entry.marking, new Promise((resolve) => { timer = setTimeout(resolve, MARK_WITHIN_MS); })]);
+    clearTimeout(timer);
+  }
+
   // ---- Players ---------------------------------------------------------------
   // Takes a checked player in. Resolves to {S, away, room} for the welcome, {error}, or null when nobody waits for it any more.
   async function join(id, socket, player) {
     const entry = rooms.get(id);
     if (!entry) return { error: 'room' };
     const turn = ++turns;
+    let marked = false;
     try {
       // Whatever it waited for, everything may have changed: look again until it can go on at one go.
-      while (!shuttingDown && rooms.get(id) === entry && (entry.deletion || !entry.room)) {
+      while (!shuttingDown && rooms.get(id) === entry) {
         if (entry.deletion) await entry.deletion; // it may fail, and the room stay
-        else if (!(await open(entry))) return { error: 'room' };
+        else if (!entry.room) {
+          if (!(await open(entry))) return { error: 'room' };
+        } else if (!marked && isOldOnDisk(entry) && socket.readyState === WebSocket.OPEN) {
+          marked = true;
+          await markPlayed(entry);
+        } else break;
       }
       if (shuttingDown || socket.readyState !== WebSocket.OPEN) return null;
       if (rooms.get(id) !== entry) return { error: 'room' };
@@ -250,10 +283,22 @@ export async function createPublicRooms({
     return await startMoving(entry) ? {} : { error: 'save' };
   }
 
-  function isForgotten({ madeAt, lastPlayedAt }) {
+  function isForgotten({ madeAt }, lastPlayedAt) {
     if (lastPlayedAt === undefined) return false;
     return lastPlayedAt === null ? now() - madeAt >= KEEP_UNPLAYED_MS : now() - lastPlayedAt >= KEEP_PLAYED_MS;
   }
+  // What is in memory only says which rooms to look at; the disk decides, now. Whoever comes in during that look wins.
+  async function expire(entry) {
+    const before = entry.lastPlayedAt;
+    if (isInUse(entry) || !(before === undefined || isForgotten(entry, before))) return;
+    const { info } = await folders.readInfo(entry.id); // without madeAt a time is missing too
+    const at = info ? await readAgain(entry) : undefined;
+    if (shuttingDown || isInUse(entry) || rooms.get(entry.id) !== entry) return;
+    if (at === undefined || entry.lastPlayedAt !== before) return; // unequal: somebody came and has left again
+    entry.lastPlayedAt = at;
+    if (isForgotten(info, at)) await startMoving(entry);
+  }
+  const isInUse = (entry) => Boolean(entry.room || entry.opening || entry.deletion);
   async function eraseDeleted() {
     try {
       for (const name of await readPatiently(() => fsp.readdir(folders.deletedDir)) ?? []) {
@@ -270,8 +315,7 @@ export async function createPublicRooms({
     tidying ??= track((async () => {
       for (const entry of [...rooms.values()]) {
         if (shuttingDown) return;
-        const inUse = entry.room || entry.opening || entry.deletion;
-        if (!inUse && isForgotten(entry)) await startMoving(entry);
+        await expire(entry);
       }
       await eraseDeleted();
     })()).finally(() => { tidying = null; });

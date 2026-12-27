@@ -371,14 +371,16 @@ export async function createGameServer(options = {}) {
     if (!(await (site ? site.request(req, res, track) : handleApi(req, res)))) await handleStatic(req, res);
   }
 
-  const httpServer = http.createServer((req, res) => {
+  function onRequest(req, res) {
     handleRequest(req, res).catch(() => {
       try {
         if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Algo deu errado. Tente de novo.');
       } catch {}
     });
-  });
+  }
+  const httpServer = http.createServer({ requireHostHeader: !site }, onRequest); // site.request refuses those itself
+  if (site) httpServer.on('checkExpectation', onRequest); // so does it here
 
   // ---- WebSocket ------------------------------------------------------------
   const allSockets = new Set();
