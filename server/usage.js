@@ -175,8 +175,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     const cutoff = nowImpl() - HISTORY_WINDOW_MS;
     const savedHistory = parsed.history.filter((entry) => entry.at >= cutoff);
     const savedCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
-    if (samplesRan === 0) {
-      // loaded in time: saved counters, bytes and history are the start
+    if (firstCounters === null) {
+      // loaded before any counters were read: saved counters, bytes and history are the start
       lastCounters = savedCounters;
       if (parsed.month === saoMonth(nowImpl())) traffic.bytes = parsed.bytes;
       history = savedHistory;
@@ -302,7 +302,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     // traffic: deltas of every interface but lo, summed over the São Paulo calendar month
     try {
       const counters = parseNetDev(await readTextImpl('/proc/net/dev'));
-      if (samplesRan === 1) firstCounters = counters; // kept for a load that arrives after this sample
+      if (firstCounters === null) firstCounters = counters; // kept for a load that arrives after this sample
       const month = saoMonth(nowImpl());
       if (month !== traffic.month) traffic = { month, bytes: 0 }; // a new month in São Paulo starts from zero
       for (const [name, current] of Object.entries(counters)) {

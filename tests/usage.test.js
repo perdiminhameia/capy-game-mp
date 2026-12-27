@@ -398,6 +398,23 @@ test('an unreadable usage.json is not overwritten; what was counted meanwhile ad
   assert.equal(saved.bytes, 1300, 'and the merged total is saved');
 });
 
+test('traffic while the server was down counts also when the first read fails and a retry works', async (t) => {
+  const fsp = memoryFsp({});
+  fsp.store.set(path.join(DIR, 'usage.json'), JSON.stringify({
+    version: 1, month: '2027-01', bytes: 100, lastCounters: { eth0: { rx: 0, tx: 0 } }, history: [],
+  }));
+  const originalRead = fsp.readFile;
+  let failures = 1;
+  fsp.readFile = async (p, enc) => {
+    if (p.endsWith('usage.json') && failures-- > 0) { const err = new Error('too many files'); err.code = 'EMFILE'; throw err; }
+    return originalRead(p, enc);
+  };
+  const ctx = await make(t, { fsp, files: { '/proc/net/dev': netDev([1000, 1000]) } });
+  await ctx.sample();
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 2100);
+});
+
 test('interfaces that vanish are forgotten, and the first sample is only a baseline', async (t) => {
   const two = (eth0, wlan) => [
     'Inter-|   Receive                                                |  Transmit',
