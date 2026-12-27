@@ -6,7 +6,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createAdmin } from '../server/admin.js';
-import { launch } from '../scripts/pw.mjs';
+// scripts/pw.mjs is imported inside the browser test only, so the access tests also run without Playwright.
 
 const PASSWORD = 'senha-secreta-123';
 const SHA256 = createHash('sha256').update(PASSWORD, 'utf8').digest('hex');
@@ -278,6 +278,7 @@ test('without a valid hash there is no admin page', async (t) => {
 // A browser on the real page: the confirmation survives the 5 s refreshes, names the room, and closes when
 // the room is gone; a failed refresh drops "Atualizado agora." beside the old values.
 test('the confirmation survives refreshes, names the room, and closes when the room is gone', async (t) => {
+  const { launch } = await import('../scripts/pw.mjs');
   const here = path.dirname(new URL(import.meta.url).pathname);
   const roomA = { ref: 'ref-a', name: 'Spring do Sol', players: 2, madeAt: 1, lastPlayedAt: Date.now() };
   const roomB = { ref: 'ref-b', name: 'Spring da Lua', players: 0, madeAt: 1, lastPlayedAt: null };
@@ -341,7 +342,26 @@ test('the confirmation survives refreshes, names the room, and closes when the r
   assert.equal(await firstRoomRef(), 'ref-a');
   assert.match(await confirmVisible(), /Remover "Spring do Sol" mesmo/);
 
-  // The room is gone: the confirmation closes.
+  // The kept row follows the refresh: its text changes while the confirmation stays open.
+  roomA.players = 5;
+  await waitCalls(calls + 1);
+  assert.match(await confirmVisible(), /Remover "Spring do Sol" mesmo/);
+  assert.match(await page.evaluate(() => document.querySelector('#rooms li.room .room-meta')?.textContent ?? ''), /5 jogadores/);
+
+  // Opening another room's confirmation closes the first one, right away.
+  await page.locator('#rooms li.room[data-ref="ref-b"] .remove').click();
+  await page.waitForFunction(() => {
+    const confirms = [...document.querySelectorAll('#rooms .confirm:not([hidden])')];
+    return confirms.length === 1 && confirms[0].textContent.includes('Spring da Lua');
+  });
+  // Cancelling it does not close another at the next refresh: nothing is open any more.
+  await page.locator('#rooms li.room[data-ref="ref-b"] .confirm-no').click();
+  await waitCalls(calls + 1);
+  assert.equal(await confirmVisible(), '');
+
+  // The room is gone: the confirmation closes. (Reopen it first, to check the closing again.)
+  await page.locator('#rooms li.room[data-ref="ref-a"] .remove').click();
+  await page.waitForFunction(() => document.querySelector('#rooms .confirm:not([hidden])'));
   rooms = [roomB, roomC];
   await waitCalls(calls + 1);
   assert.equal(await firstRoomRef(), 'ref-b');

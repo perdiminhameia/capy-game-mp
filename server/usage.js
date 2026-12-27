@@ -21,8 +21,8 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const nonNegative = (v) => isFiniteNumber(v) && v >= 0;
 
-// Runs a promise, or gives up after ms. A rejection is reported, never thrown, and a promise that settles
-// after the timeout is ignored by the caller.
+// Waits for a promise, or gives up after ms. The caller moves on, but the promise itself is not cancelled:
+// whoever owns it still uses its result when it arrives.
 const withTimeout = (promise, ms) => Promise.race([
   Promise.resolve(promise).then(
     (value) => ({ ok: true, value }),
@@ -113,6 +113,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   let memory = { process: 0, used: 0, total: 0 };
   let disk = { used: 0, total: 0 };
   let cpuHighSince = null; // mono time when the cpu first stayed at or above 70 %
+  let statfsCall = null; // the one pending statfs, or null: never a second one while it hangs
   const alerted = new Map(); // warning text -> {last: mono time of the last alert}
 
   // ---- persistence -----------------------------------------------------------
@@ -141,12 +142,15 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   const isCounter = (v) => isPlainObject(v) && nonNegative(v.rx) && nonNegative(v.tx);
   const isHistoryEntry = (v) => isPlainObject(v) && nonNegative(v.at) && nonNegative(v.players) && nonNegative(v.cpu);
 
-  // What happened to usage.json so far: 'pending' (first try), 'missing' (no file yet), 'ok' (read or damaged),
-  // 'unreadable' (an error but ENOENT, or a hang: count in memory, retry, never overwrite it meanwhile).
+  // What happened to usage.json so far: 'pending' (the first read has not settled), 'missing' (no file yet),
+  // 'ok' (read or damaged), 'unreadable' (an error but ENOENT: count in memory, retry, never overwrite it meanwhile).
   let loadState = 'pending';
-  let loadAttempt = null; // the one attempt in flight, or null
-  let loadLogged = false;
+  let loadCall = null; // the one readFile in flight, or null: never a second one while it hangs
+  let readErrorLogged = false;
+  let damagedLogged = false;
   let samplesRan = 0;
+  let firstCounters = null; // the counters of this process's first sample, kept for a late load
+  let lateMerged = false;
 
   function adoptSaved(text) {
     let parsed;
@@ -161,8 +165,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       }
     } catch (err) {
       loadState = 'ok'; // damaged: start again from zero, and the file may be overwritten
-      if (!loadLogged) {
-        loadLogged = true;
+      if (!damagedLogged) {
+        damagedLogged = true;
         console.error(`admin: o arquivo usage.json está estragado; comecei de novo do zero: ${err?.message || err}`);
       }
       return;
@@ -170,35 +174,56 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     loadState = 'ok';
     const cutoff = nowImpl() - HISTORY_WINDOW_MS;
     const savedHistory = parsed.history.filter((entry) => entry.at >= cutoff);
-    if (parsed.month === saoMonth(nowImpl())) traffic.bytes += parsed.bytes; // what was counted meanwhile adds up
+    const savedCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
     if (samplesRan === 0) {
-      lastCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
+      // loaded in time: saved counters, bytes and history are the start
+      lastCounters = savedCounters;
+      if (parsed.month === saoMonth(nowImpl())) traffic.bytes = parsed.bytes;
       history = savedHistory;
       if (history.length) lastHistoryMono = monoImpl();
-    } else {
-      // the counters and the history seen since are newer; only what is missing is taken from the file
-      const seen = new Set(history.map((entry) => entry.at));
-      for (const entry of savedHistory) if (!seen.has(entry.at)) history.push(entry);
-      history.sort((a, b) => a.at - b.at);
+      return;
     }
+    // Loaded later: merge once, leave lastCounters alone. The saved bytes and the gap between the saved
+    // counters and this process's first sample add up (same month only, with the reset rule).
+    if (!lateMerged) {
+      lateMerged = true;
+      if (parsed.month === saoMonth(nowImpl())) {
+        traffic.bytes += parsed.bytes;
+        if (firstCounters) {
+          for (const [name, saved] of Object.entries(savedCounters)) {
+            const first = firstCounters[name];
+            if (first) traffic.bytes += (first.rx >= saved.rx ? first.rx - saved.rx : first.rx)
+              + (first.tx >= saved.tx ? first.tx - saved.tx : first.tx);
+          }
+        }
+      }
+    }
+    const seen = new Set(history.map((entry) => entry.at));
+    for (const entry of savedHistory) if (!seen.has(entry.at)) history.push(entry);
+    history.sort((a, b) => a.at - b.at);
   }
 
   function attemptLoad() {
-    if (loadAttempt) return loadAttempt;
-    loadAttempt = (async () => {
-      const result = await withTimeout(fspImpl.readFile(savePath, 'utf8'), LOAD_TIMEOUT_MS);
-      if (result.ok) adoptSaved(result.value);
-      else if (result.error?.code === 'ENOENT') loadState = 'missing';
-      else if (loadState !== 'unreadable') {
-        loadState = 'unreadable';
-        if (!loadLogged) {
-          loadLogged = true;
-          console.error('admin: não consegui ler o uso salvo; vou tentar de novo e não vou apagar o arquivo');
+    if (loadCall) return loadCall; // one pending readFile at a time, however long it takes
+    loadCall = (async () => {
+      try {
+        adoptSaved(await fspImpl.readFile(savePath, 'utf8')); // a late result is still used
+      } catch (err) {
+        if (err?.code === 'ENOENT') loadState = 'missing';
+        else if (loadState !== 'unreadable') {
+          loadState = 'unreadable';
+          if (!readErrorLogged) {
+            readErrorLogged = true;
+            console.error('admin: não consegui ler o uso salvo; vou tentar de novo e não vou apagar o arquivo');
+          }
         }
+      } finally {
+        loadCall = null;
       }
-    })().finally(() => { loadAttempt = null; });
-    return loadAttempt;
+    })();
+    return loadCall;
   }
+  const firstLoad = attemptLoad(); // the first sample waits for this one, for at most 1 s
 
   // Writes usage.json by a temporary file and a rename, in the background. Never a second write while one
   // is pending, and never over a file that could not be read.
@@ -220,7 +245,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
 
   async function doSample(t) {
     samplesRan += 1;
-    if (loadState === 'unreadable') void attemptLoad(); // a later sample may find the file readable again
+    if (loadState === 'pending' || loadState === 'unreadable') void attemptLoad(); // a later sample may find the file readable again
 
     // cpu: this process's ticks over the last minute, as a fraction of one core
     try {
@@ -257,19 +282,27 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       } catch {}
     }
 
-    // disk: statfs, keeping the last good reading when it fails or hangs
-    try {
-      if (typeof fspImpl.statfs === 'function') {
-        const result = await withTimeout(fspImpl.statfs(dir), STATFS_TIMEOUT_MS);
-        const stats = result.ok ? result.value : null;
-        const total = stats?.bsize * stats?.blocks;
-        if (nonNegative(total) && total > 0) disk = { total, used: Math.max(0, stats.bsize * (stats.blocks - stats.bfree)) };
+    // disk: statfs, keeping the last good reading when it fails or hangs. One pending statfs at a time;
+    // sampling waits at most 1 s, and a late result still updates the reading when it arrives.
+    if (typeof fspImpl.statfs === 'function') {
+      if (!statfsCall) {
+        statfsCall = (async () => {
+          try {
+            const stats = await fspImpl.statfs(dir);
+            const total = stats?.bsize * stats?.blocks;
+            if (nonNegative(total) && total > 0) disk = { total, used: Math.max(0, stats.bsize * (stats.blocks - stats.bfree)) };
+          } catch {} finally {
+            statfsCall = null;
+          }
+        })();
       }
-    } catch {}
+      await withTimeout(statfsCall, STATFS_TIMEOUT_MS);
+    }
 
     // traffic: deltas of every interface but lo, summed over the São Paulo calendar month
     try {
       const counters = parseNetDev(await readTextImpl('/proc/net/dev'));
+      if (samplesRan === 1) firstCounters = counters; // kept for a load that arrives after this sample
       const month = saoMonth(nowImpl());
       if (month !== traffic.month) traffic = { month, bytes: 0 }; // a new month in São Paulo starts from zero
       for (const [name, current] of Object.entries(counters)) {
@@ -306,6 +339,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     if (inFlight) return inFlight;
     inFlight = (async () => {
       try {
+        // The first sample waits for the first load, for at most 1 s; a slower load merges afterwards.
+        if (samplesRan === 0 && firstLoad) await withTimeout(firstLoad, LOAD_TIMEOUT_MS);
         if (!closed) await doSample(monoImpl());
       } catch {
         // a sample never throws into the game
@@ -386,8 +421,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
 
   const timer = setInterval(() => { void sample(); }, SAMPLE_MS);
   if (typeof timer.unref === 'function') timer.unref();
-  void attemptLoad();
-  void sample();
+  void sample(); // firstLoad is already running and the first sample waits for it
 
   return { read, close };
 }

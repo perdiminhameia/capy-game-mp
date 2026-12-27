@@ -126,6 +126,11 @@ function renderChart(usage) {
 // rebuilds the list, but the open confirmation and its row stay where they are.
 let pendingConfirm = null;
 
+function roomMetaText(room) {
+  const players = isNumber(room.players) ? room.players : 0;
+  return `${players} ${players === 1 ? 'jogador' : 'jogadores'} · ${lastPlayedText(room.lastPlayedAt)}`;
+}
+
 function buildRoomItem(list, room, open) {
   const item = document.createElement('li');
   item.className = 'room';
@@ -142,8 +147,7 @@ function buildRoomItem(list, room, open) {
   top.append(name, button);
   const meta = document.createElement('p');
   meta.className = 'room-meta';
-  const players = isNumber(room.players) ? room.players : 0;
-  meta.textContent = `${players} ${players === 1 ? 'jogador' : 'jogadores'} · ${lastPlayedText(room.lastPlayedAt)}`;
+  meta.textContent = roomMetaText(room);
   item.append(top, meta);
 
   const confirm = document.createElement('div');
@@ -166,12 +170,20 @@ function buildRoomItem(list, room, open) {
   item.appendChild(confirm);
 
   button.addEventListener('click', () => {
+    // Only one confirmation is open at a time: opening this one closes any other, right away.
+    for (const other of list.querySelectorAll('.room')) {
+      if (other === item) continue;
+      const otherConfirm = other.querySelector('.confirm');
+      const otherButton = other.querySelector('.remove');
+      if (otherConfirm) otherConfirm.hidden = true;
+      if (otherButton) otherButton.hidden = false;
+    }
     pendingConfirm = { ref: room.ref, index: [...list.children].indexOf(item) };
     confirm.hidden = false;
     button.hidden = true;
   });
   no.addEventListener('click', () => {
-    pendingConfirm = null;
+    if (pendingConfirm?.ref === room.ref) pendingConfirm = null; // cancelling one never closes another
     confirm.hidden = true;
     button.hidden = false;
   });
@@ -186,7 +198,7 @@ function buildRoomItem(list, room, open) {
         body: JSON.stringify({ ref: room.ref }),
       });
       if (!res.ok) throw new Error('remove');
-      pendingConfirm = null;
+      if (pendingConfirm?.ref === room.ref) pendingConfirm = null;
       item.remove();
       const message = $('roomMessage');
       message.textContent = 'Sala removida.';
@@ -218,7 +230,14 @@ function renderRooms(data) {
   while (list.firstChild) list.removeChild(list.firstChild);
   for (const item of built) list.appendChild(item);
   if (kept) {
-    // the open confirmation's row stays where it was, untouched
+    // the open confirmation's row stays where it was, but its text follows the refresh
+    const room = rooms.find((candidate) => candidate && candidate.ref === pending.ref);
+    if (room) {
+      const name = kept.querySelector('.room-name');
+      const meta = kept.querySelector('.room-meta');
+      if (name && typeof room.name === 'string') name.textContent = room.name;
+      if (meta) meta.textContent = roomMetaText(room);
+    }
     list.insertBefore(kept, list.children[Math.min(pending.index, list.children.length)] ?? null);
   } else if (pending) {
     const room = rooms.find((candidate) => candidate && candidate.ref === pending.ref);

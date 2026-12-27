@@ -105,10 +105,81 @@ test('traffic survives a restart in the middle of a month', async (t) => {
   await first.usage.close();
 
   const second = await make(t, { fsp, files: { '/proc/net/dev': netDev([2000, 1000]) } });
-  assert.equal(second.usage.read().traffic.bytes, 800, 'the saved bytes come back');
+  assert.equal(second.usage.read().traffic.bytes, 1500, 'the saved bytes plus the first delta against the saved counters');
   second.files.set('/proc/net/dev', netDev([2100, 1050]));
   await second.sample();
-  assert.equal(second.usage.read().traffic.bytes, 950, 'the saved bytes plus the delta after the restart');
+  assert.equal(second.usage.read().traffic.bytes, 1650, 'and the next delta on top');
+});
+
+test('a reboot between restarts counts the counter from zero', async (t) => {
+  const fsp = memoryFsp();
+  const first = await make(t, { fsp, files: { '/proc/net/dev': netDev([1000, 1000]) } });
+  await first.usage.close();
+  const second = await make(t, { fsp, files: { '/proc/net/dev': netDev([500, 500]) } });
+  assert.equal(second.usage.read().traffic.bytes, 1000, 'the counter restarted, so what it shows now is traffic since the reboot');
+});
+
+test('a load that arrives after the first sample merges once, against the first sample', async (t) => {
+  const fsp = memoryFsp();
+  const originalRead = fsp.readFile;
+  fsp.readFile = (p, enc) => new Promise((resolve) => {
+    setTimeout(() => {
+      if (p.endsWith('usage.json')) {
+        resolve(JSON.stringify({ version: 1, month: '2027-01', bytes: 800, lastCounters: { eth0: { rx: 0, tx: 0 } }, history: [] }));
+      } else {
+        originalRead(p, enc).then(resolve, reject);
+      }
+    }, 1200);
+  });
+  const ctx = await make(t, { fsp, files: { '/proc/net/dev': netDev([1000, 1000]) } });
+  await new Promise((resolve) => setTimeout(resolve, 1600)); // the first sample baselined, then the file arrived
+  assert.equal(ctx.usage.read().traffic.bytes, 2800, 'the saved bytes plus the gap from the saved counters to the first sample');
+  ctx.files.set('/proc/net/dev', netDev([1100, 1200]));
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 3100, 'the next deltas count on top');
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 3100, 'the merge happens once, never twice');
+});
+
+test('a readFile and a statfs that never settle are started only once, however many samples', async (t) => {
+  let readCalls = 0;
+  let statfsCalls = 0;
+  const fsp = {
+    async mkdir() {},
+    async open() { return { async writeFile() {}, async sync() {}, async close() {} }; },
+    async rename() {},
+    readFile() { readCalls += 1; return new Promise(() => {}); },
+    statfs() { statfsCalls += 1; return new Promise(() => {}); },
+  };
+  const ctx = await make(t, { fsp, files: {} });
+  for (let i = 0; i < 10; i++) {
+    await ctx.jump(10_001);
+    await new Promise((resolve) => setTimeout(resolve, i === 0 ? 2200 : 1200));
+  }
+  assert.equal(readCalls, 1, 'one pending readFile at a time');
+  assert.equal(statfsCalls, 1, 'one pending statfs at a time');
+});
+
+test('a damaged file is logged even after an earlier read error', async (t) => {
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  try {
+    const fsp = memoryFsp({ [path.join(DIR, 'usage.json')]: '{not json' });
+    const originalRead = fsp.readFile;
+    let calls = 0;
+    fsp.readFile = async (p, enc) => {
+      calls += 1;
+      if (calls === 1) { const err = new Error('denied'); err.code = 'EACCES'; throw err; }
+      return originalRead(p, enc);
+    };
+    const ctx = await make(t, { fsp });
+    await ctx.sample(); // the retry finds the damaged file
+    assert.ok(errors.some((line) => line.includes('não consegui ler')), 'the read error was logged');
+    assert.ok(errors.some((line) => line.includes('estragado')), 'and the damaged file too');
+  } finally {
+    console.error = original;
+  }
 });
 
 test('a counter lower than before means it restarted', async (t) => {
@@ -271,7 +342,7 @@ test('a hanging disk call stops neither sampling nor close()', async (t) => {
     statfs: () => new Promise(() => {}), // disk reading never answers
   };
   const ctx = await make(t, { fsp, files: {} });
-  await new Promise((resolve) => setTimeout(resolve, 1500)); // let the timed-out calls give up
+  await new Promise((resolve) => setTimeout(resolve, 2600)); // the first sample waits 1 s on the load, then 1 s on statfs
   assert.equal(ctx.usage.read().history.length, 1, 'a sample landed despite hanging disk calls');
   await ctx.sample();
   assert.ok(ctx.usage.read().history.length >= 1, 'and sampling goes on');
@@ -317,7 +388,7 @@ test('an unreadable usage.json is not overwritten; what was counted meanwhile ad
   assert.equal(fsp.calls.filter(([kind]) => kind === 'open' || kind === 'rename').length, 0, 'nothing was written over the unreadable file');
   // the file becomes readable again, with bytes counted before the outage
   fsp.store.set(path.join(DIR, 'usage.json'), JSON.stringify({
-    version: 1, month: '2027-01', bytes: 500, lastCounters: { eth0: { rx: 0, tx: 0 } }, history: [],
+    version: 1, month: '2027-01', bytes: 500, lastCounters: { eth0: { rx: 1000, tx: 500 } }, history: [],
   }));
   readable = true;
   await ctx.sample();
