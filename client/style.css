@@ -321,7 +321,9 @@ small {
   padding: 10px 16px;
   font-size: 13px;
   font-weight: 700;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  text-align: center;
   box-shadow: 0 3px 12px #5e443029;
 }
 #guideArrow {

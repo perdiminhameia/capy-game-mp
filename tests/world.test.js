@@ -58,6 +58,17 @@ test('ids nobody knows, inherited names and broken entities never stop the frame
   assert.ok(b.before >= 13 && b.calls > 40 && b.visible && Math.abs(b.x - 195) < 60, JSON.stringify(b)); assert.ok(errors.length <= 1 && errors.every((e) => e.startsWith('World skipped')), errors.join()); await page.close();
 });
 
+test('on a sideways phone the compost basket and whoever stands beside it stay above the bottom row of buttons', async () => {
+  const { page, errors } = await open('webkit', 'view=late&run=0');
+  const low = await page.evaluate(() => {
+    const c = STATIONS.compost, out = [], hw = c.solid.w / 2, hd = c.solid.d / 2;
+    for (const [w, h] of [[667, 375], [844, 390], [932, 430]]) { world.resize(w, h, 1); for (const [x, z] of [[c.x + hw + 0.45, 11.05], [c.x + hw + 1.2, 11.05], [c.x, c.z - hd - 0.45], [c.x + hw + 0.8, c.z - hd - 0.8]]) {
+      V.players.p1.x = x; V.players.p1.z = z; world.reset(); step(0.02); const feet = world.screenOf(x, 0, z + 0.4).y, front = world.screenOf(c.x, 0, c.z + hd).y; out.push({ w, x, z, low: Math.round(Math.max(feet, front)), row: h - 68 }); } }
+    return out;
+  });
+  for (const p of low) assert.ok(p.low < p.row, JSON.stringify(p)); assert.deepEqual(errors, []); await page.close();
+});
+
 test('reset() shows the next view exactly: no smoothing, hidden items, effects or celebration left', async () => {
   const { page, errors } = await open('webkit', 'view=late&run=0');
   const r = await page.evaluate(() => {

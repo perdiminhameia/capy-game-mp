@@ -115,7 +115,8 @@ export class HUD {
     this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
   }
-  // Next to the compost basket: a button in front of it, where it hides nobody. Only the tap throws things away, being there does not.
+  // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
+  // sideways phone, where that space is missing, in the middle of the bottom row. Only the tap throws things away.
   updateCompost(S, player, world, dt) {
     const { x, z, reach } = STATIONS.compost, n = player.carry.length;
     const there = n > 0 && distanceTo('compost', player.x, player.z) <= reach;
@@ -127,9 +128,9 @@ export class HUD {
     if (!there) return;
     const label = `Throw away ${n} ${n === 1 ? 'item' : 'items'}`;
     if (button.textContent !== label) button.textContent = label;
-    const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12;
-    button.style.left = Math.max(half, Math.min(innerWidth - half, at.x)) + 'px';
-    button.style.top = Math.max(130, Math.min(innerHeight - 135, at.y)) + 'px';
+    const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12, sideways = innerWidth > innerHeight;
+    button.style.left = (sideways ? innerWidth / 2 : Math.max(half, Math.min(innerWidth - half, at.x))) + 'px';
+    button.style.top = (sideways ? innerHeight - 68 : Math.max(130, Math.min(innerHeight - 135, at.y))) + 'px';
   }
   updateGuide(S, player, world, moved) {
     if (!this.guideInitialized) {

@@ -87,6 +87,27 @@ test('the compost basket offers to throw things away only next to it, and only t
   await until(() => c.page.locator('#toss').isHidden());
 }));
 
+test('the throw away button and the hint fit every phone, also sideways', () => withClient(async c => {
+  await c.join();
+  const me = placeMe(c, besideCompost), box = async id => c.page.locator(id).boundingBox();
+  for (const [width, height] of [[320, 568], [390, 844], [667, 375], [844, 390]]) {
+    await c.page.setViewportSize({ width, height });
+    c.snap();
+    await wait(700);
+    const b = await box('#toss'), chip = await box('#carry'), actions = await box('.actions'), at = `${width}x${height} ${JSON.stringify(b)}`;
+    assert.ok(b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height, at);
+    // sideways it stays in the bottom row; tests/world.test.js checks that nobody stands that low
+    if (width > height) assert.ok(b.y >= height - 68 && b.x > chip.x + chip.width && b.x + b.width < actions.x, at);
+    else assert.ok(b.y + b.height <= actions.y, at);
+  }
+  await c.page.setViewportSize({ width: 320, height: 568 });
+  me.carry = ['juice', 'juice', 'juice', 'juice'];
+  placeMe(c, { x: 0, z: -4 });
+  await until(async () => /compost/.test(await text(c, '#guideText')), 'hint', 12000);
+  const g = await box('#guide');
+  assert.ok(g.x >= 0 && g.x + g.width <= 320, JSON.stringify(g));
+}));
+
 test('full hands nobody wants point to the compost basket, but not at once and not while somebody wants them', () => withClient(async c => {
   await c.join();
   const me = Object.values(c.state.players)[0], hint = async () => /compost/.test(await text(c, '#guideText'));
