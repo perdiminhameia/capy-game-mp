@@ -99,6 +99,8 @@ is inside · 403 `{error:'first'}`
 Names are trimmed, 1 to `ROOM_NAME_MAX` (24) characters, without control characters; two rooms may share a name. Anything malformed: 400 `{error:'bad'}`;
 a POST must be `application/json`, at most 1 KB, and its `Origin`, if sent, must match `Host` (403 `{error:'origin'}`). Failed writes: 500 `{error:'save'}` and no
 room left behind. All answers `Cache-Control: no-store`.
+Decided: a folder sync that fails after the files are in place is only logged, never an error (it matters only for a power cut in the same moment, and
+some systems cannot do it at all). When `save.json` is good, `save.bak.json` is replaced by the next save whatever its condition: it is always older.
 
 ## Protocol (WebSocket `/ws`, JSON text; task SRV)
 Client → server
