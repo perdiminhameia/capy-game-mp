@@ -2,3 +2,4 @@
 data/
 *.log
 tests/out/
+*.local.md

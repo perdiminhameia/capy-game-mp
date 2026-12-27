@@ -1,0 +1,33 @@
+# Capybara Springs
+
+A cosy 3D co-op browser game for two phones (Safari/Chrome, portrait) on the same Wi-Fi: one shared hot spring, run by
+capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`: read it first and keep it true.
+
+## Commands
+- Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
+- Tests: `timeout 280 .runtime/node --test tests/` (expected: 89 tests, 0 skipped, about 30 s)
+- Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
+- Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
+- `.runtime/` (git-ignored) holds Node, esbuild and Playwright with WebKit and Chromium. Without it, plain Node runs the
+  game and the tests that need no browser.
+
+## Structure
+- `shared/`: `config.js` layout and balance, `move.js` walking and collisions, `sim.js` the simulation (server only)
+- `server/`: `app.js` HTTP, WebSocket, loop and saving; `server.js` the command line entry
+- `client/`: `main.js` ties it together; `net.js` connection; `interp.js` playback of snapshots on the simulation's
+  clock, 150 ms in the past; `predict.js` the local player; `hud.js`, `input.js`, `audio.js`, `icons.js`; `world.js` and
+  `world/` the 3D garden
+
+## Rules
+- Plain ES modules, no build step, no packages, no external requests at runtime. Pages come over plain http, so
+  secure-context browser APIs are unavailable.
+- The server decides everything; coins are whole numbers and are never created or lost. Old saves must keep loading.
+- Saving (`server/app.js`) is the sensitive part: never leave a moment without a valid `save.json`, never overwrite an
+  unreadable save, log every failure. Changes need tests that fail without them and an independent review.
+- What is shown at one moment belongs together: events reach `World.events` with the state that includes them.
+- Drawing stays within about 120 draw calls and 150k triangles (`world.stats()`), without per-frame allocations.
+- After balance changes: one practice player finishes in 22-32 minutes, no purchase gap over 150 s, two players finish
+  about 30 % sooner, upgrades pay off.
+- Look at screenshots after every visual change.
+- `data/` is somebody's real progress: don't change or delete it. Tests and trial servers use their own folder and port.
+- Give every test command a time limit, and stop only processes you started, by pid, after checking their folder.
