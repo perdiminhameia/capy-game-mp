@@ -1,0 +1,31 @@
+// Example views of S for building and testing the client without a server. Browser and Node.
+import { STATIONS, UNLOCKS, UPGRADES } from '../shared/config.js';
+const player = (id, name, color, x, z, carry = []) => ({ id, name, color, x, z, ry: 0, moving: false, carry, emote: null });
+const base = () => ({ time: 5, wallet: 12, earned: 12, unlocked: {}, pads: {}, upgrades: {}, players: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, done: false });
+export function early() {
+  const S = base();
+  S.players = { p1: player('p1', 'Ana', 'caramel', 0, -4, ['orange', 'orange']) };
+  S.sources.tree1 = { n: 3, p: 0.4 }; S.piles.poolA = 9; S.pads.tree2 = 10;
+  S.guests = [{ id: 'g1', kind: 'rabbit', pool: 'poolA', seat: 0, x: -5.9, z: -1.4, ry: 0, st: 'wait', want: { item: 'orange', qty: 1, got: 0 }, mood: 0.9 }];
+  return S;
+}
+export function late() {
+  const S = base(); S.wallet = 12845; S.earned = 88000; S.time = 1500;
+  for (const id in UNLOCKS) if (id !== 'statue') S.unlocked[id] = true;
+  for (const id in UPGRADES) S.upgrades[id] = 2;
+  S.pads.statue = 4000;
+  S.players = { p1: player('p1', 'Ana', 'rose', 0, -4, ['orange', 'juice', 'onsenEgg', 'melonIce', 'melon', 'egg']), p2: player('p2', 'Leo', 'cocoa', 1.2, 8, ['juice', 'juice']) };
+  S.players.p2.emote = { k: 'heart', until: 1502 };
+  S.helpers = [['h1', 'cashier', 0.8, 3], ['h2', 'picker', -3, -9], ['h3', 'waiter', 1, -3], ['h4', 'picker', 3, -9], ['h5', 'waiter', -1, 2]]
+    .map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, carry: role === 'cashier' ? [] : ['melon', 'melon'] }));
+  const kinds = ['rabbit', 'fox', 'panda', 'frog', 'bear', 'cat', 'duck'], items = ['orange', 'juice', 'onsenEgg', 'melonIce']; let n = 0;
+  for (const id in STATIONS) {
+    const s = STATIONS[id];
+    if (s.type === 'source') S.sources[id] = { n: s.max - 1, p: 0.5 };
+    if (s.type === 'machine') S.machines[id] = { in: 5, out: 4, p: 0.6 };
+    if (s.type === 'pool') { S.piles[id] = 140; s.seats.forEach(([dx, dz], seat) => { const i = n++;
+      S.guests.push({ id: 'g' + i, kind: kinds[i % 7], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0, st: i % 5 === 4 ? 'happy' : 'wait', want: i % 5 === 4 ? null : { item: items[i % 4], qty: 1 + (i % 4), got: 0 }, mood: 1 - i / 12 }); }); }
+  }
+  S.guests.push({ id: 'gw', kind: 'frog', pool: 'poolA', seat: 1, x: 0, z: 9, ry: Math.PI, st: 'walk', want: null, mood: 1 });
+  return S;
+}
