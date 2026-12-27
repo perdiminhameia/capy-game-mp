@@ -762,3 +762,45 @@ input:focus {
 @media (max-height: 500px) {
   .hero { display: none; }
 }
+
+.public-only { display: none; }
+html[data-mode="public"] .public-only { display: block; }
+html[data-mode="public"] .home-only, html[data-mode="public"] #roomsSection, html[data-mode="public"] #codePrompt, html[data-mode="public"] #newRoomPanel, html[data-mode="public"] #deleteConfirm { display: none !important; }
+.privacy-link { padding: 14px 0; text-align: center; color: #62432f; }
+#madeUpName { font-weight: bold; }
+.public-room-row { display: flex; gap: 8px; margin: 8px 0; }
+.public-room-row button { min-height: 44px; }
+.public-room-row button:first-child { flex: 1; }
+html.privacy-page body { display: block; overflow: auto; background: #f5ead4; color: #493529; }
+body > main { max-width: 620px; margin: auto; padding: 28px 24px 60px; line-height: 1.6; }
+body > main h1 { font-size: 1.8rem; }
+body > main h2 { font-size: 1.25rem; margin-top: 1.5em; }
+body > main a { color: #62432f; display: inline-block; padding: 14px 0; }
+.public-room-row button:first-child { width: auto; min-width: 0; flex: 1 1 auto; }
+.public-room-row button:last-child { width: 48px; flex: 0 0 48px; }
+html[data-mode="public"] .color { width: 44px; height: 44px; }
+html.privacy-page { height: auto; min-height: 100%; overflow: auto; touch-action: pan-y; }
+html.privacy-page body { height: auto; min-height: 100vh; touch-action: pan-y; user-select: text; -webkit-user-select: text; }
+body > main p { color: #624d3e; font-size: 16px; }
+html[data-mode="public"] #colors { flex-wrap: wrap; justify-content: center; gap: 5px; }
+html[data-mode="public"] .color { flex: 0 0 44px; }
+@media (max-width: 340px) {
+  html[data-mode="public"] #start .card { padding: 14px; }
+  html[data-mode="public"] #start .hero { width: 64px; }
+  html[data-mode="public"] #start label { margin-top: 10px; }
+  html[data-mode="public"] #start .intro { margin: 6px 0; }
+}
+
+html[data-mode="public"] .public-name-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; text-align: left; }
+html[data-mode="public"] .public-name-line b { font-size: 14px; }
+html[data-mode="public"] .public-name-line button { width: auto; flex: 0 0 auto; padding: 0 12px; min-height: 44px; margin: 0; }
+html[data-mode="public"] #colors { display: grid; grid-template-columns: repeat(3, 44px); justify-content: center; gap: 3px 18px; }
+html[data-mode="public"] #start label { margin: 8px 0 3px; }
+html[data-mode="public"] #start .hero { width: 60px; height: auto; }
+html[data-mode="public"] #start .card { padding: 12px 18px; }
+html[data-mode="public"] #start .intro { margin: 4px 0; }
+html[data-mode="public"] #start .eyebrow { margin: 3px 0; }
+html[data-mode="public"] #start h1 { margin: 3px 0; }
+html[data-mode="public"] #roomMessage, html[data-mode="public"] #inviteText { margin: 4px 0; }
+html[data-mode="public"] #play { margin-top: 8px; }
+html[data-mode="public"] .privacy-link { padding: 8px 0; }

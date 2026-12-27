@@ -6,17 +6,18 @@ import { early } from './fixtures.js';
 import { PROTOCOL, MAX_ROOMS, ROOM_NAME_MAX } from '../shared/config.js';
 import { launch } from '../scripts/pw.mjs';
 
-export async function setup() {
+export async function setup({ publicMode = false } = {}) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   const defaultRooms = () => ([
     { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'ab12cd34', name: 'Spring do Leo', locked: true, players: 2, places: 4 },
     { id: 'empty1', name: 'Spring vazia', locked: false, players: 0, places: 4 },
   ]);
-  let roomsData = defaultRooms();
+  let roomsData = publicMode ? [] : defaultRooms();
   let roomCodes = { ab12cd34: '1234' };
   let lan = 'http://192.168.1.20:8377';
   let joinError = null;
+  let suppressWelcome = false;
   let forceDelete = null;
   const httpLog = [];
   const readBody = (req) => new Promise((resolve) => {
@@ -34,6 +35,12 @@ export async function setup() {
       if (path === '/api/rooms' && req.method === 'GET') {
         return sendJson(res, 200, { max: MAX_ROOMS, rooms: roomsData.map(({ id, name, locked, players, places, first }) => ({ id, name, locked, players, places, first: !!first })) });
       }
+      if (path === '/api/rooms/find' && req.method === 'POST' && publicMode) {
+        const raw = await readBody(req);
+        httpLog.push({ method: 'POST', url: path, body: raw });
+        const { ids } = JSON.parse(raw);
+        return sendJson(res, 200, { rooms: ids.map(id => roomsData.find(r => r.id === id)).filter(Boolean) });
+      }
       if (path === '/api/rooms' && req.method === 'POST') {
         const raw = await readBody(req);
         httpLog.push({ method: 'POST', url: path, body: raw });
@@ -42,8 +49,8 @@ export async function setup() {
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         const code = body?.code ?? null;
         if (!name || name.length > ROOM_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(name) || (code !== null && !/^\d{4}$/.test(code))) return sendJson(res, 400, { error: 'bad' });
-        if (roomsData.length >= MAX_ROOMS) return sendJson(res, 409, { error: 'max' });
-        const id = Array.from({ length: 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+        if (!publicMode && roomsData.length >= MAX_ROOMS) return sendJson(res, 409, { error: 'max' });
+        const id = Array.from({ length: publicMode ? 16 : 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
         roomsData.push({ id, name, locked: code !== null, players: 0, places: 4 });
         roomCodes[id] = code;
         return sendJson(res, 201, { id });
@@ -69,10 +76,10 @@ export async function setup() {
         delete roomCodes[room.id];
         return sendJson(res, 200, {});
       }
-      const file = path === '/' ? 'client/index.html' : path.startsWith('/shared/') ? path.slice(1) : 'client' + path;
+      const file = path === '/privacidade' ? 'client/privacidade.html' : path === '/' ? 'client/index.html' : path.startsWith('/shared/') ? path.slice(1) : 'client' + path;
       const data = await readFile(join(process.cwd(), file));
       res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
-      res.end(data);
+      res.end(publicMode && path === '/' ? data.toString().replace('<html lang="pt-BR">', '<html lang="pt-BR" data-mode="public">') : data);
     } catch { res.writeHead(404); res.end(); }
   });
   const wss = new WebSocketServer({ server, path: '/ws' });
@@ -86,6 +93,7 @@ export async function setup() {
       const message = JSON.parse(bytes);
       messages.push(message);
       if (message.t === 'join') {
+        if (suppressWelcome) return;
         if (joinError) return refuse(ws, { code: joinError.code, ...(joinError.seconds !== undefined ? { seconds: joinError.seconds } : {}) });
         const room = roomsData.find((r) => r.id === (message.room || 'first'));
         if (!room) return refuse(ws, { code: 'room' });
@@ -121,6 +129,7 @@ export async function setup() {
     get roomCodes() { return roomCodes; },
     get lan() { return lan; },
     set lan(value) { lan = value; },
+    set suppressWelcome(value) { suppressWelcome = value; },
     get joinError() { return joinError; },
     set joinError(value) { joinError = value; },
     get forceDelete() { return forceDelete; },
