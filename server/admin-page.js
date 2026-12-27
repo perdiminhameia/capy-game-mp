@@ -122,83 +122,107 @@ function renderChart(usage) {
   make('polyline', { points, class: 'line' });
 }
 
+// The confirmation that is open, keyed by the room's ref and the place its row had when it opened: a refresh
+// rebuilds the list, but the open confirmation and its row stay where they are.
+let pendingConfirm = null;
+
+function buildRoomItem(list, room, open) {
+  const item = document.createElement('li');
+  item.className = 'room';
+  item.dataset.ref = room.ref;
+  const top = document.createElement('div');
+  top.className = 'room-top';
+  const name = document.createElement('span');
+  name.className = 'room-name';
+  name.textContent = room.name;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'remove';
+  button.textContent = 'Remover';
+  top.append(name, button);
+  const meta = document.createElement('p');
+  meta.className = 'room-meta';
+  const players = isNumber(room.players) ? room.players : 0;
+  meta.textContent = `${players} ${players === 1 ? 'jogador' : 'jogadores'} · ${lastPlayedText(room.lastPlayedAt)}`;
+  item.append(top, meta);
+
+  const confirm = document.createElement('div');
+  confirm.className = 'confirm';
+  confirm.hidden = !open;
+  const warning = document.createElement('p');
+  warning.textContent = `Remover "${room.name}" mesmo? O progresso será perdido.`;
+  const row = document.createElement('div');
+  row.className = 'confirm-row';
+  const yes = document.createElement('button');
+  yes.type = 'button';
+  yes.className = 'confirm-yes';
+  yes.textContent = 'Confirmar';
+  const no = document.createElement('button');
+  no.type = 'button';
+  no.className = 'confirm-no';
+  no.textContent = 'Cancelar';
+  row.append(yes, no);
+  confirm.append(warning, row);
+  item.appendChild(confirm);
+
+  button.addEventListener('click', () => {
+    pendingConfirm = { ref: room.ref, index: [...list.children].indexOf(item) };
+    confirm.hidden = false;
+    button.hidden = true;
+  });
+  no.addEventListener('click', () => {
+    pendingConfirm = null;
+    confirm.hidden = true;
+    button.hidden = false;
+  });
+  yes.addEventListener('click', async () => {
+    yes.disabled = true;
+    no.disabled = true;
+    try {
+      const res = await fetch('/admin/api/remove', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: room.ref }),
+      });
+      if (!res.ok) throw new Error('remove');
+      pendingConfirm = null;
+      item.remove();
+      const message = $('roomMessage');
+      message.textContent = 'Sala removida.';
+      message.className = 'room-message ok';
+      void refresh();
+    } catch {
+      const message = $('roomMessage');
+      message.textContent = 'Não consegui remover a sala. Tente de novo.';
+      message.className = 'room-message';
+      yes.disabled = false;
+      no.disabled = false;
+    }
+  });
+  return item;
+}
+
 function renderRooms(data) {
   const list = $('rooms');
-  while (list.firstChild) list.removeChild(list.firstChild);
   const rooms = Array.isArray(data.rooms) ? data.rooms : [];
   $('roomsEmpty').hidden = rooms.length > 0;
-  for (const room of rooms) {
-    if (!room || typeof room.name !== 'string' || typeof room.ref !== 'string') continue;
-    const item = document.createElement('li');
-    item.className = 'room';
-    const top = document.createElement('div');
-    top.className = 'room-top';
-    const name = document.createElement('span');
-    name.className = 'room-name';
-    name.textContent = room.name;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'remove';
-    button.textContent = 'Remover';
-    top.append(name, button);
-    const meta = document.createElement('p');
-    meta.className = 'room-meta';
-    const players = isNumber(room.players) ? room.players : 0;
-    meta.textContent = `${players} ${players === 1 ? 'jogador' : 'jogadores'} · ${lastPlayedText(room.lastPlayedAt)}`;
-    item.append(top, meta);
-
-    const confirm = document.createElement('div');
-    confirm.className = 'confirm';
-    confirm.hidden = true;
-    const warning = document.createElement('p');
-    warning.textContent = 'Remover mesmo? O progresso será perdido.';
-    const row = document.createElement('div');
-    row.className = 'confirm-row';
-    const yes = document.createElement('button');
-    yes.type = 'button';
-    yes.className = 'confirm-yes';
-    yes.textContent = 'Confirmar';
-    const no = document.createElement('button');
-    no.type = 'button';
-    no.className = 'confirm-no';
-    no.textContent = 'Cancelar';
-    row.append(yes, no);
-    confirm.append(warning, row);
-    item.appendChild(confirm);
-
-    button.addEventListener('click', () => {
-      confirm.hidden = false;
-      button.hidden = true;
-    });
-    no.addEventListener('click', () => {
-      confirm.hidden = true;
-      button.hidden = false;
-    });
-    yes.addEventListener('click', async () => {
-      yes.disabled = true;
-      no.disabled = true;
-      try {
-        const res = await fetch('/admin/api/remove', {
-          method: 'POST',
-          cache: 'no-store',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ref: room.ref }),
-        });
-        if (!res.ok) throw new Error('remove');
-        item.remove();
-        const message = $('roomMessage');
-        message.textContent = 'Sala removida.';
-        message.className = 'room-message ok';
-        void refresh();
-      } catch {
-        const message = $('roomMessage');
-        message.textContent = 'Não consegui remover a sala. Tente de novo.';
-        message.className = 'room-message';
-        yes.disabled = false;
-        no.disabled = false;
-      }
-    });
-    list.appendChild(item);
+  const pending = pendingConfirm && rooms.some((room) => room && room.ref === pendingConfirm.ref) ? pendingConfirm : null;
+  if (!pending) pendingConfirm = null; // the room is gone: the confirmation closes
+  const kept = pending
+    ? [...list.querySelectorAll('li.room')].find((item) => item.dataset.ref === pending.ref)
+    : null;
+  const built = rooms
+    .filter((room) => room && typeof room.name === 'string' && typeof room.ref === 'string' && room.ref !== pending?.ref)
+    .map((room) => buildRoomItem(list, room, false));
+  while (list.firstChild) list.removeChild(list.firstChild);
+  for (const item of built) list.appendChild(item);
+  if (kept) {
+    // the open confirmation's row stays where it was, untouched
+    list.insertBefore(kept, list.children[Math.min(pending.index, list.children.length)] ?? null);
+  } else if (pending) {
+    const room = rooms.find((candidate) => candidate && candidate.ref === pending.ref);
+    if (room) list.appendChild(buildRoomItem(list, room, true));
   }
 }
 
@@ -217,8 +241,9 @@ async function refresh() {
     $('stale').hidden = true;
     $('updated').textContent = 'Atualizado agora.';
   } catch {
-    // A failed refresh says so and keeps the last values, marked as old.
+    // A failed refresh says so and keeps the last values, marked as old: no "Atualizado agora." beside them.
     $('stale').hidden = false;
+    $('updated').textContent = '';
   }
 }
 

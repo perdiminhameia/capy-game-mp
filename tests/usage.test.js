@@ -77,6 +77,7 @@ async function make(t, { fsp = memoryFsp(), files = {}, nowMs = Date.UTC(2027, 0
     usage, files: p.files, fsp,
     setNow: (v) => { nowVal = v; },
     sample: async () => { monoMs += 10_001; usage.read(); await flush(); },
+    jump: async (ms) => { monoMs += ms; usage.read(); await flush(); },
   };
 }
 
@@ -104,10 +105,10 @@ test('traffic survives a restart in the middle of a month', async (t) => {
   await first.usage.close();
 
   const second = await make(t, { fsp, files: { '/proc/net/dev': netDev([2000, 1000]) } });
-  assert.equal(second.usage.read().traffic.bytes, 1500, 'the saved bytes plus the first delta after the restart');
+  assert.equal(second.usage.read().traffic.bytes, 800, 'the saved bytes come back');
   second.files.set('/proc/net/dev', netDev([2100, 1050]));
   await second.sample();
-  assert.equal(second.usage.read().traffic.bytes, 1650, 'and the next delta on top');
+  assert.equal(second.usage.read().traffic.bytes, 950, 'the saved bytes plus the delta after the restart');
 });
 
 test('a counter lower than before means it restarted', async (t) => {
@@ -241,6 +242,119 @@ test('an alert goes out once when a warning begins, again at the earliest after 
   assert.equal(sent.length, 2);
   await ctx.sample();
   assert.equal(sent.length, 2, 'and not again right away');
+});
+
+test('a warning hovering around 70 % alerts once in 6 h, whether or not it cleared', async (t) => {
+  let players = 80;
+  const sent = [];
+  const ctx = await make(t, {
+    game: { status: () => ({ players, maxPlayers: 100, rooms: 1, maxRooms: 5000 }) },
+    alert: (text) => sent.push(text),
+  });
+  assert.equal(sent.length, 1);
+  // 70, 69, 70, 69...: the warning begins and clears every sample, but no new alert goes out
+  for (const next of [69, 80, 69, 80, 69, 80]) {
+    players = next;
+    await ctx.sample();
+  }
+  assert.equal(sent.length, 1, 'one alert per kind of warning in 6 h, flap or not');
+  await ctx.jump(6 * 3600_000 + 1);
+  assert.equal(sent.length, 2, 'and again after 6 h');
+});
+
+test('a hanging disk call stops neither sampling nor close()', async (t) => {
+  const fsp = {
+    async readFile() { return new Promise(() => {}); }, // usage.json never answers
+    async mkdir() {},
+    async open() { return { async writeFile() {}, async sync() {}, async close() {} }; },
+    async rename() {},
+    statfs: () => new Promise(() => {}), // disk reading never answers
+  };
+  const ctx = await make(t, { fsp, files: {} });
+  await new Promise((resolve) => setTimeout(resolve, 1500)); // let the timed-out calls give up
+  assert.equal(ctx.usage.read().history.length, 1, 'a sample landed despite hanging disk calls');
+  await ctx.sample();
+  assert.ok(ctx.usage.read().history.length >= 1, 'and sampling goes on');
+  const started = Date.now();
+  const closing = ctx.usage.close();
+  assert.strictEqual(ctx.usage.close(), closing, 'a second close() returns the same promise');
+  await closing;
+  assert.ok(Date.now() - started < 2000, 'close() ends within 2 s');
+});
+
+test('no second write to the temporary file while the first one hangs', async (t) => {
+  const calls = [];
+  const fsp = {
+    async readFile() { const err = new Error('missing'); err.code = 'ENOENT'; throw err; },
+    async mkdir() {},
+    async open(p) {
+      calls.push(['open', p]);
+      return { async writeFile() {}, sync: () => new Promise(() => {}), async close() {} };
+    },
+    async rename() {},
+  };
+  const ctx = await make(t, { fsp, files: {} });
+  await ctx.sample();
+  await ctx.sample();
+  assert.equal(calls.filter(([kind]) => kind === 'open').length, 1, 'the hanging write is not duplicated');
+  const started = Date.now();
+  await ctx.usage.close();
+  assert.ok(Date.now() - started < 2000, 'close() ends within 2 s even with a hanging write');
+});
+
+test('an unreadable usage.json is not overwritten; what was counted meanwhile adds up later', async (t) => {
+  const fsp = memoryFsp();
+  const originalRead = fsp.readFile;
+  let readable = false;
+  fsp.readFile = async (p, enc) => {
+    if (!readable && p.endsWith('usage.json')) { const err = new Error('denied'); err.code = 'EACCES'; throw err; }
+    return originalRead(p, enc);
+  };
+  const ctx = await make(t, { fsp, files: { '/proc/net/dev': netDev([1000, 500]) } });
+  ctx.files.set('/proc/net/dev', netDev([1500, 800]));
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 800, 'counted in memory meanwhile');
+  assert.equal(fsp.calls.filter(([kind]) => kind === 'open' || kind === 'rename').length, 0, 'nothing was written over the unreadable file');
+  // the file becomes readable again, with bytes counted before the outage
+  fsp.store.set(path.join(DIR, 'usage.json'), JSON.stringify({
+    version: 1, month: '2027-01', bytes: 500, lastCounters: { eth0: { rx: 0, tx: 0 } }, history: [],
+  }));
+  readable = true;
+  await ctx.sample();
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 1300, 'the saved bytes plus what was counted meanwhile');
+  const saved = JSON.parse(fsp.store.get(path.join(DIR, 'usage.json')));
+  assert.equal(saved.bytes, 1300, 'and the merged total is saved');
+});
+
+test('interfaces that vanish are forgotten, and the first sample is only a baseline', async (t) => {
+  const two = (eth0, wlan) => [
+    'Inter-|   Receive                                                |  Transmit',
+    ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+    `  eth0: ${eth0[0]} 1 0 0 0 0 0 0 ${eth0[1]} 1 0 0 0 0 0 0`,
+    ` wlan0: ${wlan[0]} 1 0 0 0 0 0 0 ${wlan[1]} 1 0 0 0 0 0 0`,
+    '',
+  ].join('\n');
+  const one = (eth0) => [
+    'Inter-|   Receive                                                |  Transmit',
+    ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+    `  eth0: ${eth0[0]} 1 0 0 0 0 0 0 ${eth0[1]} 1 0 0 0 0 0 0`,
+    '',
+  ].join('\n');
+  const ctx = await make(t, { files: { '/proc/net/dev': two([1000, 1000], [5000, 5000]) } });
+  assert.equal(ctx.usage.read().traffic.bytes, 0, 'no earlier counters: the first sample only sets the baseline');
+  ctx.files.set('/proc/net/dev', one([1100, 1200])); // wlan0 is gone
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 300, 'only eth0 counts');
+  const saved = JSON.parse(ctx.fsp.store.get(path.join(DIR, 'usage.json')));
+  assert.deepEqual(Object.keys(saved.lastCounters), ['eth0'], 'the vanished interface was dropped');
+  // wlan0 returns with huge counters: a baseline again, not a huge delta
+  ctx.files.set('/proc/net/dev', two([1100, 1200], [999_999, 999_999]));
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 300);
+  ctx.files.set('/proc/net/dev', two([1150, 1250], [1_000_050, 1_000_050]));
+  await ctx.sample();
+  assert.equal(ctx.usage.read().traffic.bytes, 502, 'and the next deltas count normally');
 });
 
 test('an alert that throws or hangs disturbs nothing', async (t) => {

@@ -2,8 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createAdmin } from '../server/admin.js';
+import { launch } from '../scripts/pw.mjs';
 
 const PASSWORD = 'senha-secreta-123';
 const SHA256 = createHash('sha256').update(PASSWORD, 'utf8').digest('hex');
@@ -241,17 +244,16 @@ test('a missing password header is not a wrong one', async (t) => {
   assert.equal((await request(port, 'GET', '/admin', { headers: authed(), address: '7.7.7.7' })).status, 200);
 });
 
-test('a right password after some wrong ones clears the count', async (t) => {
+test('a right password does not clear the count of wrong ones', async (t) => {
   const { port } = await start(t);
   for (let i = 0; i < 9; i++) {
     assert.equal((await request(port, 'GET', '/admin', { headers: authed('errada'), address: '6.6.6.6' })).status, 401);
   }
+  // the right password opens the page, but the nine wrong ones still count
   assert.equal((await request(port, 'GET', '/admin', { headers: authed(), address: '6.6.6.6' })).status, 200);
-  // nine more wrong ones do not lock: the count started again
-  for (let i = 0; i < 9; i++) {
-    assert.equal((await request(port, 'GET', '/admin', { headers: authed('errada'), address: '6.6.6.6' })).status, 401);
-  }
-  assert.equal((await request(port, 'GET', '/admin', { headers: authed(), address: '6.6.6.6' })).status, 200);
+  // the tenth wrong one in ten minutes locks, as in the contract
+  assert.equal((await request(port, 'GET', '/admin', { headers: authed('errada'), address: '6.6.6.6' })).status, 401);
+  assert.equal((await request(port, 'GET', '/admin', { headers: authed(), address: '6.6.6.6' })).status, 429);
 });
 
 test('the lockout table forgets old addresses and stays bounded', async (t) => {
@@ -271,4 +273,84 @@ test('the lockout table forgets old addresses and stays bounded', async (t) => {
 test('without a valid hash there is no admin page', async (t) => {
   const { port } = await start(t, { adminOptions: { sha256: 'not-a-hash' } });
   assert.equal((await request(port, 'GET', '/admin', { headers: authed() })).status, 404);
+});
+
+// A browser on the real page: the confirmation survives the 5 s refreshes, names the room, and closes when
+// the room is gone; a failed refresh drops "Atualizado agora." beside the old values.
+test('the confirmation survives refreshes, names the room, and closes when the room is gone', async (t) => {
+  const here = path.dirname(new URL(import.meta.url).pathname);
+  const roomA = { ref: 'ref-a', name: 'Spring do Sol', players: 2, madeAt: 1, lastPlayedAt: Date.now() };
+  const roomB = { ref: 'ref-b', name: 'Spring da Lua', players: 0, madeAt: 1, lastPlayedAt: null };
+  const roomC = { ref: 'ref-c', name: 'Spring da Praia', players: 1, madeAt: 1, lastPlayedAt: null };
+  let rooms = [roomA, roomB, roomC];
+  let failStatus = false;
+  let calls = 0;
+  const server = http.createServer(async (req, res) => {
+    const pathname = String(req.url || '').split('?')[0];
+    if (pathname === '/admin') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(await readFile(path.join(here, '..', 'server', 'admin.html')));
+    } else if (pathname === '/admin/admin.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+      res.end(await readFile(path.join(here, '..', 'server', 'admin-page.js')));
+    } else if (pathname === '/admin/api/status') {
+      calls += 1;
+      if (failStatus) { res.writeHead(500); res.end(''); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ game: STATUS, usage: USAGE, rooms }));
+    } else {
+      res.writeHead(404); res.end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await launch('webkit');
+  t.after(async () => {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const context = await browser.newContext({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}/admin`);
+  await page.waitForFunction(() => document.getElementById('playersValue').textContent.includes('de'));
+  const waitCalls = async (n) => {
+    const deadline = Date.now() + 15_000;
+    while (calls < n) {
+      assert.ok(Date.now() < deadline, `waiting for status call ${n}, saw ${calls}`);
+      await page.waitForTimeout(200);
+    }
+  };
+  const firstRoomRef = () => page.evaluate(() => document.querySelector('#rooms li.room')?.dataset.ref);
+  const confirmVisible = () => page.evaluate(() => {
+    const confirm = document.querySelector('#rooms .confirm:not([hidden])');
+    return confirm ? confirm.textContent : '';
+  });
+
+  // Open the confirmation on the first room; it names the room.
+  await page.locator('#rooms .room .remove').first().click();
+  await page.waitForFunction(() => {
+    const confirm = document.querySelector('#rooms .confirm:not([hidden])');
+    return confirm && confirm.textContent.includes('Spring do Sol');
+  });
+
+  // The server now lists the rooms in another order: two refreshes later the confirmation and its row
+  // stay where they were.
+  rooms = [roomC, roomB, roomA];
+  await waitCalls(calls + 2);
+  assert.equal(await firstRoomRef(), 'ref-a');
+  assert.match(await confirmVisible(), /Remover "Spring do Sol" mesmo/);
+
+  // The room is gone: the confirmation closes.
+  rooms = [roomB, roomC];
+  await waitCalls(calls + 1);
+  assert.equal(await firstRoomRef(), 'ref-b');
+  assert.equal(await confirmVisible(), '');
+
+  // A failed refresh shows the old-values banner and no longer says "Atualizado agora."
+  failStatus = true;
+  await waitCalls(calls + 1);
+  assert.equal(await page.evaluate(() => document.getElementById('stale').hidden), false);
+  assert.equal(await page.evaluate(() => document.getElementById('updated').textContent), '');
+  assert.deepEqual(errors, []);
 });

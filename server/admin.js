@@ -268,7 +268,7 @@ export function createAdmin({ sha256, game, usage, now, mono } = {}) {
     }
     const check = checkPassword(req);
     if (check === 'ok') {
-      tries.delete(addr);
+      // A right password does not clear the count: ten wrong ones in ten minutes lock, as in the contract.
     } else {
       // The attempt that reaches the limit still answers 401; the lockout answers 429 from now on.
       if (check === 'wrong') recordWrong(addr, t);

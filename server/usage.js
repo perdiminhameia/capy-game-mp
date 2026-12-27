@@ -12,11 +12,24 @@ const HISTORY_WINDOW_MS = 86_400_000; // 24 h of history
 const WARN_RATIO = 0.7;
 const CPU_WARN_MS = 300_000; // the processor must stay high for 5 minutes
 const ALERT_REPEAT_MS = 6 * 3600_000;
+const LOAD_TIMEOUT_MS = 1_000; // a disk call that hangs must not stop sampling
+const STATFS_TIMEOUT_MS = 1_000;
+const CLOSE_WAIT_MS = 900; // close() ends within 2 s whatever happens
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const nonNegative = (v) => isFiniteNumber(v) && v >= 0;
+
+// Runs a promise, or gives up after ms. A rejection is reported, never thrown, and a promise that settles
+// after the timeout is ignored by the caller.
+const withTimeout = (promise, ms) => Promise.race([
+  Promise.resolve(promise).then(
+    (value) => ({ ok: true, value }),
+    (error) => ({ ok: false, error }),
+  ),
+  new Promise((resolve) => setTimeout(() => resolve({ ok: false }), ms)),
+]);
 
 let monthFormatter = null;
 try {
@@ -128,16 +141,17 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   const isCounter = (v) => isPlainObject(v) && nonNegative(v.rx) && nonNegative(v.tx);
   const isHistoryEntry = (v) => isPlainObject(v) && nonNegative(v.at) && nonNegative(v.players) && nonNegative(v.cpu);
 
-  async function load() {
-    let text;
+  // What happened to usage.json so far: 'pending' (first try), 'missing' (no file yet), 'ok' (read or damaged),
+  // 'unreadable' (an error but ENOENT, or a hang: count in memory, retry, never overwrite it meanwhile).
+  let loadState = 'pending';
+  let loadAttempt = null; // the one attempt in flight, or null
+  let loadLogged = false;
+  let samplesRan = 0;
+
+  function adoptSaved(text) {
+    let parsed;
     try {
-      text = await fspImpl.readFile(savePath, 'utf8');
-    } catch (err) {
-      if (err?.code !== 'ENOENT') console.error(`admin: não consegui ler o uso salvo: ${err?.message || err}`);
-      return;
-    }
-    try {
-      const parsed = JSON.parse(text);
+      parsed = JSON.parse(text);
       if (
         !isPlainObject(parsed) || parsed.version !== 1 || !MONTH_RE.test(parsed.month ?? '') ||
         !nonNegative(parsed.bytes) || !isPlainObject(parsed.lastCounters) ||
@@ -145,17 +159,54 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       ) {
         throw new Error('formato inválido');
       }
-      lastCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
-      const cutoff = nowImpl() - HISTORY_WINDOW_MS;
-      history = parsed.history.filter((entry) => entry.at >= cutoff);
-      if (parsed.month === saoMonth(nowImpl())) traffic = { month: parsed.month, bytes: parsed.bytes };
-      // a different month: the bytes start again from zero; the counters are kept, so the first sample is a delta
-      if (history.length) lastHistoryMono = monoImpl();
     } catch (err) {
-      console.error(`admin: o arquivo usage.json está estragado; comecei de novo do zero: ${err?.message || err}`);
+      loadState = 'ok'; // damaged: start again from zero, and the file may be overwritten
+      if (!loadLogged) {
+        loadLogged = true;
+        console.error(`admin: o arquivo usage.json está estragado; comecei de novo do zero: ${err?.message || err}`);
+      }
+      return;
+    }
+    loadState = 'ok';
+    const cutoff = nowImpl() - HISTORY_WINDOW_MS;
+    const savedHistory = parsed.history.filter((entry) => entry.at >= cutoff);
+    if (parsed.month === saoMonth(nowImpl())) traffic.bytes += parsed.bytes; // what was counted meanwhile adds up
+    if (samplesRan === 0) {
+      lastCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
+      history = savedHistory;
+      if (history.length) lastHistoryMono = monoImpl();
+    } else {
+      // the counters and the history seen since are newer; only what is missing is taken from the file
+      const seen = new Set(history.map((entry) => entry.at));
+      for (const entry of savedHistory) if (!seen.has(entry.at)) history.push(entry);
+      history.sort((a, b) => a.at - b.at);
     }
   }
-  const ready = load(); // never rejects; a sample waits for it, so a first sample cannot overwrite what was saved
+
+  function attemptLoad() {
+    if (loadAttempt) return loadAttempt;
+    loadAttempt = (async () => {
+      const result = await withTimeout(fspImpl.readFile(savePath, 'utf8'), LOAD_TIMEOUT_MS);
+      if (result.ok) adoptSaved(result.value);
+      else if (result.error?.code === 'ENOENT') loadState = 'missing';
+      else if (loadState !== 'unreadable') {
+        loadState = 'unreadable';
+        if (!loadLogged) {
+          loadLogged = true;
+          console.error('admin: não consegui ler o uso salvo; vou tentar de novo e não vou apagar o arquivo');
+        }
+      }
+    })().finally(() => { loadAttempt = null; });
+    return loadAttempt;
+  }
+
+  // Writes usage.json by a temporary file and a rename, in the background. Never a second write while one
+  // is pending, and never over a file that could not be read.
+  let persistWork = null;
+  function persistSoon() {
+    if (persistWork || (loadState !== 'ok' && loadState !== 'missing')) return;
+    persistWork = persist().finally(() => { persistWork = null; });
+  }
 
   // ---- sampling ---------------------------------------------------------------
   function safeStatus() {
@@ -168,6 +219,9 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   }
 
   async function doSample(t) {
+    samplesRan += 1;
+    if (loadState === 'unreadable') void attemptLoad(); // a later sample may find the file readable again
+
     // cpu: this process's ticks over the last minute, as a fraction of one core
     try {
       const ticks = processTicks(await readTextImpl('/proc/self/stat'));
@@ -203,11 +257,12 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       } catch {}
     }
 
-    // disk: statfs, keeping the last good reading when it fails
+    // disk: statfs, keeping the last good reading when it fails or hangs
     try {
       if (typeof fspImpl.statfs === 'function') {
-        const stats = await fspImpl.statfs(dir);
-        const total = stats.bsize * stats.blocks;
+        const result = await withTimeout(fspImpl.statfs(dir), STATFS_TIMEOUT_MS);
+        const stats = result.ok ? result.value : null;
+        const total = stats?.bsize * stats?.blocks;
         if (nonNegative(total) && total > 0) disk = { total, used: Math.max(0, stats.bsize * (stats.blocks - stats.bfree)) };
       }
     } catch {}
@@ -226,6 +281,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
         }
         lastCounters[name] = current;
       }
+      // an interface that is no longer there is forgotten, so a later return starts from a baseline again
+      for (const name of Object.keys(lastCounters)) if (!counters[name]) delete lastCounters[name];
     } catch {}
 
     // history: one entry every 5 minutes, the last 24 h
@@ -241,7 +298,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     cpuHighSince = cpu >= WARN_RATIO ? (cpuHighSince ?? t) : null;
 
     fireAlerts(currentWarnings(t));
-    await persist();
+    persistSoon(); // in the background: a disk call that hangs must not stop sampling
   }
 
   function sample() {
@@ -249,7 +306,6 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     if (inFlight) return inFlight;
     inFlight = (async () => {
       try {
-        await ready;
         if (!closed) await doSample(monoImpl());
       } catch {
         // a sample never throws into the game
@@ -283,9 +339,9 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   function fireAlerts(warnings) {
     if (typeof alert !== 'function') return;
     const t = monoImpl();
-    const seen = new Set();
+    // At most one alert per kind of warning in 6 h, whether or not it cleared in between: the entry is
+    // kept even while the warning is gone, so a value hovering around 70 % does not alert every sample.
     for (const text of warnings) {
-      seen.add(text);
       const prev = alerted.get(text);
       if (!prev || t - prev.last >= ALERT_REPEAT_MS) {
         alerted.set(text, { last: t });
@@ -295,7 +351,6 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
         } catch {} // a warning that fails to go out must not disturb anything
       }
     }
-    for (const key of [...alerted.keys()]) if (!seen.has(key)) alerted.delete(key);
   }
 
   // ---- public ------------------------------------------------------------------
@@ -313,16 +368,25 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     };
   }
 
-  async function close() {
-    if (closed) return;
-    closed = true;
-    clearInterval(timer);
-    if (inFlight) await inFlight;
-    await persist();
+  // One close, however many times it is asked: the same promise every time, and it ends within 2 s
+  // whatever a disk call does.
+  let closePromise = null;
+  function close() {
+    if (!closePromise) {
+      closePromise = (async () => {
+        closed = true;
+        clearInterval(timer);
+        if (inFlight) await withTimeout(inFlight, CLOSE_WAIT_MS);
+        persistSoon();
+        if (persistWork) await withTimeout(persistWork, CLOSE_WAIT_MS);
+      })();
+    }
+    return closePromise;
   }
 
   const timer = setInterval(() => { void sample(); }, SAMPLE_MS);
   if (typeof timer.unref === 'function') timer.unref();
+  void attemptLoad();
   void sample();
 
   return { read, close };
