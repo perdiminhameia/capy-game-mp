@@ -13,6 +13,18 @@ import { createGameServer } from '../server/app.js';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Every wait on a close() or child exit goes through this: a regression
+// fails within a few seconds instead of hanging the whole run.
+const withTimeout = (promise, ms, label = 'operation') =>
+  Promise.race([
+    promise,
+    sleep(ms).then(() => { throw new Error(`timed out after ${ms}ms waiting for ${label}`); }),
+  ]);
+const killChild = (child) => {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    try { child.kill('SIGKILL'); } catch {}
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Fake sim (SPEC API), with test controls via sim.__control / sim.__state.
@@ -110,10 +122,14 @@ function createFakeSim(opts = {}) {
     },
     view(S) {
       if (sim.__control.throwView) throw new Error('boom view');
-      return viewOf(S);
+      const v = viewOf(S);
+      if (opts.largeView) v.blob = 'x'.repeat(100000);
+      return v;
     },
     awayCoins(S, seconds) {
-      return seconds >= 60 ? 7 : 0;
+      // Deliberately pays below 60s: only the server's >=60s gate can make
+      // the threshold tests pass.
+      return seconds > 0 ? 7 : 0;
     },
   };
   return sim;
@@ -223,8 +239,25 @@ async function startServer(t, { dataDir, clientDir, sharedDir, sim, now, mono, f
   if (injectedFs) opts.fs = injectedFs;
   if (logger) opts.logger = logger;
   const srv = await createGameServer(opts);
-  t.after(async () => { try { await srv.close(); } catch {} });
+  t.after(async () => { try { await withTimeout(srv.close(), 3000, 'server close'); } catch {} });
   return { srv, dataDir: dir, port: srv.port };
+}
+
+async function expectSaveUnusable(dataDir, { fs: injectedFs, logger } = {}) {
+  let srv;
+  try {
+    srv = await createGameServer({
+      port: 0, host: '127.0.0.1', dataDir, sim: createFakeSim(),
+      ...(injectedFs ? { fs: injectedFs } : {}),
+      ...(logger ? { logger } : {}),
+    });
+  } catch (err) {
+    assert.equal(err.code, 'SAVE_UNUSABLE', `expected SAVE_UNUSABLE, got ${err}`);
+    return;
+  }
+  // Wrongly started: close it (bounded) so the test process can exit, then fail.
+  try { await withTimeout(srv.close(), 3000, 'refusal cleanup close'); } catch {}
+  assert.fail('expected createGameServer to refuse to start');
 }
 
 async function waitForSave(dataDir, pred, timeout = 3000, label = 'save condition') {
@@ -282,7 +315,7 @@ test('version mismatch gets err version and closes', async (t) => {
   const coll = makeCollector(ws);
   send(ws, { t: 'join', v: 999, id: 'player-one', name: 'Ana', color: 'caramel' });
   assert.deepEqual(await coll.next((m) => m.t === 'err'), { t: 'err', code: 'version' });
-  await new Promise((resolve) => ws.once('close', resolve));
+  await withTimeout(new Promise((resolve) => ws.once('close', resolve)), 3000, 'socket close');
   const { ws: ws2, msg } = await joinClient(port, { id: 'player-two' });
   assert.equal(msg.t, 'welcome');
   await closeWs(ws2);
@@ -301,7 +334,7 @@ test('5th player gets err full', async (t) => {
     const coll5 = makeCollector(ws5);
     send(ws5, { t: 'join', v: 1, id: 'player-5', name: 'Eve', color: 'sky' });
     assert.deepEqual(await coll5.next((m) => m.t === 'err'), { t: 'err', code: 'full' });
-    await new Promise((resolve) => ws5.once('close', resolve));
+    await withTimeout(new Promise((resolve) => ws5.once('close', resolve)), 3000, 'socket close');
   } finally {
     for (const c of joined) await closeWs(c.ws);
   }
@@ -314,7 +347,7 @@ test('same-id reconnect replaces old socket and keeps the player', async (t) => 
   const second = await joinClient(port, { id: 'reconnect1' });
   try {
     assert.equal(second.msg.t, 'welcome');
-    await new Promise((resolve) => first.ws.once('close', resolve));
+    await withTimeout(new Promise((resolve) => first.ws.once('close', resolve)), 3000, 'socket close');
     const snap = await second.coll.next((m) => m.t === 'snap', 3000, 'snap after reconnect');
     assert.ok(snap.S.players['reconnect1'], 'player still present after old socket closed');
     send(second.ws, { t: 'ping', n: 7 });
@@ -442,7 +475,7 @@ test('save and restart keeps progress', async (t) => {
     await client.coll.waitFor((m) => m.ev.some((e) => e.e === 'unlock'), 3000, 'unlock snap');
   } finally {
     if (client) await closeWs(client.ws);
-    await first.srv.close();
+    await withTimeout(first.srv.close(), 3000, 'server close');
   }
 
   const second = await startServer(t, { dataDir });
@@ -500,7 +533,7 @@ test('both save files unreadable: new game, both kept aside', async (t) => {
   assert.equal(aside.length, 2, `both bad files kept aside: ${aside.join(',')}`);
   const contents = await Promise.all(aside.map((f) => fs.readFile(path.join(dataDir, f), 'utf8')));
   assert.deepEqual(contents.sort(), ['garbage backup', 'garbage primary']);
-  assert.ok(logs.some((l) => l.includes('save-unusable')), `expected unusable log: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('unusable')), `expected unusable log: ${logs.join(' | ')}`);
 });
 
 test('createState throwing on saved state falls back to backup, then to new game', async (t) => {
@@ -526,7 +559,7 @@ test('createState throwing on saved state falls back to backup, then to new game
     const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
     assert.equal(aside.length, 1);
     assert.equal(JSON.parse(await fs.readFile(path.join(dataDir, aside[0]), 'utf8')).state.wallet, 777);
-    assert.ok(logs.some((l) => l.includes('sim-createState')), `expected createState log: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('createState threw')), `expected createState log: ${logs.join(' | ')}`);
   }
   // Both rejected by createState -> fresh game, no file overwritten silently.
   {
@@ -558,7 +591,7 @@ test('interrupted write (partial temp file) leaves the old save intact and is cl
     await client.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap');
   } finally {
     if (client) await closeWs(client.ws);
-    await first.srv.close();
+    await withTimeout(first.srv.close(), 3000, 'server close');
   }
   const savedBefore = await fs.readFile(path.join(dataDir, 'save.json'), 'utf8');
   assert.equal(JSON.parse(savedBefore).state.wallet, 50);
@@ -604,7 +637,7 @@ test('away threshold: 59s -> 0, 61s -> coins; emptySince wins over savedAt; back
     { label: '59s', savedAt: T - 59_000, emptySince: T - 59_000, away: 0, wallet: 100 },
     { label: '61s', savedAt: T - 61_000, emptySince: T - 61_000, away: 7, wallet: 107 },
     { label: 'emptySince old, savedAt recent', savedAt: T - 1_000, emptySince: T - 120_000, away: 7, wallet: 107 },
-    { label: 'emptySince null, savedAt old', savedAt: T - 120_000, emptySince: null, away: 0, wallet: 100 },
+    { label: 'emptySince null, savedAt old (uses savedAt)', savedAt: T - 120_000, emptySince: null, away: 7, wallet: 107 },
     { label: 'backwards clock', savedAt: T + 60_000, emptySince: T + 60_000, away: 0, wallet: 100 },
   ];
   for (const c of cases) {
@@ -624,14 +657,14 @@ test('away threshold: 59s -> 0, 61s -> coins; emptySince wins over savedAt; back
 test('absence across restart is preserved through shutdown (emptySince)', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-away-restart-'));
   let nowMs = 1_700_000_000_000;
-  const first = await startServer(t, { dataDir, now: () => nowMs });
+  const first = await startServer(t, { dataDir, now: () => nowMs, sim: createFakeSim({ unlockAt: null }) });
   const c1 = await joinClient(first.port, { id: 'player-one' });
   await closeWs(c1.ws);
   // Wait for the leave save.
   const leaveSave = await waitForSave(dataDir, (p) => p.emptySince === nowMs && p.savedAt === nowMs, 3000, 'leave save with emptySince');
   // Shut down much later, with nothing changed: the file must not be rewritten.
   nowMs += 7_200_000; // 2 hours later
-  await first.srv.close();
+  await withTimeout(first.srv.close(), 3000, 'server close');
   const afterClose = await readSave(dataDir);
   assert.equal(afterClose.savedAt, leaveSave.savedAt, 'close with no changes must not rewrite savedAt');
   assert.equal(afterClose.emptySince, leaveSave.emptySince, 'close with no changes must not lose emptySince');
@@ -644,6 +677,63 @@ test('absence across restart is preserved through shutdown (emptySince)', async 
   const persisted = await waitForSave(dataDir, (p) => p.state.wallet === 107 && p.emptySince === null, 3000, 'away coins persisted immediately');
   assert.equal(persisted.state.earned, 107);
   await closeWs(c2.ws);
+});
+
+test('crash right after away coins given does not pay twice', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-away-crash-'));
+  const T = 1_700_000_000_000;
+  await writeEnvelope(dataDir, {
+    version: 1, savedAt: T - 120_000, emptySince: T - 120_000,
+    state: { wallet: 100, earned: 100, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
+  });
+  const first = await startServer(t, { dataDir, now: () => T, sim: createFakeSim({ unlockAt: null }) });
+  const c1 = await joinClient(first.port, { id: 'player-one' });
+  assert.equal(c1.msg.away, 7);
+  assert.equal(c1.msg.S.wallet, 107);
+  // The immediate save must land before any "crash": savedAt = T, emptySince null.
+  await waitForSave(dataDir, (p) => p.state.wallet === 107 && p.savedAt === T && p.emptySince === null, 3000, 'immediate away save');
+  // Simulate a crash: abandon the first server (no close) and restart
+  // 30s later (in injected time). The persisted savedAt gates a second payout.
+  const second = await startServer(t, { dataDir, now: () => T + 30_000, sim: createFakeSim({ unlockAt: null }) });
+  const c2 = await joinClient(second.port, { id: 'player-two' });
+  assert.equal(c2.msg.away, 0, 'no double payment on immediate restart');
+  assert.equal(c2.msg.S.wallet, 107);
+  await closeWs(c2.ws);
+  await closeWs(c1.ws);
+});
+
+test('join ids that are keys of Object.prototype are refused', async (t) => {
+  const { port } = await startServer(t);
+  const ws = await connect(port);
+  const coll = makeCollector(ws);
+  try {
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      send(ws, { t: 'join', v: 1, id, name: 'Ana', color: 'caramel' });
+      assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad', id);
+    }
+    send(ws, { t: 'join', v: 1, id: 'valid-player', name: 'Ana', color: 'caramel' });
+    assert.equal((await coll.next((m) => m.t === 'welcome')).t, 'welcome');
+  } finally {
+    await closeWs(ws);
+  }
+});
+
+test('view() throwing during join undoes the join and closes the socket', async (t) => {
+  const sim = createFakeSim();
+  const { port } = await startServer(t, { sim });
+  sim.__control.throwView = true;
+  const ws = await connect(port);
+  send(ws, { t: 'join', v: 1, id: 'player-one', name: 'Ana', color: 'caramel' });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('socket not closed after view failure on join')), 2000);
+    ws.once('close', () => { clearTimeout(timer); resolve(); });
+  });
+  assert.equal(ws.readyState, WebSocket.CLOSED);
+  sim.__control.throwView = false;
+  const retry = await joinClient(port, { id: 'player-one' });
+  assert.equal(retry.msg.t, 'welcome', 'client can retry cleanly');
+  assert.ok(retry.msg.S.players['player-one']);
+  await closeWs(retry.ws);
 });
 
 test('simulation pauses while nobody is connected', async (t) => {
@@ -767,7 +857,7 @@ test('atomic write: a failed write leaves the old save intact and removes the te
   assert.ok(!(await fs.readdir(dataDir)).some((f) => f.startsWith('save.json.tmp-')), 'temp file removed after failed write');
   assert.ok(logs.some((l) => l.startsWith('save:')), `failed save logged: ${logs.join(' | ')}`);
   await closeWs(c.ws);
-  await started.srv.close(); // retries and succeeds
+  await withTimeout(started.srv.close(), 3000, 'server close'); // retries and succeeds
   assert.equal((await readSave(dataDir)).state.wallet, 949, '999 - 50 purchase, failed write never landed');
 });
 
@@ -792,7 +882,7 @@ test('non-overlapping writes: delayed sync, close during a save stays serial', a
   const c = await joinClient(started.port, { id: 'player-one' });
   send(c.ws, { t: 'buy', id: 'shoes' });
   await c.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap (save in flight)');
-  const closing = started.srv.close(); // save first, while first write is delayed
+  const closing = withTimeout(started.srv.close(), 3000, 'server close'); // save first, while first write is delayed
   await sleep(20);
   assert.equal(state.maxActive, 1, 'no two temp writes at once');
   await closing;
@@ -823,7 +913,7 @@ test('shutdown retries a failing save, then succeeds; always-failing save makes 
     const c = await joinClient(started.port, { id: 'player-one' });
     send(c.ws, { t: 'buy', id: 'shoes' });
     await closeWs(c.ws);
-    await started.srv.close();
+    await withTimeout(started.srv.close(), 3000, 'server close');
     assert.equal((await readSave(dataDir)).state.wallet, 50, 'retried save eventually written');
     assert.ok(logs.some((l) => l.includes('save failed')), `retry logged: ${logs.join(' | ')}`);
   }
@@ -846,7 +936,7 @@ test('shutdown retries a failing save, then succeeds; always-failing save makes 
     const c = await joinClient(started.port, { id: 'player-one' });
     send(c.ws, { t: 'buy', id: 'shoes' });
     await closeWs(c.ws);
-    await assert.rejects(started.srv.close(), 'close rejects when the final save fails');
+    await assert.rejects(withTimeout(started.srv.close(), 3000, 'server close'), 'close rejects when the final save fails');
     assert.equal((await readSave(dataDir)).state.wallet, 321, 'old save preserved');
   }
 });
@@ -873,10 +963,10 @@ test('move-aside rename failure falls back to a copy; total failure saves under 
     const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
     assert.equal(aside.length, 1);
     assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'bad primary');
-    assert.ok(logs.some((l) => l.includes('save-aside')), `copy fallback logged: ${logs.join(' | ')}`);
-    await started.srv.close();
+    assert.ok(logs.some((l) => l.includes('aside')), `copy fallback logged: ${logs.join(' | ')}`);
+    await withTimeout(started.srv.close(), 3000, 'server close');
   }
-  // Rename and copy both fail: bad file and good backup are never overwritten.
+  // Rename and copy both fail: refuse to start, leaving all files untouched.
   {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-aside-fail-'));
     const { logs, logger } = makeLogger();
@@ -895,19 +985,66 @@ test('move-aside rename failure falls back to a copy; total failure saves under 
       if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('copy blocked');
       return realFs.copyFile(from, to);
     };
-    const started = await startServer(t, { dataDir, fs: wrapped, logger });
+    await expectSaveUnusable(dataDir, { fs: wrapped, logger });
+    assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), 'bad primary', 'unreadable file untouched');
+    assert.equal(await fs.readFile(path.join(dataDir, 'save.bak.json'), 'utf8'), backupText, 'good backup untouched');
+    assert.deepEqual((await fs.readdir(dataDir)).sort(), ['save.bak.json', 'save.json'], 'no fallback/aside files created');
+    assert.ok(logs.some((l) => l.includes('unusable')), `unusable logged: ${logs.join(' | ')}`);
+  }
+  // Copied but not removable and not writable over: refuse too.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-aside-copy-unwritable-'));
+    await fs.writeFile(path.join(dataDir, 'save.json'), 'bad primary');
+    await fs.writeFile(path.join(dataDir, 'save.bak.json'), JSON.stringify({
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 555, earned: 555, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 3, done: false },
+    }));
+    const wrapped = { ...realFs };
+    wrapped.rename = async (from, to) => {
+      if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('rename blocked');
+      return realFs.rename(from, to);
+    };
+    wrapped.unlink = async (file) => {
+      if (typeof file === 'string' && file.endsWith('save.json')) throw new Error('unlink blocked');
+      return realFs.unlink(file);
+    };
+    wrapped.open = async (...args) => {
+      if (typeof args[0] === 'string' && args[0].endsWith('save.json') && args[1] === 'r+') throw new Error('not writable');
+      return realFs.open(...args);
+    };
+    await expectSaveUnusable(dataDir, { fs: wrapped });
+    assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), 'bad primary');
+    assert.deepEqual((await fs.readdir(dataDir)).sort(), ['save.bak.json', 'save.json'], 'aside copy cleaned up');
+  }
+  // Copied but not removable yet writable over: counts as set aside.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-aside-copy-writable-'));
+    await fs.writeFile(path.join(dataDir, 'save.json'), 'bad primary');
+    await fs.writeFile(path.join(dataDir, 'save.bak.json'), JSON.stringify({
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 555, earned: 555, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 3, done: false },
+    }));
+    const wrapped = { ...realFs };
+    wrapped.rename = async (from, to) => {
+      if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('rename blocked');
+      return realFs.rename(from, to);
+    };
+    wrapped.unlink = async (file) => {
+      if (typeof file === 'string' && file.endsWith('save.json')) throw new Error('unlink blocked');
+      return realFs.unlink(file);
+    };
+    const started = await startServer(t, { dataDir, fs: wrapped });
     const c = await joinClient(started.port, { id: 'player-one' });
-    assert.equal(c.msg.S.wallet, 555);
-    send(c.ws, { t: 'buy', id: 'shoes' });
+    assert.equal(c.msg.S.wallet, 555, 'good backup used despite copy-only set-aside');
+    const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
+    assert.equal(aside.length, 1);
+    assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'bad primary');
     await closeWs(c.ws);
-    await started.srv.close();
-    assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), 'bad primary', 'unreadable file never overwritten');
-    assert.equal(await fs.readFile(path.join(dataDir, 'save.bak.json'), 'utf8'), backupText, 'good backup never overwritten');
-    const fallback = (await fs.readdir(dataDir)).filter((f) => f.startsWith('save.fallback-'));
-    assert.ok(fallback.length >= 1, `fallback save under a different name: ${fallback.join(',')}`);
-    const fallbackStates = await Promise.all(fallback.map((f) => fs.readFile(path.join(dataDir, f), 'utf8').then((t) => JSON.parse(t))));
-    assert.ok(fallbackStates.some((f) => f.state.wallet === 505), 'a fallback save holds the purchase (555 - 50)');
-    assert.ok(logs.some((l) => l.includes('save-aside')), `aside failure logged: ${logs.join(' | ')}`);
+    await withTimeout(started.srv.close(), 3000, 'server close');
+    // Writing over the original is possible, so the next save replaces it
+    // while the copy aside is preserved.
+    assert.equal((await readSave(dataDir)).state.wallet, 555);
+    assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'bad primary');
   }
 });
 
@@ -984,7 +1121,7 @@ test('dead socket is terminated when it never answers ping', async (t) => {
     `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
     `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: http://127.0.0.1:${port}\r\n\r\n`,
   );
-  await new Promise((resolve) => socket.once('data', resolve));
+  await withTimeout(new Promise((resolve) => socket.once('data', resolve)), 3000, 'raw upgrade response');
   // Never answer ping frames; the server must drop the socket (~10s).
   await Promise.race([
     new Promise((resolve) => socket.once('close', resolve)),
@@ -1007,10 +1144,142 @@ test('stalled HTTP request does not hang close()', async (t) => {
   await sleep(100);
   await Promise.race([
     started.srv.close(),
-    sleep(2_000).then(() => { throw new Error('close() hung on a stalled HTTP request'); }),
+    sleep(1_000).then(() => { throw new Error('close() hung on a stalled HTTP request (closeAllConnections missing?)'); }),
   ]);
   assert.equal((await readSave(dataDir)).state.wallet, 50, 'save completed before shutdown finished');
   stalled.destroy();
+});
+
+
+test('file fsync: temp file and directory are fsynced on save', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-fsync-'));
+  const counts = { tmp: 0, dir: 0 };
+  const wrapped = { ...realFs };
+  wrapped.open = async (...args) => {
+    const h = await realFs.open(...args);
+    const isTmp = typeof args[0] === 'string' && args[0].includes('save.json.tmp-');
+    const isDir = typeof args[0] === 'string' && args[0] === dataDir;
+    if (isTmp || isDir) {
+      const orig = h.sync.bind(h);
+      h.sync = async () => { if (isTmp) counts.tmp += 1; else counts.dir += 1; return orig(); };
+    }
+    return h;
+  };
+  const started = await startServer(t, { dataDir, fs: wrapped });
+  const c = await joinClient(started.port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await waitForSave(dataDir, (p) => p.state.wallet === 50, 3000, 'save');
+  assert.ok(counts.tmp >= 1, `temp file fsynced: ${JSON.stringify(counts)}`);
+  assert.ok(counts.dir >= 1, `directory fsynced: ${JSON.stringify(counts)}`);
+  await closeWs(c.ws);
+});
+
+test('load and shutdown messages are not throttled', async (t) => {
+  // Frozen mono clock: throttled logs would fire only once per kind.
+  const frozenMono = () => 0;
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-unthrottled-'));
+  const { logs, logger } = makeLogger();
+  await fs.writeFile(path.join(dataDir, 'save.json'), 'bad one');
+  await fs.writeFile(path.join(dataDir, 'save.bak.json'), 'bad two');
+  await startServer(t, { dataDir, mono: frozenMono, logger });
+  assert.ok(logs.some((l) => l.includes('save.json is unusable')), `first unusable logged: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('save.bak.json is unusable')), `second unusable logged despite frozen clock: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('new game')), `new game logged: ${logs.join(' | ')}`);
+  // Backup-used message.
+  const dataDir2 = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-unthrottled2-'));
+  const cap2 = makeLogger();
+  await fs.writeFile(path.join(dataDir2, 'save.json'), 'bad primary');
+  await fs.writeFile(path.join(dataDir2, 'save.bak.json'), JSON.stringify({
+    version: 1, savedAt: Date.now() - 1000, emptySince: null,
+    state: { wallet: 42, earned: 42, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
+  }));
+  await startServer(t, { dataDir: dataDir2, mono: frozenMono, logger: cap2.logger });
+  assert.ok(cap2.logs.some((l) => l.includes('backup')), `backup use logged: ${cap2.logs.join(' | ')}`);
+});
+
+test('slow client: skipped snapshot events are queued for that socket', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-slow-'));
+  let monoMs = 0;
+  const sim = createFakeSim({ unlockAt: null, stepEvents: true, queueJoin: false, largeView: true });
+  const { port } = await startServer(t, { dataDir, sim, mono: () => monoMs });
+  const c = await joinClient(port, { id: 'slow-player' });
+  try {
+    monoMs += 1000; // mono-driven loop: advance before the first snapshot can appear
+    await c.coll.next((m) => m.t === 'snap', 3000, 'initial snap');
+    c.ws._socket.pause();
+    for (let i = 0; i < 30; i++) { monoMs += 1000; await sleep(25); }
+    c.ws._socket.resume();
+    let found = null;
+    const drainDeadline = Date.now() + 10_000;
+    for (let attempt = 0; attempt < 200 && !found && Date.now() < drainDeadline; attempt++) {
+      monoMs += 2 * (1000 / 24);
+      try {
+        const snap = await c.coll.next((m) => m.t === 'snap', 300, `snap after resume ${attempt}`);
+        if (snap.ev.length >= 20) found = snap;
+      } catch { /* advance mono again to trigger another broadcast */ }
+    }
+    assert.ok(found, 'a snapshot carrying the queued events arrived');
+    assert.ok(found.ev.length <= 202, `queue capped (200 + current): ${found.ev.length}`);
+    assert.ok(found.ev.at(-1).n <= sim.__state.steps && found.ev.at(-1).n >= 100, 'queued events reach the paused period');
+    for (let i = 1; i < found.ev.length; i++) {
+      assert.equal(found.ev[i].n, found.ev[i - 1].n + 1, 'queued events consecutive, no gaps');
+    }
+  } finally {
+    try { c.ws._socket.resume(); } catch {}
+    await closeWs(c.ws);
+  }
+});
+
+test('real shared/sim.js: pick, serve a guest, collect, restart keeps progress', async (t) => {
+  const { default: realSim } = await import('../shared/sim.js').catch(() => ({ default: null }));
+  const sim = realSim ?? (await import('../shared/sim.js'));
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-real-sim-'));
+  const first = await startServer(t, { dataDir, sim });
+  const id = 'real-player-1';
+  const c = await joinClient(first.port, { id });
+  assert.equal(c.msg.t, 'welcome');
+  assert.equal(c.msg.S.wallet, 0);
+  const me = (snap) => snap.S.players[id];
+  let lastPos = { x: 0, z: -4 };
+  const drive = async (target, shouldStop, timeout = 15000, label = 'drive') => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const dx = target.x - (lastPos?.x ?? 0), dz = target.z - (lastPos?.z ?? -4);
+      send(c.ws, { t: 'move', x: target.x, z: target.z, ry: Math.atan2(dx, dz), moving: true });
+      let snap;
+      try { snap = await c.coll.next((m) => m.t === 'snap', 500, label); } catch { continue; }
+      lastPos = me(snap) ? { x: me(snap).x, z: me(snap).z } : lastPos;
+      if (shouldStop(snap)) return snap;
+    }
+    throw new Error(`timed out driving: ${label} (last pos ${JSON.stringify(lastPos)})`);
+  };
+  try {
+    // Walk to the orange tree and pick an orange.
+    await drive({ x: -5.5, z: -7.8 }, (snap) => (me(snap)?.carry || []).includes('orange'), 20000, 'tree');
+    // Walk to poolA and serve the first guest (wants 1 orange).
+    await drive({ x: -4.4, z: -4.3 }, (snap) => snap.ev.some((e) => e.e === 'serve' && e.pid === id), 20000, 'pool serve');
+    // Wait for the coins to land in the poolA pile, then collect them via waypoints.
+    await drive({ x: -4.4, z: -4.3 }, (snap) => (snap.S.piles.poolA || 0) > 0, 20000, 'pile pay');
+    // Around the east side of the pool (a straight line south hits the solid).
+    await drive({ x: -1.0, z: -4.3 }, (snap) => Math.hypot(me(snap).x + 1.0, me(snap).z + 4.3) < 0.6, 10000, 'waypoint east of pool');
+    await drive({ x: -1.0, z: -0.2 }, (snap) => Math.hypot(me(snap).x + 1.0, me(snap).z + 0.2) < 0.6, 10000, 'waypoint by pile');
+    await drive({ x: -1.3, z: -0.2 }, (snap) => snap.S.wallet > 0, 15000, 'collect');
+  } finally {
+    await closeWs(c.ws);
+    await withTimeout(first.srv.close(), 3000, 'server close');
+  }
+  const saved = await readSave(dataDir);
+  assert.ok(saved.state.wallet > 0, `collected coins saved: ${saved.state.wallet}`);
+  assert.ok(saved.state.earned >= 3, 'earned kept');
+  const second = await startServer(t, { dataDir, sim });
+  const c2 = await joinClient(second.port, { id: 'real-player-2' });
+  try {
+    assert.equal(c2.msg.S.wallet, saved.state.wallet, 'progress kept after restart');
+    assert.equal(c2.msg.S.earned, saved.state.earned);
+    assert.ok(c2.msg.S.time > 0);
+  } finally {
+    await closeWs(c2.ws);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -1057,7 +1326,7 @@ function spawnServer(root, env) {
   return { child, output: () => out };
 }
 
-async function waitForPort(entry, timeout = 8000) {
+async function waitForPort(entry, timeout = 5000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const m = entry.output().match(/http:\/\/127\.0\.0\.1:(\d+)\//);
@@ -1067,7 +1336,7 @@ async function waitForPort(entry, timeout = 8000) {
   throw new Error(`child did not print a port: ${entry.output()}`);
 }
 
-function waitExit(child, timeout = 8000) {
+function waitExit(child, timeout = 5000) {
   return Promise.race([
     new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal }))),
     sleep(timeout).then(() => { throw new Error('child did not exit in time'); }),
@@ -1077,47 +1346,61 @@ function waitExit(child, timeout = 8000) {
 test('real server/server.js child: SIGTERM (sent twice) actually saves', async (t) => {
   const root = await copyProject(t);
   const entry = spawnServer(root, { PORT: '0' });
-  const port = await waitForPort(entry);
-  const c = await joinClient(port, { id: 'player-one' });
-  assert.equal(c.msg.t, 'welcome');
-  send(c.ws, { t: 'buy', id: 'shoes' });
-  await sleep(200);
-  entry.child.kill('SIGTERM');
-  entry.child.kill('SIGTERM'); // second signal during shutdown
-  const exit = await waitExit(entry.child);
-  assert.equal(exit.code, 0, `clean exit: ${exit}; output: ${entry.output()}`);
-  const saved = JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8'));
-  assert.equal(saved.version, 1);
-  assert.equal(saved.state.wallet, 50, 'SIGTERM saved the purchase');
-  assert.equal(saved.state.upgrades.shoes, 1);
-  await closeWs(c.ws).catch(() => {});
+  try {
+    const port = await waitForPort(entry);
+    const c = await joinClient(port, { id: 'player-one' });
+    assert.equal(c.msg.t, 'welcome');
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await sleep(200);
+    entry.child.kill('SIGTERM');
+    entry.child.kill('SIGTERM'); // second signal during shutdown
+    const exit = await waitExit(entry.child);
+    assert.equal(exit.code, 0, `clean exit: ${exit}; output: ${entry.output()}`);
+    const saved = JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8'));
+    assert.equal(saved.version, 1);
+    assert.equal(saved.state.wallet, 50, 'SIGTERM saved the purchase');
+    assert.equal(saved.state.upgrades.shoes, 1);
+    await closeWs(c.ws).catch(() => {});
+  } finally {
+    killChild(entry.child);
+  }
 });
 
 test('real server/server.js child: SIGHUP saves and exits 0', async (t) => {
   const root = await copyProject(t);
   const entry = spawnServer(root, { PORT: '0' });
-  const port = await waitForPort(entry);
-  const c = await joinClient(port, { id: 'player-one' });
-  send(c.ws, { t: 'buy', id: 'shoes' });
-  await sleep(200);
-  entry.child.kill('SIGHUP');
-  const exit = await waitExit(entry.child);
-  assert.equal(exit.code, 0, `SIGHUP exit: ${exit}; output: ${entry.output()}`);
-  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8')).state.wallet, 50);
-  await closeWs(c.ws).catch(() => {});
+  try {
+    const port = await waitForPort(entry);
+    const c = await joinClient(port, { id: 'player-one' });
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await sleep(200);
+    entry.child.kill('SIGHUP');
+    const exit = await waitExit(entry.child);
+    assert.equal(exit.code, 0, `SIGHUP exit: ${exit}; output: ${entry.output()}`);
+    assert.equal(JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8')).state.wallet, 50);
+    await closeWs(c.ws).catch(() => {});
+  } finally {
+    killChild(entry.child);
+  }
 });
 
 test('real server/server.js child: port already in use prints one friendly line, exits 1', async (t) => {
   const root = await copyProject(t);
   const first = spawnServer(root, { PORT: '0' });
-  const port = await waitForPort(first);
-  const second = spawnServer(root, { PORT: String(port) });
-  const exit = await waitExit(second.child);
-  assert.equal(exit.code, 1, `exit 1 on EADDRINUSE: ${exit}`);
-  assert.match(second.output(), /already in use/);
-  assert.doesNotMatch(second.output(), /at\s+\S+\s+\(/, 'no stack trace');
-  first.child.kill('SIGTERM');
-  assert.equal((await waitExit(first.child)).code, 0);
+  let second = null;
+  try {
+    const port = await waitForPort(first);
+    second = spawnServer(root, { PORT: String(port) });
+    const exit = await waitExit(second.child);
+    assert.equal(exit.code, 1, `exit 1 on EADDRINUSE: ${exit}`);
+    assert.match(second.output(), /already in use/);
+    assert.doesNotMatch(second.output(), /at\s+\S+\s+\(/, 'no stack trace');
+    first.child.kill('SIGTERM');
+    assert.equal((await waitExit(first.child)).code, 0);
+  } finally {
+    killChild(first.child);
+    if (second) killChild(second.child);
+  }
 });
 
 test('server.js entry wires sim, signals, default port and host', async () => {
