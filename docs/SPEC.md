@@ -132,5 +132,6 @@ coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are D
 ## Client shell (task UI)
 index.html, style.css, main.js, net.js, rooms.js, input.js, hud.js, audio.js. `tests/fixtures.js` has ready-made views.
 - `rooms.js`: the room list of the start screen, making and deleting rooms, and the invitation. An invitation link offers its room first.
-- localStorage: `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
+- "Melhorias" is orange while some upgrade is affordable, else cream; the first time on a phone, after the first steps, a hint points at it.
+- localStorage: `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
 - "Invite" opens `https://wa.me/?text=…`: the only address outside the game, and only when somebody taps it.

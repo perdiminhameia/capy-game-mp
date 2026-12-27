@@ -213,15 +213,36 @@ small {
   gap: 10px;
   margin-left: auto;
 }
-#badge {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #e98035;
-  border: 2px solid white;
+/* Cream, and orange while there is something to buy */
+#upgrades {
+  width: auto;
+  padding: 0 14px 0 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+#upgrades.ready {
+  background: #d77e36;
+  color: white;
+  animation: hello .7s ease-out;
+}
+@keyframes hello {
+  30% {
+    transform: scale(1.14);
+  }
+  60% {
+    transform: scale(.96);
+  }
+  80% {
+    transform: scale(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #upgrades.ready {
+    animation: none;
+  }
 }
 #carry {
   background: #fff9ec;

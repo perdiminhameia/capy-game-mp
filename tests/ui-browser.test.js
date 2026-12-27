@@ -90,7 +90,7 @@ test('the compost basket offers to throw things away only next to it, and only t
 test('the throw away button and the hint fit every phone, also sideways', () => withClient(async c => {
   await c.join();
   const me = placeMe(c, besideCompost), box = async id => c.page.locator(id).boundingBox();
-  for (const [width, height] of [[320, 568], [390, 844], [667, 375], [844, 390]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [568, 320], [667, 375], [844, 390]]) {
     await c.page.setViewportSize({ width, height });
     c.snap();
     await wait(700);
@@ -235,6 +235,7 @@ test('guide advances on serve and collect events, not dropped items or existing 
   c.snap([{ e: 'collect' }]);
   await until(async () => /quadrado/.test(await text(c, '#guideText')));
   c.state.unlocked.tree2 = true;
+  c.state.wallet = 0; // nothing to buy, so nothing else to point at
   c.snap();
   await until(() => c.page.locator('#guide').isHidden());
 }));
@@ -277,4 +278,37 @@ test('a tab whose player joined elsewhere stops instead of reclaiming the seat',
   await wait(900);
   assert.equal(c.messages.filter(m => m.t === 'join').length, 1);
   assert.match(await c.page.locator('#errorTitle').textContent(), /outra aba/);
+}));
+
+test('Melhorias says so in words, turns orange only while something is affordable, and is pointed out once', () => withClient(async c => {
+  await c.page.evaluate(() => localStorage.setItem('guideDone', '1'));
+  await c.page.reload();
+  await c.join();
+  const ready = () => c.page.locator('#upgrades').evaluate((e) => e.classList.contains('ready')), hint = async () => /melhoria/.test(await text(c, '#guideText')) && c.page.locator('#guide').isVisible();
+  const put = (change) => { Object.assign(c.state, change); c.snap(); };
+  assert.equal((await text(c, '#upgrades')).trim(), 'Melhorias');
+  put({ wallet: 39 });
+  await until(async () => !(await ready()), 'cream when nothing is affordable');
+  assert.equal(await hint(), false);
+  put({ wallet: 40 });
+  await until(ready, 'orange with enough for the cheapest');
+  await until(hint, 'pointed out');
+  for (const [width, height] of [[320, 568], [667, 375]]) {
+    await c.page.setViewportSize({ width, height });
+    await wait(150);
+    const button = await c.page.locator('#upgrades').boundingBox(), arrow = await c.page.locator('#guideArrow').boundingBox(), chip = await c.page.locator('#carry').boundingBox();
+    assert.ok(button.x + button.width <= width && button.height >= 44 && chip.x + chip.width < button.x - 58, JSON.stringify([button, chip]));
+    assert.ok(arrow.y < button.y && Math.abs(arrow.x + arrow.width / 2 - button.x - button.width / 2) < 4, JSON.stringify([button, arrow]));
+  }
+  await c.page.locator('#upgrades').click();
+  await c.page.locator('#close').click();
+  await until(async () => !(await hint()), 'over once opened');
+  await c.page.reload();
+  await c.join();
+  put({ wallet: 1000 });
+  await until(ready);
+  await wait(200);
+  assert.equal(await hint(), false, 'never again on this phone');
+  put({ wallet: 999999, upgrades: { shoes: 5, basket: 5, soil: 4, machines: 4, service: 4, helpers: 4 } });
+  await until(async () => !(await ready()), 'cream when everything is bought');
 }));

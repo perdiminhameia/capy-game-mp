@@ -21,9 +21,14 @@ export class HUD {
     $('room').innerHTML = icon('room');
     $('mute').innerHTML = icon(audio.muted ? 'mute' : 'sound');
     $('mute').onclick = () => { $('mute').innerHTML = icon(audio.toggle() ? 'mute' : 'sound'); };
-    $('upgrades').innerHTML = icon('upgrade') + '<i id="badge" hidden></i>';
+    $('upgrades').innerHTML = icon('upgrade') + '<span>Melhorias</span>';
+    this.upgradesSeen = localStorage.getItem('upgradesSeen') === '1';
     $('emote').innerHTML = icon('emote');
-    $('upgrades').onclick = () => { $('sheet').hidden = false; };
+    $('upgrades').onclick = () => {
+      $('sheet').hidden = false;
+      this.upgradesSeen = true;
+      localStorage.setItem('upgradesSeen', '1');
+    };
     $('close').onclick = () => { $('sheet').hidden = true; };
     $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
     $('emote').onclick = () => { $('emotes').hidden = !$('emotes').hidden; };
@@ -114,13 +119,14 @@ export class HUD {
       }
       row.button.disabled = price === undefined || price > S.wallet;
     }
-    $('badge').hidden = !affordable;
+    $('upgrades').classList.toggle('ready', affordable);
+    this.affordable = affordable;
     this.updateCompost(S, player, world, dt);
     this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
   }
   // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
-  // sideways phone, where that space is missing, in the middle of the bottom row. Only the tap throws things away.
+  // sideways phone, where that space is missing, in the free part of the bottom row. Only the tap throws things away.
   updateCompost(S, player, world, dt) {
     const { x, z, reach } = STATIONS.compost, n = player.carry.length;
     const there = n > 0 && distanceTo('compost', player.x, player.z) <= reach;
@@ -133,7 +139,8 @@ export class HUD {
     const label = `Jogar fora ${n} ${n === 1 ? 'item' : 'itens'}`;
     if (button.textContent !== label) button.textContent = label;
     const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12, sideways = innerWidth > innerHeight;
-    button.style.left = (sideways ? innerWidth / 2 : Math.max(half, Math.min(innerWidth - half, at.x))) + 'px';
+    const free = ($('carry').getBoundingClientRect().right + $('emote').getBoundingClientRect().left) / 2;
+    button.style.left = (sideways ? free : Math.max(half, Math.min(innerWidth - half, at.x))) + 'px';
     button.style.top = (sideways ? innerHeight - 68 : Math.max(130, Math.min(innerHeight - 135, at.y))) + 'px';
   }
   updateGuide(S, player, world, moved) {
@@ -154,11 +161,21 @@ export class HUD {
         localStorage.setItem('guideDone', '1');
       }
     }
-    $('guide').hidden = this.guideDone && !this.stuck;
+    // Once per phone, after the first steps: where to spend the coins.
+    const shop = this.guideDone && !this.stuck && this.affordable && !this.upgradesSeen;
+    $('guide').hidden = this.guideDone && !this.stuck && !shop;
     const target = this.stuck ? STATIONS.compost : this.guideDone ? null : [null, STATIONS.tree1, STATIONS.poolA, STATIONS.poolA.pile, UNLOCKS.tree2.pad][this.step];
-    $('guideText').textContent = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'][this.step];
-    $('guideArrow').hidden = !target;
+    $('guideText').textContent = shop ? 'Você já pode comprar uma melhoria!' : this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'][this.step];
+    $('guideArrow').hidden = !target && !shop;
+    if (shop) this.pointAtUpgrades($('guideArrow'));
     if (target) this.positionArrow($('guideArrow'), world.screenOf(target.x, 0, target.z), true);
+  }
+  pointAtUpgrades(arrow) {
+    const box = $('upgrades').getBoundingClientRect();
+    arrow.style.left = box.left + box.width / 2 - arrow.offsetWidth / 2 + 'px';
+    arrow.style.top = box.top - 46 + 'px';
+    arrow.style.transform = 'rotate(90deg)';
+    arrow.classList.add('on-screen');
   }
   positionArrow(element, point, guide) {
     const margin = 30;

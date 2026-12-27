@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 280 .runtime/node --test tests/` (expected: 174 tests, 0 skipped, about 60 s)
+- Tests: `timeout 280 .runtime/node --test tests/` (expected: 175 tests, 0 skipped, about 60 s)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
 - `.runtime/` (git-ignored) holds Node, esbuild and Playwright with WebKit and Chromium. Without it, plain Node runs the
