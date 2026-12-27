@@ -15,7 +15,7 @@ the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. 
 
 ## Start: `node server/public.js`
 Environment: `DATA_DIR` (required, absolute), `PUBLIC_ORIGIN` (required, `https://host`), `CONTACT` (required, e-mail shown on the privacy page), `PORT` (8377),
-`HOST` (127.0.0.1), `MAX_ONLINE` (100 players), `ADMIN_SHA256` (hex SHA-256 of the admin password; missing: no admin page), `TRAFFIC_LIMIT_GB` (2000),
+`HOST` (127.0.0.1), `MAX_ONLINE` (100 players, at most the 200 sockets of the limits), `ADMIN_SHA256` (hex SHA-256 of the admin password; missing: no admin page), `TRAFFIC_LIMIT_GB` (2000),
 `ALERT_URL` (optional: warnings are sent there as a plain-text POST). A missing or invalid value: a message in Portuguese and exit code 1.
 SIGTERM saves everything and exits, as at home.
 
@@ -41,6 +41,7 @@ SIGTERM saves everything and exits, as at home.
 - At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played); the state is loaded when somebody joins and let go after the last player left **and** it is safely
   saved. A state that cannot be saved stays in memory and is tried again. A join while a room is being let go, two joins at once, a socket closing while its room loads: never two states of one room, never lost progress.
 - A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
+  Only when the folder `rooms/` itself cannot be read the server does not start: every phone would hear that its room is gone, and forget it.
 - Nobody played for 30 days: the room is removed (moved to `deleted/`). A room in which nobody ever played: after 1 day. Never a room with players, never one whose times cannot be read.
   Checked at the start and every hour. What is in `deleted/` for 7 days is erased.
 

@@ -1,0 +1,327 @@
+// The rooms of the public server (docs/PUBLIC.md). Each has a small entry; its state is in memory only while somebody plays or
+// it could not be saved yet. An id is a room's secret: only join() and find() take one, and nothing but make() gives one away.
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { WebSocket } from '../vendor/ws/wrapper.mjs';
+import { MAX_PLAYERS } from '../shared/config.js';
+import { createRoom, isFiniteNumber } from './room.js';
+import { createRoomFolders } from './rooms.js';
+import { readPatiently } from './files.js';
+import { turnAway } from './app.js';
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const KEEP_PLAYED_MS = 30 * DAY;
+const KEEP_UNPLAYED_MS = DAY;
+const KEEP_DELETED_MS = 7 * DAY;
+const READERS = 64; // files read at the same time at the start
+const ID_LENGTH = 16;
+const ID_IN_TEXT_RE = /(?<![a-z0-9])[a-z0-9]{16}(?![a-z0-9])/g;
+const DELETED_RE = /^[a-z0-9]{16}-(\d{1,15})$/;
+
+// What the owner and the log see of an id. Shorter than an id, so that it is never taken for one.
+const refOf = (id) => createHash('sha256').update(id).digest('hex').slice(0, 12);
+// Errors of the file system name whole paths.
+export const withoutIds = (text) => text.replace(ID_IN_TEXT_RE, refOf);
+
+// createLog(ref | null) -> log(kind, message, opts); what it logs must go through withoutIds().
+export async function createPublicRooms({
+  dataDir, sim, now, mono, fsp, createLog, maxRooms, maxOnline, tidyEveryMs = HOUR, retrySaveMs = 10_000,
+}) {
+  const log = createLog(null);
+  const folders = createRoomFolders({ dataDir, idLength: ID_LENGTH, now, fsp, log });
+  // id -> {id, ref, name, madeAt, lastPlayedAt: ms | null (never) | undefined (cannot be read),
+  //   room: its state while in memory, opening, deletion: promises while under way}
+  const rooms = new Map();
+  const refs = new Map(); // ref -> the same entries
+  const seats = new Map(); // player id -> {entry, socket, turn}: everybody who plays, each in one room
+  const unsaved = new Set(); // entries nobody needs any more whose last save failed
+  const underWay = new Set(); // promises of every making, removing and erasing until its last write
+  let making = 0;
+  let turns = 0;
+  let tidying = null;
+  let shuttingDown = false;
+  const timers = [];
+
+  function add({ id, name, madeAt }, lastPlayedAt) {
+    const entry = { id, ref: refOf(id), name, madeAt, lastPlayedAt, room: null, opening: null, deletion: null };
+    rooms.set(id, entry);
+    refs.set(entry.ref, entry);
+  }
+  // shutdown() waits for what is tracked.
+  function track(work) {
+    underWay.add(work);
+    const done = () => underWay.delete(work);
+    work.then(done, done);
+    return work;
+  }
+
+  // ---- The start -----------------------------------------------------------
+  // Every room is saved as soon as somebody comes in, so its save files tell whether and when it was played.
+  async function readLastPlayed(id) {
+    try {
+      for (const file of ['save.json', 'save.bak.json']) {
+        const text = await readPatiently(() => fsp.readFile(path.join(folders.of(id), file), 'utf8'));
+        if (text === null) continue;
+        const { savedAt, emptySince } = JSON.parse(text);
+        const at = isFiniteNumber(emptySince) ? emptySince : savedAt;
+        return isFiniteNumber(at) ? at : undefined;
+      }
+      return null;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function loadRooms() {
+    await folders.clearMaking();
+    let names;
+    try {
+      names = await readPatiently(() => fsp.readdir(folders.roomsDir)) ?? [];
+    } catch (cause) {
+      // Without the list every phone would hear that its room is gone, and forget it.
+      const err = new Error(`não consegui ler a pasta das salas: ${cause?.message || cause}`);
+      err.code = 'ROOMS_UNREADABLE';
+      throw err;
+    }
+    const queue = names.values();
+    await Promise.all(Array.from({ length: READERS }, async () => {
+      for (const name of queue) {
+        const { info, why } = await folders.readInfo(name);
+        if (info) add(info, await readLastPlayed(name));
+        else log('rooms', `não mexi na pasta de sala ${refOf(name)}: ${why}`, { force: true });
+      }
+    }));
+  }
+
+  // ---- State in memory -------------------------------------------------------
+  // Resolves to whether the state is there. Joins at the same time share one opening: there are never two states of a room.
+  function open(entry) {
+    entry.opening ??= load(entry).finally(() => { entry.opening = null; });
+    return entry.opening;
+  }
+  async function load(entry) {
+    try {
+      const { info, why } = await folders.readInfo(entry.id);
+      if (!info) throw new Error(why);
+      const played = entry.lastPlayedAt !== null;
+      entry.room = await createRoom({
+        info, dataDir: folders.of(entry.id), fresh: !played, mustLoad: played, sim, now, mono, fsp, log: createLog(entry.ref),
+      });
+      return true;
+    } catch (err) {
+      log('rooms', `não consegui abrir a sala ${entry.ref}: ${err?.message || err}`);
+      return false;
+    }
+  }
+
+  // Lets the state go when nobody needs it and it is on disk, else saves it first. Nothing can come between that check and
+  // the letting go; until then a join gets the state that is still here.
+  function settle(entry) {
+    const { room } = entry;
+    if (!room || shuttingDown || entry.deletion || room.playerCount) return;
+    if (room.saved) entry.room = null;
+    else void room.save().then((ok) => { if (ok) settle(entry); else unsaved.add(entry); });
+  }
+  function retryUnsaved() {
+    const again = [...unsaved];
+    unsaved.clear();
+    for (const entry of again) settle(entry);
+  }
+
+  // ---- Players ---------------------------------------------------------------
+  // Takes a checked player in. Resolves to {S, away, room} for the welcome, {error}, or null when nobody waits for it any more.
+  async function join(id, socket, player) {
+    const entry = rooms.get(id);
+    if (!entry) return { error: 'room' };
+    const turn = ++turns;
+    try {
+      // Whatever it waited for, everything may have changed: look again until it can go on at one go.
+      while (!shuttingDown && rooms.get(id) === entry && (entry.deletion || !entry.room)) {
+        if (entry.deletion) await entry.deletion; // it may fail, and the room stay
+        else if (!(await open(entry))) return { error: 'room' };
+      }
+      if (shuttingDown || socket.readyState !== WebSocket.OPEN) return null;
+      if (rooms.get(id) !== entry) return { error: 'room' };
+      return enter(entry, socket, player, turn);
+    } finally {
+      settle(entry);
+    }
+  }
+
+  // Everything that decides who gets in happens here at one go.
+  function enter(entry, socket, player, turn) {
+    const { room } = entry;
+    const seat = seats.get(player.id);
+    if (seat?.turn > turn) { // this phone asked for another room later, and that one was ready first
+      try { socket.close(1000, 'replaced'); } catch {}
+      return null;
+    }
+    if (!seat && seats.size >= maxOnline) return { error: 'crowded' };
+    const wasEmpty = room.playerCount === 0;
+    const joined = room.join(socket, player);
+    if (!joined.error || joined.error === 'view') entry.lastPlayedAt = now(); // in both cases a save follows
+    if (joined.error) {
+      if (joined.error === 'view' && seat?.entry === entry) seats.delete(player.id); // the room gave the old seat up as well
+      return joined;
+    }
+    seats.set(player.id, { entry, socket, turn });
+    socket._room = {
+      message: room.message,
+      leave(from, pid) {
+        if (seats.get(pid)?.socket !== from) return;
+        room.leave(from, pid);
+        seats.delete(pid);
+        left(entry);
+      },
+    };
+    if (seat && seat.entry !== entry) { // one phone plays in one room
+      seat.entry.room.replace(player.id);
+      left(seat.entry);
+    }
+    if (wasEmpty) void room.save(); // so that a crash does not forget that somebody played
+    return { ...joined, room: { id: entry.id, name: entry.name, code: null } };
+  }
+
+  function left(entry) {
+    entry.lastPlayedAt = now();
+    settle(entry);
+  }
+
+  // ---- Making ------------------------------------------------------------------
+  // The name is already checked. Resolves to {id} or {error}: 'max' or 'save'.
+  async function make(name) {
+    if (shuttingDown) return { error: 'save' };
+    if (rooms.size + making >= maxRooms) return { error: 'max' };
+    making += 1;
+    try {
+      const info = await track(folders.write({ id: '', name, code: null, madeAt: now() }));
+      add(info, null);
+      return { id: info.id };
+    } catch (err) {
+      log('rooms', `não consegui criar uma sala: ${err?.message || err}`, { force: true });
+      return { error: 'save' };
+    } finally {
+      making -= 1;
+    }
+  }
+
+  // ---- Removing ------------------------------------------------------------------
+  // Whoever is inside plays on until the folder is moved: when that fails, nobody noticed anything.
+  async function moveAway(entry) {
+    await entry.opening; // it may still set a damaged file aside
+    const { room } = entry;
+    if (room && !(await room.seal())) {
+      log('rooms', `não apaguei a sala ${entry.ref}: não consegui salvar o progresso mais recente`, { force: true });
+      return false;
+    }
+    try {
+      await folders.moveAway(entry.id);
+    } catch (err) {
+      log('rooms', `não consegui apagar a sala ${entry.ref}: ${err?.message || err}`, { force: true });
+      room?.unseal();
+      return false;
+    }
+    rooms.delete(entry.id);
+    refs.delete(entry.ref);
+    entry.room = null;
+    void room?.shutdown();
+    for (const [pid, { entry: where, socket }] of seats) {
+      if (where !== entry) continue;
+      seats.delete(pid);
+      socket._playerId = null;
+      turnAway(socket, { error: 'room' });
+    }
+    await folders.syncMoved();
+    return true;
+  }
+  // Resolves to whether the room is gone. The mark that nobody may come in is set at once.
+  function startMoving(entry) {
+    entry.deletion ??= track(moveAway(entry).finally(() => {
+      entry.deletion = null;
+      settle(entry);
+    }));
+    return entry.deletion;
+  }
+  async function remove(ref) {
+    const entry = refs.get(ref);
+    if (!entry) return { error: 'room' };
+    if (shuttingDown) return { error: 'save' };
+    return await startMoving(entry) ? {} : { error: 'save' };
+  }
+
+  function isForgotten({ madeAt, lastPlayedAt }) {
+    if (lastPlayedAt === undefined) return false;
+    return lastPlayedAt === null ? now() - madeAt >= KEEP_UNPLAYED_MS : now() - lastPlayedAt >= KEEP_PLAYED_MS;
+  }
+  async function eraseDeleted() {
+    try {
+      for (const name of await readPatiently(() => fsp.readdir(folders.deletedDir)) ?? []) {
+        const at = DELETED_RE.exec(name)?.[1];
+        if (shuttingDown) return;
+        if (at && now() - Number(at) >= KEEP_DELETED_MS) await fsp.rm(path.join(folders.deletedDir, name), { recursive: true, force: true });
+      }
+    } catch (err) {
+      log('rooms', `não consegui limpar as salas apagadas: ${err?.message || err}`, { force: true });
+    }
+  }
+  // Removes the rooms nobody plays in any more and erases what was removed long ago.
+  function tidy() {
+    tidying ??= track((async () => {
+      for (const entry of [...rooms.values()]) {
+        if (shuttingDown) return;
+        const inUse = entry.room || entry.opening || entry.deletion;
+        if (!inUse && isForgotten(entry)) await startMoving(entry);
+      }
+      await eraseDeleted();
+    })()).finally(() => { tidying = null; });
+    return tidying;
+  }
+
+  // ---- Looking up ------------------------------------------------------------------
+  // Those of the ids that are rooms.
+  const find = (ids) => [...new Set(ids)].flatMap((id) => rooms.get(id) ?? []).map(({ id, name, room }) => (
+    { id, name, players: room?.playerCount ?? 0, places: MAX_PLAYERS }));
+
+  // For the owner: never an id.
+  function list() {
+    return [...rooms.values()]
+      .map(({ ref, name, madeAt, lastPlayedAt, room }) => {
+        const players = room?.playerCount ?? 0;
+        return { ref, name, players, madeAt, lastPlayedAt: players ? now() : lastPlayedAt ?? null };
+      })
+      .sort((a, b) => (b.players > 0) - (a.players > 0) || (b.lastPlayedAt ?? -1) - (a.lastPlayedAt ?? -1) || b.madeAt - a.madeAt);
+  }
+  const status = () => ({
+    players: seats.size, maxPlayers: maxOnline, rooms: rooms.size, maxRooms,
+    activeRooms: new Set([...seats.values()].map(({ entry }) => entry)).size,
+  });
+
+  function start() {
+    timers.push(setInterval(tidy, tidyEveryMs), setInterval(retryUnsaved, retrySaveMs));
+    void tidy();
+  }
+
+  // Saves every state there is, whatever happens to the others, and lets loads, makings and removals end.
+  // Resolves to whether all is saved.
+  async function shutdown() {
+    shuttingDown = true;
+    timers.forEach(clearInterval);
+    const results = await Promise.all([...rooms.values()].map(async (entry) => {
+      try {
+        if (entry.deletion && await entry.deletion) return true;
+        await entry.opening;
+        return entry.room ? await entry.room.shutdown() : true;
+      } catch (err) {
+        log('save', `sala ${entry.ref}: ${err?.message || err}`, { force: true });
+        return false;
+      }
+    }));
+    await Promise.allSettled([...underWay]);
+    return results.every(Boolean);
+  }
+
+  await loadRooms();
+
+  return { join, make, find, list, status, remove, tidy, start, shutdown };
+}

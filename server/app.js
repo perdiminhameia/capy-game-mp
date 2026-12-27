@@ -3,6 +3,7 @@ import http from 'node:http';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from '../vendor/ws/wrapper.mjs';
@@ -15,7 +16,7 @@ const LOG_THROTTLE_MS = 10_000;
 // The terminal is read by the person who runs the game: kinds of messages as they see them.
 const LOG_LABELS = {
   load: 'dados', save: 'dados', 'save-backup': 'dados', 'shutdown-save': 'dados', sync: 'dados',
-  rooms: 'salas', http: 'rede', 'sim-step': 'jogo', 'sim-view': 'jogo',
+  rooms: 'salas', http: 'rede', alert: 'aviso', 'sim-step': 'jogo', 'sim-view': 'jogo',
 };
 const MAX_BODY_BYTES = 1024;
 const BODY_TIMEOUT_MS = 5_000;
@@ -84,6 +85,70 @@ function readBody(req) {
   });
 }
 
+export function answer(req, res, status, body, headers = {}) {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(text),
+    ...(req.complete ? {} : { Connection: 'close' }), // don't wait for a body nobody wants
+    ...headers,
+  });
+  res.end(text);
+}
+export const refuse = (req, res, refusal) => answer(req, res, API_STATUS[refusal.error], refusal);
+
+// The JSON object a POST brings, or null after refusing it.
+export async function readPost(req, res) {
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  let error = null;
+  let body = null;
+  if (foreignOrigin(req)) error = 'origin';
+  else if (type !== 'application/json' || Number(req.headers['content-length']) > MAX_BODY_BYTES) error = 'bad';
+  else {
+    try {
+      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readBody(req) ?? undefined));
+    } catch {}
+    if (!isPlainObject(body)) error = 'bad';
+  }
+  if (!error) return body;
+  refuse(req, res, { error });
+  return null;
+}
+
+// Sends what a room operation came to. Ends when the answer is on its way or nobody waits for it any more.
+export async function answerResult(req, res, status, result) {
+  if (req.socket.destroyed) return;
+  const sent = new Promise((resolve) => { res.once('finish', resolve); res.once('close', resolve); });
+  if (result.error) refuse(req, res, result);
+  else answer(req, res, status, result);
+  await sent;
+}
+
+function sendErr(socket, code) {
+  sendJson(socket, { t: 'err', code });
+}
+// Says why there is no way in, and closes the socket.
+export function turnAway(socket, refusal) {
+  const { error: code, ...more } = refusal;
+  sendJson(socket, { t: 'err', code, ...more });
+  try { socket.close(1008, code); } catch {}
+}
+// What a room answered instead of taking a player in.
+export function refuseJoin(socket, refusal) {
+  if (refusal.error === 'bad') sendErr(socket, 'bad');
+  else if (refusal.error === 'view') { try { socket.close(1011, 'view'); } catch {} }
+  else turnAway(socket, refusal);
+}
+
+// options.openSite: what the public server (public.js) does differently, asked for before anything else happens:
+// openSite({dataDir, clientDir, sim, now, mono, fsp, createLog}) -> {
+//   rooms: {shutdown() -> Promise<boolean>},
+//   request(req, res, track) -> Promise<boolean>: asked first about every request; true: answered. track: close() waits for it
+//   paths: {asked: file}, pages: {file: (text) -> {text, headers}}: files under other names, or changed on their way
+//   refuseSocket(req) -> null | {status, body}, connected(socket, req), mayTalk(socket) -> boolean,
+//   join(socket, {id, name, color, room}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
+// At home there is none.
 export async function createGameServer(options = {}) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const port = options.port ?? 8377;
@@ -122,7 +187,8 @@ export async function createGameServer(options = {}) {
   if (!sim || typeof sim.createState !== 'function') {
     throw new Error('createGameServer requires a sim with createState()');
   }
-  const rooms = await createRooms({ dataDir, sim, now, mono, fsp, createLog });
+  const site = await options.openSite?.({ dataDir, clientDir, sim, now, mono, fsp, createLog });
+  const rooms = site?.rooms ?? await createRooms({ dataDir, sim, now, mono, fsp, createLog });
   let shuttingDown = false;
 
   // ---- Static files --------------------------------------------------------
@@ -175,7 +241,7 @@ export async function createGameServer(options = {}) {
       }
     } else {
       root = clientDir;
-      rel = decoded;
+      rel = site?.paths[decoded] ?? decoded;
       if (rel.endsWith('/')) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Página não encontrada');
@@ -206,6 +272,7 @@ export async function createGameServer(options = {}) {
 
     const ext = path.extname(abs).toLowerCase();
     const etag = `"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    const edit = root === clientDir ? site?.pages[path.relative(clientDir, abs)] : undefined;
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
       res.end();
@@ -213,16 +280,25 @@ export async function createGameServer(options = {}) {
     }
 
     let entry = fileCache.get(abs);
-    if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size || entry.etag !== etag) {
-      const raw = await fsp.readFile(abs);
+    if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) {
+      let raw = await fsp.readFile(abs);
+      const edited = edit?.(raw.toString('utf8'));
+      if (edited) raw = Buffer.from(edited.text);
       entry = {
         mtimeMs: stat.mtimeMs,
         size: stat.size,
-        etag,
+        // an edited page also changes with what was put into it
+        etag: edited ? `"${createHash('sha256').update(JSON.stringify(edited)).digest('hex').slice(0, 32)}"` : etag,
+        headers: edited?.headers,
         raw,
         gz: GZIP_EXTS.has(ext) ? zlib.gzipSync(raw) : null,
       };
       fileCache.set(abs, entry);
+    }
+    if (edit && req.headers['if-none-match'] === entry.etag) {
+      res.writeHead(304, { ETag: entry.etag, 'Cache-Control': 'no-cache', ...entry.headers });
+      res.end();
+      return;
     }
 
     const acceptGzip = String(req.headers['accept-encoding'] || '')
@@ -236,6 +312,7 @@ export async function createGameServer(options = {}) {
       'Cache-Control': 'no-cache',
       ETag: entry.etag,
       'Content-Length': body.length,
+      ...entry.headers,
     };
     if (useGzip) {
       headers['Content-Encoding'] = 'gzip';
@@ -247,50 +324,20 @@ export async function createGameServer(options = {}) {
   }
 
   // ---- Rooms API -------------------------------------------------------------
-  function answer(req, res, status, body, headers = {}) {
-    const text = JSON.stringify(body);
-    res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Content-Length': Buffer.byteLength(text),
-      ...(req.complete ? {} : { Connection: 'close' }), // don't wait for a body nobody wants
-      ...headers,
-    });
-    res.end(text);
-  }
-  const refuse = (req, res, refusal) => answer(req, res, API_STATUS[refusal.error], refusal);
-
-  // The JSON object a POST brings, or null after refusing it.
-  async function readPost(req, res) {
-    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    let error = null;
-    let body = null;
-    if (foreignOrigin(req)) error = 'origin';
-    else if (type !== 'application/json' || Number(req.headers['content-length']) > MAX_BODY_BYTES) error = 'bad';
-    else {
-      try {
-        body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readBody(req) ?? undefined));
-      } catch {}
-      if (!isPlainObject(body)) error = 'bad';
-    }
-    if (!error) return body;
-    refuse(req, res, { error });
-    return null;
-  }
-
-  // Makes a room (id null) or deletes one, and ends when the answer is on its way or nobody waits for it any more.
   const answering = new Set(); // close() lets these finish
+  async function track(work) {
+    answering.add(work);
+    try { await work; } finally { answering.delete(work); }
+  }
+
+  // Makes a room (id null) or deletes one.
   async function changeRooms(req, res, body, id) {
     const name = roomName(body.name);
     let result = { error: 'bad' };
     if (id !== null) {
       if (isRoomCode(body.code ?? null)) result = await rooms.remove(id, addressOf(req), body.code);
     } else if (name !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code);
-    if (req.socket.destroyed) return;
-    const sent = new Promise((resolve) => { res.once('finish', resolve); res.once('close', resolve); });
-    if (result.error) refuse(req, res, result);
-    else answer(req, res, id !== null ? 200 : 201, result);
-    await sent;
+    await answerResult(req, res, id !== null ? 200 : 201, result);
   }
 
   // Returns false when the path is not one of the API's.
@@ -316,14 +363,12 @@ export async function createGameServer(options = {}) {
 
     const body = await readPost(req, res);
     if (!body) return true;
-    const work = changeRooms(req, res, body, deleting?.[1] ?? null);
-    answering.add(work);
-    try { await work; } finally { answering.delete(work); }
+    await track(changeRooms(req, res, body, deleting?.[1] ?? null));
     return true;
   }
 
   async function handleRequest(req, res) {
-    if (!(await handleApi(req, res))) await handleStatic(req, res);
+    if (!(await (site ? site.request(req, res, track) : handleApi(req, res)))) await handleStatic(req, res);
   }
 
   const httpServer = http.createServer((req, res) => {
@@ -338,17 +383,7 @@ export async function createGameServer(options = {}) {
   // ---- WebSocket ------------------------------------------------------------
   const allSockets = new Set();
 
-  function sendErr(socket, code) {
-    sendJson(socket, { t: 'err', code });
-  }
-  // Says why there is no way in, and closes the socket.
-  function turnAway(socket, refusal) {
-    const { error: code, ...more } = refusal;
-    sendJson(socket, { t: 'err', code, ...more });
-    try { socket.close(1008, code); } catch {}
-  }
-
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, ...site?.wsOptions });
 
   wss.on('connection', (socket, req) => {
     socket._isAlive = true;
@@ -356,6 +391,7 @@ export async function createGameServer(options = {}) {
     socket._room = null;
     socket._address = addressOf(req);
     allSockets.add(socket);
+    site?.connected(socket, req);
     socket.on('pong', () => { socket._isAlive = true; });
     socket.on('error', () => {});
     socket.on('close', () => {
@@ -371,6 +407,7 @@ export async function createGameServer(options = {}) {
       try {
         // Nothing may change after the last save began, and a socket we are closing is not listened to any more.
         if (shuttingDown || socket.readyState !== WebSocket.OPEN) return;
+        if (site && !site.mayTalk(socket)) return;
         let text;
         if (typeof data === 'string') text = data;
         else if (Buffer.isBuffer(data)) text = data.toString('utf8');
@@ -395,7 +432,7 @@ export async function createGameServer(options = {}) {
         }
 
         const pid = socket._playerId;
-        if (!pid) {
+        if (!pid && !socket._joining) {
           sendErr(socket, 'bad');
           return;
         }
@@ -404,6 +441,7 @@ export async function createGameServer(options = {}) {
           else sendErr(socket, 'bad');
           return;
         }
+        if (!pid) return; // its room is still being loaded: nothing to do anything with yet
         if (!socket._room.message(pid, msg)) sendErr(socket, 'bad');
       } catch {}
     });
@@ -419,7 +457,7 @@ export async function createGameServer(options = {}) {
   }
 
   function handleJoin(socket, msg) {
-    if (socket._playerId) {
+    if (socket._playerId || socket._joining) {
       sendErr(socket, 'bad');
       return;
     }
@@ -444,6 +482,11 @@ export async function createGameServer(options = {}) {
       sendErr(socket, 'bad');
       return;
     }
+    if (site) {
+      if (!site.playerNames.includes(msg.name) || typeof msg.room !== 'string') sendErr(socket, 'bad');
+      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, room: msg.room }).catch(() => socket.terminate());
+      return;
+    }
 
     const room = rooms.get(msg.room ?? 'first');
     const refused = room ? room.checkCode(socket._address, msg.code) : { error: 'room' };
@@ -452,10 +495,10 @@ export async function createGameServer(options = {}) {
       return;
     }
     const joined = room.join(socket, { id: msg.id, name: trimmed, color: msg.color });
-    if (joined.error === 'full') turnAway(socket, joined);
-    else if (joined.error === 'view') { try { socket.close(1011, 'view'); } catch {} }
-    else if (joined.error) sendErr(socket, joined.error);
-    if (joined.error) return;
+    if (joined.error) {
+      refuseJoin(socket, joined);
+      return;
+    }
 
     socket._room = room;
     for (const other of rooms.list()) if (other !== room) other.replace(msg.id); // one phone plays in one room
@@ -479,17 +522,35 @@ export async function createGameServer(options = {}) {
     } catch {}
   }, PING_INTERVAL_MS);
 
+  // Before a socket is a WebSocket there is no response object to answer with.
+  const rawAnswer = site?.rawAnswer ?? ((status) => `HTTP/1.1 ${status}\r\n\r\n`);
+  function turnDown(socket, status, body) {
+    try { socket.write(rawAnswer(status, body)); } catch {}
+    socket.destroy();
+  }
+  if (site) { // these answers carry the same headers as all others
+    httpServer.on('clientError', (err, socket) => {
+      const status = { HPE_HEADER_OVERFLOW: '431 Request Header Fields Too Large', ERR_HTTP_REQUEST_TIMEOUT: '408 Request Timeout' }[err?.code];
+      if (socket.writable && !socket._httpMessage?.headersSent) turnDown(socket, status ?? '400 Bad Request');
+      else socket.destroy();
+    });
+    wss.on('wsClientError', (err, socket) => turnDown(socket, '400 Bad Request'));
+  }
+
   httpServer.on('upgrade', (req, socket, head) => {
     try {
+      const refused = site?.refuseSocket(req);
+      if (refused) {
+        turnDown(socket, refused.status, refused.body);
+        return;
+      }
       const pathname = String(req.url || '').split('?')[0].split('#')[0];
       if (pathname !== '/ws') {
-        try { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); } catch {}
-        socket.destroy();
+        turnDown(socket, '404 Not Found');
         return;
       }
       if (foreignOrigin(req)) {
-        try { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch {}
-        socket.destroy();
+        turnDown(socket, '403 Forbidden');
         return;
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
