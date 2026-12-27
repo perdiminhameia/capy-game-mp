@@ -16,6 +16,7 @@ const KINDS = {
 const F = 13; // x y z vx vy vz age life size rot spin gravity (kind and colour live beside)
 export class Particles {
   constructor(max = 300) { this.max = max; this.d = new Float32Array(max * F); this.rect = new Array(max).fill(null); this.col = new Array(max).fill(null); this.next = 0; }
+  clear() { this.rect.fill(null); }
   burst(kind, x, y, z, n = 0, wide = 1, delay = 0) {
     const [rect, cols, count, spread, up, grav, life, size, spin, r0] = KINDS[kind], d = this.d;
     for (let k = n || count; k > 0; k--) {
@@ -45,13 +46,14 @@ export class Flights {
   // `to`: an actor (tracked while flying) or null with a fixed target x, y, z. `kind` tells `landed` what to do.
   add(item, sx, sy, sz, to, x, y, z, { dur = 0.38, arc = 1, delay = 0, kind = '' } = {}) {
     let f = this.all[this.next]; this.next = (this.next + 1) % this.all.length;
-    if (f.on) this.finish(f);
+    if (f.on) this.finish(f);   // the oldest one lands early, so nothing stays hidden
     f.on = true; f.item = item; f.t = -delay; f.dur = dur; f.sx = sx; f.sy = sy; f.sz = sz; f.to = to; f.x = x; f.y = y; f.z = z; f.arc = arc; f.kind = kind;
   }
+  clear() { for (const f of this.all) { f.on = false; f.to = null; } }
   finish(f) { f.on = false; if (this.landed) this.landed(f); f.to = null; }
   update(dt, batches) {
-    for (const f of this.all) {
-      if (!f.on) continue; f.t += dt; if (f.t < 0) continue; const k = f.t / f.dur; if (k >= 1) { this.finish(f); continue; }
+    for (let i = 0; i < this.all.length; i++) {
+      const f = this.all[i]; if (!f.on) continue; f.t += dt; if (f.t < 0) continue; const k = f.t / f.dur; if (k >= 1) { this.finish(f); continue; }
       const e = k * k * (3 - 2 * k), tx = f.to ? f.to.x : f.x, ty = f.to ? f.to.y + f.to.hand : f.y, tz = f.to ? f.to.z : f.z, b = batches[f.item];
       if (b) b.push(f.sx + (tx - f.sx) * e, f.sy + (ty - f.sy) * e + Math.sin(k * Math.PI) * f.arc, f.sz + (tz - f.sz) * e, k * 5, 0, f.item === 'coin' ? k * 9 : Math.sin(k * 6) * 0.25);
     }

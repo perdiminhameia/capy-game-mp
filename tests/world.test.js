@@ -31,6 +31,48 @@ for (const name of ['webkit', 'chromium']) test(`${name}: fixtures, every event,
   for (const k of ['early', 'middle', 'late']) assert.ok(r[k].calls > 10 && r[k].triangles > 10000, k); await page.close();
 });
 
+test('ids nobody knows, inherited names and broken entities never stop the frame', async () => {
+  const { page, errors } = await open('webkit', 'view=late&run=0');
+  const r = await page.evaluate(() => {
+    const odd = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'nowhere', 'coin', 'capy', 'bubble', undefined, null, 7], out = { frames: 0, threw: [] }, base = views.late;
+    const attempt = (what, fn) => { try { fn(); for (let i = 0; i < 3; i++) step(1 / 30); out.frames++; } catch (e) { out.threw.push(what + ': ' + e.message); } };
+    step(0.03);
+    for (const id of odd) {
+      const name = String(id);
+      attempt('guest pool ' + name, () => { V = base(); V.guests[0].pool = id; });
+      attempt('guest kind ' + name, () => { V = base(); V.guests[0].kind = id; });
+      attempt('want ' + name, () => { V = base(); V.guests[0].want = { item: id, qty: 2, got: 0 }; });
+      attempt('role ' + name, () => { V = base(); V.helpers[0].role = id; });
+      attempt('carry ' + name, () => { V = base(); V.players.p1.carry = [id, 'orange']; V.players.p1.color = id; V.players.p1.emote = { k: id, until: 1e9 }; });
+      for (const e of [...Object.keys(sample()), id]) attempt('event ' + e + ' ' + name, () => { V = base(); step(0.01); const at = { x: 0, z: 0 };
+        world.events([{ e, pid: 'p1', item: id, src: 'tree1', to: 'juicer', guest: 'g1', ...at }, { e, pid: 'p1', item: 'orange', src: id, to: id, guest: id, pool: id, at: id, id, k: id, ...at }, { e, pid: id, hid: id, item: 'orange', src: 'tree1', to: 'juicer', guest: 'g1', pool: 'poolA', id: 'statue', at: 'juicer' }], V); });
+    }
+    return out;
+  });
+  assert.deepEqual(r.threw, []); assert.ok(r.frames > 150); assert.deepEqual(errors, [], 'handled, not caught');
+  // truly broken data costs only the broken thing (and one warning)
+  const b = await page.evaluate(() => {
+    V = views.late(); V.guests.unshift(null, { id: 'nan', kind: 'fox', x: NaN, z: 0 }, {}); V.helpers.unshift(null); V.players.zz = null; V.pads.statue = NaN; V.players.p1.x = NaN; step(0.03); world.events([null, 5, {}, { e: 'pick' }], V); step(0.03);
+    V.players.p1.x = 1; step(0.03); const before = world.guests.size; for (let i = 0; i < 60; i++) step(0.05); const at = world.screenOf(1, 0.5, -4); return { before, calls: world.stats().calls, x: at.x, visible: at.visible };
+  });
+  assert.ok(b.before >= 13 && b.calls > 40 && b.visible && Math.abs(b.x - 195) < 60, JSON.stringify(b)); assert.ok(errors.length <= 1 && errors.every((e) => e.startsWith('World skipped')), errors.join()); await page.close();
+});
+
+test('reset() shows the next view exactly: no smoothing, hidden items, effects or celebration left', async () => {
+  const { page, errors } = await open('webkit', 'view=late&run=0');
+  const r = await page.evaluate(() => {
+    const drawn = () => { const b = world.batches, m = b.capy.m, near = (x) => { for (let i = 0; i < b.capy.n; i++) if (Math.abs(m[i * 16 + 12] - x) < 0.005) return true; return false; }; return { at5: near(5), eggs: b.egg.n, tray: b.tray.n, flying: world.flights.all.filter((f) => f.on).length, bits: world.particles.rect.filter(Boolean).length, party: world.party, cam: world.at.x }; };
+    const next = () => { const S = views.early(); S.players = { p1: { ...S.players.p1, x: 5, z: -4, carry: ['egg', 'egg'] } }; return S; };
+    V = next(); world.reset(); step(0); const wanted = world.at.x;
+    V = views.late(); V.players.p1.x = 0; world.reset(); for (let i = 0; i < 10; i++) step(1 / 30);
+    V.players.p1.carry = ['egg', 'egg']; const at = { x: 0, z: -4 }, pick = { e: 'pick', pid: 'p1', item: 'egg', src: 'coop1', ...at };
+    world.events([pick, pick, { e: 'done', ...at }, sample().unlock, sample().pay], V); step(1 / 60);
+    V = next(); world.reset(); step(1 / 60); return { ...drawn(), wanted };
+  });
+  assert.equal(r.at5, true, 'player drawn where the view says'); assert.equal(r.eggs, 2, 'both carried eggs visible'); assert.equal(r.tray, 1, 'hands already up');
+  assert.equal(r.flying, 0); assert.ok(r.party <= 0 && r.bits <= 1, JSON.stringify(r)); assert.ok(Math.abs(r.cam - r.wanted) < 0.001, 'camera'); assert.deepEqual(errors, []); await page.close();
+});
+
 test('late garden stays inside the budget wherever the player stands, shadow pass included', async () => {
   const { page, errors } = await open('webkit', 'view=late&run=0');
   const worst = await page.evaluate(() => {
@@ -52,7 +94,7 @@ test('3000 frames of guests, players and effects coming and going create nothing
       if (f % 5 === 0) world.events([sample()[events[(f / 5) % events.length]]], V);
       V.players.p1.z = -4 + Math.sin(f / 60) * 12; step(1 / 30);
     }
-    return { ...world.stats(), actors: world.actors.size, programs: world.renderer.info.programs.length, children: world.scene.children.length };
+    return { ...world.stats(), actors: world.players.size + world.helpers.size + world.guests.size, programs: world.renderer.info.programs.length, children: world.scene.children.length };
   }, [from, frames]);
   await run(0, 400); const a = await run(400, 100), b = await run(500, 2500); console.log('after 500 frames', JSON.stringify(a), 'after 3000', JSON.stringify(b));
   assert.deepEqual(errors, []); for (const k of ['geometries', 'textures', 'programs', 'children']) assert.equal(b[k], a[k], k); assert.ok(b.actors < 40); await page.close();
