@@ -4,6 +4,12 @@ A cosy co-op game you play on your phone (or on a computer) over your
 home Wi-Fi. One shared hot spring, one shared purse of coins, and you
 can play alone or with someone else on a second phone.
 
+## Before the first start
+
+You need [Node.js](https://nodejs.org) (version 20 or newer) on the
+computer that runs the game. There is nothing else to install: the
+libraries are included.
+
 ## Starting the game
 
 You need the computer that holds this folder to stay switched on while
@@ -16,10 +22,8 @@ you play — it runs the game in the background.
    ./scripts/start.sh
    ```
 
-   You can also run that command from any folder; it always finds the
-   game in the right place and uses the Node program that comes with
-   the game (it falls back to a `node` program if there is no
-   `.runtime/node`).
+   You can also run that command from any folder. On Windows, run
+   `node server/server.js` in this folder instead.
 
 3. Wait for a few lines to appear. They will include an address like:
 
@@ -74,3 +78,23 @@ touch either file — the game looks after them.
 3. Start the game again with `./scripts/start.sh`.
 
 The next time someone joins, the game will begin a brand-new game.
+
+## For developers
+
+Plain JavaScript modules, no build step and no packages to install.
+
+- `shared/` holds the rules, layout and balance, used by both sides
+- `server/` runs the game, saves it and serves the page
+- `client/` is the page: `world.js` and `world/` draw the 3D garden
+- `docs/SPEC.md` describes how the parts fit together
+
+`node scripts/balance.mjs 1` plays a whole game with a practice player
+and prints when everything is unlocked.
+
+`node --test tests/server.test.js tests/sim.test.js tests/sim-balance.test.js`
+runs the tests that need only Node. The browser tests also need Playwright
+(`playwright-core` with its WebKit and Chromium browsers) in `.runtime/`;
+see `scripts/pw.mjs`.
+
+The 3D library is [three.js](https://threejs.org) and the network library is
+[ws](https://github.com/websockets/ws), both under the MIT licence.
