@@ -55,13 +55,20 @@ await mkdir("tests/out", { recursive: true });
 let browser;
 try {
   browser = await launch("webkit");
-  for (const [name, opts] of [["iphone", devices["iPhone 13"]], ["small", { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true }], ["landscape", { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }]]) {
+  for (const [name, opts] of [["iphone", devices["iPhone 13"]], ["small", { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true }], ["tiny", { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }], ["landscape", { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }]]) {
     const ctx = await browser.newContext(opts);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => console.error("PAGE ERROR", e));
+    await page.goto(`http://127.0.0.1:${server.address().port}/?room=ab12cd34&code=1234`);
+    await page.waitForFunction(() => !document.querySelector('#inviteText').hidden);
+    await page.screenshot({ path: `tests/out/${name}-invite.png` });
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(() => document.querySelectorAll('#roomList .room-row').length >= 4);
     await page.screenshot({ path: `tests/out/${name}-start.png` });
+    await page.locator('[aria-label="Delete Empty spring"]').click();
+    await page.waitForFunction(() => !document.querySelector('#deleteConfirm').hidden);
+    await page.screenshot({ path: `tests/out/${name}-delete.png` });
+    await page.locator('#deleteCancel').click();
     await page.locator('#newRoom').click();
     await page.locator('#newRoomLocked').click();
     await page.screenshot({ path: `tests/out/${name}-new-room.png` });
@@ -70,9 +77,8 @@ try {
     await page.locator('#roomList .room-row', { hasText: 'Leo spring' }).click();
     await page.waitForFunction(() => !document.querySelector('#codePrompt').hidden);
     await page.screenshot({ path: `tests/out/${name}-code.png` });
-    await page.locator('#codeCancel').click();
-    await page.locator("#name").fill("Ana");
-    await page.locator("#join button[type=submit]").click();
+    await page.locator('#roomCode').fill('1234');
+    await page.locator('#codeEnter').click();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `tests/out/${name}-game.png` });
     await page.evaluate(() => {

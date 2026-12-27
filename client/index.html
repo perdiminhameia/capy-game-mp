@@ -34,7 +34,7 @@
 <h1>Capybara<br>
 <em>Springs</em>
 </h1>
-<p>Build a happy little hot spring together.</p>
+<p class="intro">Build a happy little hot spring together.</p>
 <label for="name">YOUR NAME</label>
 <input id="name" maxlength="12" required autocomplete="nickname" placeholder="Your name">
 <label>CHOOSE YOUR CAPYBARA</label>
@@ -42,14 +42,16 @@
 </div>
 <p id="roomMessage" aria-live="polite">
 </p>
-<div id="invite" hidden>
-<p id="inviteText">
+<p id="inviteText" hidden>
 </p>
-<button id="inviteEnter" class="primary" type="button">Enter
+<button id="play" class="primary play-button" type="submit">Play
 </button>
-</div>
+<div id="roomsSection">
 <label>ROOMS</label>
 <div id="roomList">
+</div>
+<button id="newRoom" class="secondary" type="button">New room
+</button>
 </div>
 <div id="codePrompt" hidden>
 <p id="codePromptText">
@@ -97,10 +99,6 @@
 <button id="deleteCancel" class="secondary" type="button">Cancel
 </button>
 </div>
-<button id="newRoom" class="secondary" type="button">New room
-</button>
-<button class="primary" type="submit">Play <span>→</span>
-</button>
 </form>
 </div>
 <div id="game" hidden>
@@ -162,7 +160,7 @@
 <div class="sheet-head">
 <div>
 <p class="eyebrow">YOUR HOT SPRING</p>
-<h2>Room</h2>
+<h2 id="roomSheetTitle">Room</h2>
 </div>
 <button id="roomClose" class="round" aria-label="Close">×</button>
 </div>

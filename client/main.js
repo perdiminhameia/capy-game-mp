@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id), audio = new Audio();
 let color = localStorage.getItem("color");
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
 let world, net, hud, pid, latest, lastFrame = 0, moved = false, frameStarted = false;
+let worldBuilt = false, hudBuilt = false;
 let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode = null;
 const predictor = new Predictor((m) => net.send(m));
 const interp = new Interpolator(), canvas = $("world"), input = new Input(canvas, $("stick"), $("knob"));
@@ -57,6 +58,7 @@ function returnToStart(err) {
   $("game").hidden = true;
   $("start").hidden = false;
   rooms.showJoinError(err);
+  rooms.fetchRooms();
 }
 function startGame({ room = null, code = null } = {}) {
   attemptedRoom = room || null;
@@ -76,21 +78,29 @@ function startGame({ room = null, code = null } = {}) {
     id = Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
     localStorage.setItem("id", id);
   }
-  try {
-    world = new World(canvas);
-  } catch {
-    error("WebGL2 unavailable", "This device or browser cannot open the 3D springs.");
-    return;
+  // Built once per page and reused: welcome resets the world, and the HUD
+  // appends its buttons and rows only in its constructor.
+  if (!worldBuilt) {
+    try {
+      world = new World(canvas);
+      worldBuilt = true;
+    } catch {
+      error("WebGL2 unavailable", "This device or browser cannot open the 3D springs.");
+      return;
+    }
+  }
+  if (!hudBuilt) {
+    hud = new HUD((m) => net?.send(m), audio);
+    hudBuilt = true;
+    $("room").onclick = () => {
+      if (currentRoom && latest) rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players || {}), onLeave: () => location.reload() });
+    };
   }
   resize();
   $("error").hidden = true;
   $("start").hidden = true;
   $("game").hidden = false;
   input.enabled = true;
-  hud = new HUD((m) => net?.send(m), audio);
-  $("room").onclick = () => {
-    if (currentRoom && latest) rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players || {}), onLeave: () => location.reload() });
-  };
   const join = { id, name, color };
   if (room) join.room = room;
   if (code) join.code = code;

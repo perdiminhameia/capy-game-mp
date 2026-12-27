@@ -548,6 +548,42 @@ input:focus {
   min-height: 1em;
   margin: 10px 0 0;
 }
+#roomMessage:empty {
+  display: none;
+}
+#inviteText {
+  margin: 14px 0 0;
+  font-weight: 700;
+}
+.primary.play-button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#join.panel-open .hero,
+#join.panel-open .eyebrow,
+#join.panel-open h1,
+#join.panel-open .intro {
+  display: none;
+}
+#start .hero {
+  width: 96px;
+}
+#start h1 {
+  font-size: 34px;
+}
+@media (max-height: 700px) {
+  #start .hero {
+    width: 72px;
+  }
+  #start h1 {
+    font-size: 28px;
+    margin: 4px 0 8px;
+  }
+  #start .card p {
+    margin: 5px;
+  }
+}
 #roomMessage:empty,
 #codeMessage:empty,
 #newRoomMessage:empty,

@@ -42,6 +42,8 @@ export async function copyText(text) {
   return ok;
 }
 
+const PANELS = { code: 'codePrompt', new: 'newRoomPanel', delete: 'deleteConfirm' };
+
 export class Rooms {
   constructor({ onEnter }) {
     this.onEnter = onEnter;
@@ -50,22 +52,34 @@ export class Rooms {
     this.pendingRoom = null;
     this.deleteTarget = null;
     this.newLocked = false;
+    this.openPanelId = null;
+    this.renderSignature = null;
     const params = new URLSearchParams(location.search);
-    this.invite = params.has('room') ? { id: params.get('room'), code: params.get('code') || null } : null;
-    if (this.invite) this.inviteHandled = false;
+    // A code that is not exactly 4 digits counts as missing: the server would answer 'bad'.
+    this.invite = params.has('room')
+      ? { id: params.get('room'), code: DIGITS.test(params.get('code') || '') ? params.get('code') : null }
+      : null;
+    this.inviteHandled = false;
 
     $('newRoom').onclick = () => this.openNewRoom();
-    $('newRoomCancel').onclick = () => { $('newRoomPanel').hidden = true; };
+    $('newRoomCancel').onclick = () => this.setPanel(null);
     $('newRoomOpen').onclick = () => this.setNewLocked(false);
     $('newRoomLocked').onclick = () => this.setNewLocked(true);
     $('createRoom').onclick = () => this.createRoom();
     $('codeEnter').onclick = () => this.submitCode();
-    $('codeCancel').onclick = () => { $('codePrompt').hidden = true; this.pendingRoom = null; };
-    $('inviteEnter').onclick = () => { if (this.invite) this.enterRoom(this.invite.id, this.invite.code); };
+    $('codeCancel').onclick = () => { this.pendingRoom = null; this.setPanel(null); };
     $('deleteConfirmBtn').onclick = () => this.confirmDelete();
-    $('deleteCancel').onclick = () => { $('deleteConfirm').hidden = true; this.deleteTarget = null; };
+    $('deleteCancel').onclick = () => { this.deleteTarget = null; this.setPanel(null); };
     $('roomClose').onclick = () => { $('roomSheet').hidden = true; };
     $('roomSheet').onclick = (e) => { if (e.target === $('roomSheet')) $('roomSheet').hidden = true; };
+    // Enter in a panel field does that panel's own action, never the form's.
+    const onEnterKey = (id, action) => $(id).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); action(); }
+    });
+    onEnterKey('roomCode', () => this.submitCode());
+    onEnterKey('newRoomName', () => this.createRoom());
+    onEnterKey('newRoomCode', () => this.createRoom());
+    onEnterKey('deleteCode', () => this.confirmDelete());
     // Keep the focused field in view when the on-screen keyboard opens.
     $('start').addEventListener('focusin', (e) => {
       if (e.target.matches?.('input')) setTimeout(() => e.target.scrollIntoView?.({ block: 'nearest' }), 300);
@@ -84,8 +98,9 @@ export class Rooms {
     return stored && stored.id === roomId && DIGITS.test(stored.code || '') ? stored.code : null;
   }
 
+  // Only the field counts: a stored name must not let an empty field through.
   playerName() {
-    return ($('name').value || '').trim() || (localStorage.getItem('name') || '').trim();
+    return ($('name').value || '').trim();
   }
 
   requireName() {
@@ -107,10 +122,16 @@ export class Rooms {
     }
     this.list = Array.isArray(data.rooms) ? data.rooms : [];
     this.loaded = true;
-    this.render();
     if (this.invite && !this.inviteHandled) {
       this.inviteHandled = true;
-      this.showInvite();
+      try { history.replaceState(null, '', location.pathname); } catch { /* address bar stays, harmless */ }
+    }
+    // Rebuild only when the data (or the last room) actually changed, so a
+    // poll never yanks a row from under a finger.
+    const signature = JSON.stringify(this.list) + '|' + JSON.stringify(readStoredRoom());
+    if (signature !== this.renderSignature) {
+      this.renderSignature = signature;
+      this.render();
     }
   }
 
@@ -126,8 +147,7 @@ export class Rooms {
       row.className = 'room-row' + (full ? ' full' : '') + (last && last.id === room.id ? ' last' : '');
       row.disabled = full;
       row.setAttribute('aria-label', room.name);
-      const name = el('span', 'room-name', room.name);
-      row.append(name);
+      row.append(el('span', 'room-name', room.name));
       if (room.locked) {
         const lock = el('span', 'room-lock');
         lock.innerHTML = icon('lock');
@@ -149,22 +169,54 @@ export class Rooms {
       }
       listEl.append(wrap);
     }
+    this.refreshInviteLine();
+    this.updatePlayButton();
   }
 
-  showInvite() {
+  refreshInviteLine() {
+    if (!this.invite || !this.inviteHandled) return;
     const room = this.list.find((r) => r.id === this.invite.id);
-    try { history.replaceState(null, '', location.pathname); } catch { /* address bar stays, harmless */ }
-    if (!room) {
-      $('inviteText').textContent = 'That room is gone. Pick a room below instead.';
-      $('inviteEnter').hidden = true;
-      $('invite').hidden = false;
+    $('inviteText').textContent = room
+      ? `You're invited to ${room.name}`
+      : 'That room is gone. Pick a room below instead.';
+    $('inviteText').hidden = this.openPanelId !== null;
+  }
+
+  // The one room the Play button names: the invited room, else the last
+  // room, else the first room. Never "some other spring".
+  targetRoom() {
+    if (this.invite && this.inviteHandled) {
+      const invited = this.list.find((r) => r.id === this.invite.id);
+      if (invited) return invited;
+    }
+    const last = readStoredRoom();
+    if (last) {
+      const lastRoom = this.list.find((r) => r.id === last.id);
+      if (lastRoom) return lastRoom;
+    }
+    return this.list[0] || null;
+  }
+
+  updatePlayButton() {
+    const button = $('play');
+    if (!this.loaded) {
+      button.disabled = false;
+      button.textContent = 'Play';
       return;
     }
-    $('inviteText').textContent = `You're invited to ${room.name}`;
-    $('inviteEnter').hidden = false;
-    $('inviteEnter').textContent = 'Enter';
-    $('inviteEnter').disabled = room.players >= room.places;
-    $('invite').hidden = false;
+    const target = this.targetRoom();
+    if (!target) {
+      button.disabled = false;
+      button.textContent = 'Play';
+      return;
+    }
+    if (target.players >= target.places) {
+      button.disabled = true;
+      button.textContent = `${target.name} is full`;
+    } else {
+      button.disabled = false;
+      button.textContent = `Play in ${target.name}`;
+    }
   }
 
   enterRoom(roomId, code = null) {
@@ -179,25 +231,30 @@ export class Rooms {
     return true;
   }
 
-  enterDefault() {
-    if (!this.requireName()) return false;
-    const last = readStoredRoom();
-    const lastRoom = last ? this.list.find((r) => r.id === last.id && r.players < r.places) : null;
-    if (lastRoom) return this.enterRoom(lastRoom.id);
-    const first = this.list.find((r) => r.players < r.places);
-    if (first) return this.enterRoom(first.id);
-    if (this.loaded) {
-      $('roomMessage').textContent = 'All rooms are full. Try again in a moment.';
-      return false;
-    }
-    this.onEnter({ id: null, code: null });
-    return true;
-  }
-
   async enterFromForm() {
     if (!this.requireName()) return;
     if (!this.loaded) await this.fetchRooms();
-    this.enterDefault();
+    const target = this.targetRoom();
+    if (!target) {
+      this.onEnter({ id: null, code: null });
+      return;
+    }
+    if (target.players >= target.places) {
+      $('roomMessage').textContent = `${target.name} is full. Pick another room.`;
+      return;
+    }
+    const inviteCode = this.invite && target.id === this.invite.id ? this.invite.code : null;
+    this.enterRoom(target.id, inviteCode);
+  }
+
+  // One panel at a time, in place of the list, the Play button and "New room".
+  setPanel(id) {
+    this.openPanelId = id;
+    for (const key of Object.keys(PANELS)) $(PANELS[key]).hidden = key !== id;
+    $('play').hidden = id !== null;
+    $('roomsSection').hidden = id !== null;
+    $('inviteText').hidden = id !== null;
+    $('join').classList.toggle('panel-open', id !== null);
   }
 
   showCodePrompt(room, message) {
@@ -205,7 +262,7 @@ export class Rooms {
     $('codePromptText').textContent = `Room ${room.name} is locked.`;
     $('codeMessage').textContent = message || '';
     $('roomCode').value = '';
-    $('codePrompt').hidden = false;
+    this.setPanel('code');
     setTimeout(() => { $('roomCode').focus(); $('roomCode').select?.(); }, 0);
     return false;
   }
@@ -222,7 +279,7 @@ export class Rooms {
     const roomId = this.pendingRoom;
     const room = this.list.find((r) => r.id === roomId);
     this.pendingRoom = null;
-    $('codePrompt').hidden = true;
+    this.setPanel(null);
     if (room) this.enterRoom(room.id, code);
     else this.onEnter({ id: roomId, code });
   }
@@ -244,7 +301,7 @@ export class Rooms {
       this.showCodePrompt(target, text);
       if (!target.name) $('codePromptText').textContent = 'This room is locked.';
     } else {
-      $('codePrompt').hidden = true;
+      this.setPanel(null);
     }
   }
 
@@ -263,7 +320,7 @@ export class Rooms {
     $('newRoomMessage').textContent = '';
     $('newRoomCode').value = '';
     this.setNewLocked(false);
-    $('newRoomPanel').hidden = false;
+    this.setPanel('new');
     setTimeout(() => $('newRoomName').focus(), 0);
   }
 
@@ -297,7 +354,7 @@ export class Rooms {
     }
     if (response.status === 201) {
       const data = await response.json().catch(() => ({}));
-      $('newRoomPanel').hidden = true;
+      this.setPanel(null);
       if (data.id) this.enterRoom(data.id, code);
       return;
     }
@@ -319,7 +376,7 @@ export class Rooms {
     const remembered = room.locked ? this.rememberedCode(room.id) : null;
     $('deleteCodeWrap').hidden = !room.locked;
     $('deleteCode').value = remembered || '';
-    $('deleteConfirm').hidden = false;
+    this.setPanel('delete');
     setTimeout(() => (room.locked ? $('deleteCode') : $('deleteConfirmBtn')).focus(), 0);
   }
 
@@ -341,30 +398,37 @@ export class Rooms {
     }
     if (response.ok) {
       this.deleteTarget = null;
-      $('deleteConfirm').hidden = true;
+      this.setPanel(null);
       await this.fetchRooms();
       return;
     }
+    let detail = null;
+    try { detail = await response.json(); } catch { /* keep the generic text */ }
     const messages = {
       busy: 'That room isn\'t empty, so it can\'t be deleted yet.',
       code: 'That code didn\'t work. Try again.',
       wait: 'Too many tries. Wait a moment and try again.',
       room: 'That room is already gone.',
     };
-    let detail = null;
-    try { detail = await response.json(); } catch { /* keep the generic text */ }
     $('deleteMessage').textContent = detail?.seconds !== undefined && response.status === 429
       ? `Too many tries. Wait ${detail.seconds} seconds and try again.`
       : messages[detail?.error] || 'Couldn\'t delete the room. Try again.';
+    // The list may have moved on: refresh at once for 'room' and 'busy'.
+    if (detail?.error === 'room') {
+      this.deleteTarget = null;
+      this.setPanel(null);
+      await this.fetchRooms();
+    } else if (detail?.error === 'busy') {
+      await this.fetchRooms();
+    }
   }
 
   openRoomSheet({ room, lan, players, onLeave }) {
+    $('roomSheetTitle').textContent = room?.name || 'Room';
     const body = $('roomSheetBody');
     body.replaceChildren();
-    if (room?.name) body.append(el('h3', null, room.name));
     if (room?.code) body.append(el('p', null, `Code: ${room.code}`));
-    const here = el('p', null, `${players.length} ${players.length === 1 ? 'capybara' : 'capybaras'} here`);
-    body.append(here);
+    body.append(el('p', null, `${players.length} ${players.length === 1 ? 'capybara' : 'capybaras'} here`));
     const list = document.createElement('ul');
     list.className = 'room-people';
     for (const player of players) {
@@ -403,7 +467,7 @@ export class Rooms {
     }
     const leave = document.createElement('button');
     leave.type = 'button';
-    leave.className = 'danger';
+    leave.className = 'secondary';
     leave.textContent = 'Leave room';
     leave.onclick = () => onLeave?.();
     body.append(leave);
