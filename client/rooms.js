@@ -105,7 +105,7 @@ export class Rooms {
 
   requireName() {
     if (this.playerName()) return true;
-    $('roomMessage').textContent = 'Please enter your name first.';
+    $('roomMessage').textContent = 'Escreva seu nome primeiro.';
     $('name').focus();
     return false;
   }
@@ -117,7 +117,7 @@ export class Rooms {
       if (!response.ok) throw new Error(String(response.status));
       data = await response.json();
     } catch {
-      if (!this.loaded) $('roomMessage').textContent = 'Couldn\'t load the rooms. Trying again…';
+      if (!this.loaded) $('roomMessage').textContent = 'Não consegui carregar as salas. Tentando de novo…';
       return;
     }
     this.list = Array.isArray(data.rooms) ? data.rooms : [];
@@ -153,16 +153,16 @@ export class Rooms {
         lock.innerHTML = icon('lock');
         row.append(lock);
       }
-      row.append(el('span', 'room-count', `${room.players} of ${room.places}`));
-      if (full) row.append(el('span', 'room-full', 'Full'));
-      if (last && last.id === room.id) row.append(el('span', 'room-last', 'Last room'));
+      row.append(el('span', 'room-count', `${room.players} de ${room.places}`));
+      if (full) row.append(el('span', 'room-full', 'Cheia'));
+      if (last && last.id === room.id) row.append(el('span', 'room-last', 'Última sala'));
       if (!full) row.onclick = () => this.enterRoom(room.id);
       wrap.append(row);
       if (room.players === 0 && !room.first) {
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'room-delete';
-        del.setAttribute('aria-label', `Delete ${room.name}`);
+        del.setAttribute('aria-label', `Apagar ${room.name}`);
         del.textContent = '×';
         del.onclick = () => this.showDelete(room);
         wrap.append(del);
@@ -177,8 +177,8 @@ export class Rooms {
     if (!this.invite || !this.inviteHandled) return;
     const room = this.list.find((r) => r.id === this.invite.id);
     $('inviteText').textContent = room
-      ? `You're invited to ${room.name}`
-      : 'That room is gone. Pick a room below instead.';
+      ? `Você foi convidado para ${room.name}`
+      : 'Essa sala não existe mais. Escolha outra abaixo.';
     $('inviteText').hidden = this.openPanelId !== null;
   }
 
@@ -201,31 +201,33 @@ export class Rooms {
     const button = $('play');
     if (!this.loaded) {
       button.disabled = false;
-      button.textContent = 'Play';
+      button.textContent = 'Jogar';
       return;
     }
     const target = this.targetRoom();
     if (!target) {
       button.disabled = false;
-      button.textContent = 'Play';
+      button.textContent = 'Jogar';
       return;
     }
     if (target.players >= target.places) {
       button.disabled = true;
-      button.textContent = `${target.name} is full`;
+      button.textContent = `${target.name} está cheia`;
     } else {
       button.disabled = false;
-      button.textContent = `Play in ${target.name}`;
+      button.textContent = `Jogar em ${target.name}`;
     }
   }
 
   enterRoom(roomId, code = null) {
     if (!this.requireName()) return false;
+    if (!code && this.invite?.id === roomId) code = this.invite.code;
+    $('roomMessage').textContent = '';
     const room = this.list.find((r) => r.id === roomId);
     if (room?.locked && !code) {
       const remembered = this.rememberedCode(roomId);
       if (remembered) code = remembered;
-      else return this.showCodePrompt(room, 'Enter the 4-digit code to join.');
+      else return this.showCodePrompt(room, 'Digite os 4 números para entrar.');
     }
     this.onEnter({ id: roomId, code: code || null });
     return true;
@@ -235,21 +237,21 @@ export class Rooms {
     if (!this.requireName()) return;
     if (!this.loaded) await this.fetchRooms();
     const target = this.targetRoom();
-    if (!target) {
-      this.onEnter({ id: null, code: null });
+    if (!target) { // never into a room the button does not name
+      $('roomMessage').textContent = 'Não consegui carregar as salas. Tentando de novo…';
       return;
     }
     if (target.players >= target.places) {
-      $('roomMessage').textContent = `${target.name} is full. Pick another room.`;
+      $('roomMessage').textContent = `${target.name} está cheia. Escolha outra sala.`;
       return;
     }
-    const inviteCode = this.invite && target.id === this.invite.id ? this.invite.code : null;
-    this.enterRoom(target.id, inviteCode);
+    this.enterRoom(target.id);
   }
 
   // One panel at a time, in place of the list, the Play button and "New room".
   setPanel(id) {
     this.openPanelId = id;
+    $('roomMessage').textContent = '';
     for (const key of Object.keys(PANELS)) $(PANELS[key]).hidden = key !== id;
     $('play').hidden = id !== null;
     $('roomsSection').hidden = id !== null;
@@ -259,7 +261,7 @@ export class Rooms {
 
   showCodePrompt(room, message) {
     this.pendingRoom = room.id;
-    $('codePromptText').textContent = `Room ${room.name} is locked.`;
+    $('codePromptText').textContent = `${room.name} tem um código.`;
     $('codeMessage').textContent = message || '';
     $('roomCode').value = '';
     this.setPanel('code');
@@ -271,7 +273,7 @@ export class Rooms {
     if (!this.pendingRoom) return;
     const code = $('roomCode').value.trim();
     if (!DIGITS.test(code)) {
-      $('codeMessage').textContent = 'Enter the 4-digit code.';
+      $('codeMessage').textContent = 'O código tem 4 números.';
       $('roomCode').focus();
       $('roomCode').select?.();
       return;
@@ -289,19 +291,19 @@ export class Rooms {
   showJoinError({ code, seconds, room }) {
     $('error').hidden = true;
     const messages = {
-      room: 'That room is gone. Pick another room.',
-      full: 'That room is full. Pick another room.',
-      code: 'That code didn\'t work. Try again.',
-      wait: `Too many tries. Wait ${seconds ?? ''} seconds and try again.`.replace('  seconds', ' seconds'),
+      room: 'Essa sala não existe mais. Escolha outra.',
+      full: 'Essa sala está cheia. Escolha outra.',
+      code: 'Código errado. Tente de novo.',
+      wait: seconds ? `Muitas tentativas. Espere ${seconds} segundos e tente de novo.` : 'Muitas tentativas. Espere um pouco e tente de novo.',
     };
-    const text = messages[code] || 'Couldn\'t join that room. Pick another room.';
-    $('roomMessage').textContent = text;
+    const text = messages[code] || 'Não deu para entrar nessa sala. Escolha outra.';
     if ((code === 'code' || code === 'wait') && room) {
       const target = this.list.find((r) => r.id === room) || { id: room, name: '' };
       this.showCodePrompt(target, text);
-      if (!target.name) $('codePromptText').textContent = 'This room is locked.';
+      if (!target.name) $('codePromptText').textContent = 'Esta sala tem um código.';
     } else {
       this.setPanel(null);
+      $('roomMessage').textContent = text;
     }
   }
 
@@ -315,7 +317,7 @@ export class Rooms {
   }
 
   openNewRoom() {
-    const suggestion = this.playerName() ? `${this.playerName()}'s spring` : '';
+    const suggestion = this.playerName() ? `Spring de ${this.playerName()}` : '';
     $('newRoomName').value = suggestion.slice(0, ROOM_NAME_MAX);
     $('newRoomMessage').textContent = '';
     $('newRoomCode').value = '';
@@ -328,7 +330,7 @@ export class Rooms {
     if (!this.requireName()) return;
     const name = $('newRoomName').value.trim().slice(0, ROOM_NAME_MAX);
     if (!name) {
-      $('newRoomMessage').textContent = 'Give your room a name first.';
+      $('newRoomMessage').textContent = 'Dê um nome para a sala.';
       $('newRoomName').focus();
       return;
     }
@@ -336,11 +338,21 @@ export class Rooms {
     if (this.newLocked) {
       code = $('newRoomCode').value.trim();
       if (!DIGITS.test(code)) {
-        $('newRoomMessage').textContent = 'Locked rooms need a 4-digit code.';
+        $('newRoomMessage').textContent = 'Escolha um código de 4 números.';
         $('newRoomCode').focus();
         return;
       }
     }
+    if (this.creating) return; // a double tap makes one room
+    this.creating = true;
+    $('createRoom').disabled = true;
+    try { await this.requestRoom(name, code); } finally {
+      this.creating = false;
+      $('createRoom').disabled = false;
+    }
+  }
+
+  async requestRoom(name, code) {
     let response;
     try {
       response = await fetch('/api/rooms', {
@@ -349,7 +361,7 @@ export class Rooms {
         body: JSON.stringify({ name, code }),
       });
     } catch {
-      $('newRoomMessage').textContent = 'Couldn\'t make the room. Try again.';
+      $('newRoomMessage').textContent = 'Não deu para criar a sala. Tente de novo.';
       return;
     }
     if (response.status === 201) {
@@ -359,19 +371,19 @@ export class Rooms {
       return;
     }
     if (response.status === 409) {
-      $('newRoomMessage').textContent = 'All rooms are in use. Delete an empty room first to make a new one.';
+      $('newRoomMessage').textContent = 'Já existem 5 salas. Apague uma sala vazia para criar outra.';
       return;
     }
     if (response.status === 400) {
-      $('newRoomMessage').textContent = 'Check the room name and code, then try again.';
+      $('newRoomMessage').textContent = 'Confira o nome e o código e tente de novo.';
       return;
     }
-    $('newRoomMessage').textContent = 'Couldn\'t make the room. Try again.';
+    $('newRoomMessage').textContent = 'Não deu para criar a sala. Tente de novo.';
   }
 
   showDelete(room) {
     this.deleteTarget = room;
-    $('deleteText').textContent = `Delete “${room.name}”? Its progress will be gone from the game.`;
+    $('deleteText').textContent = `Apagar “${room.name}”? Todo o progresso dela vai sumir do jogo.`;
     $('deleteMessage').textContent = '';
     const remembered = room.locked ? this.rememberedCode(room.id) : null;
     $('deleteCodeWrap').hidden = !room.locked;
@@ -384,7 +396,14 @@ export class Rooms {
     const room = this.deleteTarget;
     if (!room) return;
     const body = {};
-    if (room.locked) body.code = $('deleteCode').value.trim() || this.rememberedCode(room.id) || '';
+    if (room.locked) {
+      body.code = $('deleteCode').value.trim();
+      if (!DIGITS.test(body.code)) {
+        $('deleteMessage').textContent = 'O código tem 4 números.';
+        $('deleteCode').focus();
+        return;
+      }
+    }
     let response;
     try {
       response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/delete`, {
@@ -393,7 +412,7 @@ export class Rooms {
         body: JSON.stringify(body),
       });
     } catch {
-      $('deleteMessage').textContent = 'Couldn\'t delete the room. Try again.';
+      $('deleteMessage').textContent = 'Não deu para apagar a sala. Tente de novo.';
       return;
     }
     if (response.ok) {
@@ -405,18 +424,19 @@ export class Rooms {
     let detail = null;
     try { detail = await response.json(); } catch { /* keep the generic text */ }
     const messages = {
-      busy: 'That room isn\'t empty, so it can\'t be deleted yet.',
-      code: 'That code didn\'t work. Try again.',
-      wait: 'Too many tries. Wait a moment and try again.',
-      room: 'That room is already gone.',
+      busy: 'Ainda tem gente nessa sala. Só dá para apagar uma sala vazia.',
+      code: 'Código errado. Tente de novo.',
+      wait: 'Muitas tentativas. Espere um pouco e tente de novo.',
+      room: 'Essa sala já foi apagada.',
     };
     $('deleteMessage').textContent = detail?.seconds !== undefined && response.status === 429
-      ? `Too many tries. Wait ${detail.seconds} seconds and try again.`
-      : messages[detail?.error] || 'Couldn\'t delete the room. Try again.';
+      ? `Muitas tentativas. Espere ${detail.seconds} segundos e tente de novo.`
+      : messages[detail?.error] || 'Não deu para apagar a sala. Tente de novo.';
     // The list may have moved on: refresh at once for 'room' and 'busy'.
     if (detail?.error === 'room') {
       this.deleteTarget = null;
       this.setPanel(null);
+      $('roomMessage').textContent = messages.room;
       await this.fetchRooms();
     } else if (detail?.error === 'busy') {
       await this.fetchRooms();
@@ -424,11 +444,11 @@ export class Rooms {
   }
 
   openRoomSheet({ room, lan, players, onLeave }) {
-    $('roomSheetTitle').textContent = room?.name || 'Room';
+    $('roomSheetTitle').textContent = room?.name || 'Sala';
     const body = $('roomSheetBody');
     body.replaceChildren();
-    if (room?.code) body.append(el('p', null, `Code: ${room.code}`));
-    body.append(el('p', null, `${players.length} ${players.length === 1 ? 'capybara' : 'capybaras'} here`));
+    if (room?.code) body.append(el('p', null, `Código: ${room.code}`));
+    body.append(el('p', null, `${players.length} ${players.length === 1 ? 'capivara' : 'capivaras'} aqui`));
     const list = document.createElement('ul');
     list.className = 'room-people';
     for (const player of players) {
@@ -439,36 +459,36 @@ export class Rooms {
     body.append(list);
     const link = inviteLink(room || {}, lan);
     if (!link) {
-      body.append(el('p', null, 'The invite link only works on this computer.'));
+      body.append(el('p', null, 'O convite só funciona neste computador.'));
     } else {
       const whatsapp = document.createElement('a');
       whatsapp.id = 'roomWhatsApp';
       whatsapp.className = 'primary invite-button';
-      whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`Come soak at ${room?.name || 'our spring'} on Capybara Springs: ${link}`)}`;
+      whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`Vem relaxar comigo em ${room?.name || 'nossa sala'}, no Capybara Springs! ${link}`)}`;
       whatsapp.target = '_blank';
       whatsapp.rel = 'noopener';
-      whatsapp.textContent = 'Invite with WhatsApp';
+      whatsapp.textContent = 'Convidar pelo WhatsApp';
       body.append(whatsapp);
       const field = document.createElement('input');
       field.className = 'invite-link';
       field.readOnly = true;
       field.value = link;
-      field.setAttribute('aria-label', 'Invite link');
+      field.setAttribute('aria-label', 'Link do convite');
       body.append(field);
       const copy = document.createElement('button');
       copy.type = 'button';
       copy.className = 'secondary';
-      copy.textContent = 'Copy';
+      copy.textContent = 'Copiar link';
       copy.onclick = async () => {
-        copy.textContent = (await copyText(link)) ? 'Copied!' : 'Select the link and copy it';
-        setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+        copy.textContent = (await copyText(link)) ? 'Copiado!' : 'Selecione o link acima e copie';
+        setTimeout(() => { copy.textContent = 'Copiar link'; }, 2000);
       };
       body.append(copy);
     }
     const leave = document.createElement('button');
     leave.type = 'button';
     leave.className = 'secondary';
-    leave.textContent = 'Leave room';
+    leave.textContent = 'Sair da sala';
     leave.onclick = () => onLeave?.();
     body.append(leave);
     $('roomSheet').hidden = false;

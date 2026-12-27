@@ -183,6 +183,7 @@ small {
 .round {
   width: 48px;
   height: 48px;
+  flex-shrink: 0;
   border-radius: 16px;
   background: #fff9ec;
   box-shadow: 0 3px 12px #5e443033;
@@ -265,6 +266,9 @@ small {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+#roomSheetTitle {
+  overflow-wrap: anywhere;
 }
 .sheet h2 {
   margin: 0 0 15px;
@@ -610,6 +614,7 @@ input:focus {
 }
 #roomList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .room-wrap {
@@ -666,7 +671,7 @@ input:focus {
 }
 .room-delete {
   position: absolute;
-  right: 4px;
+  right: 1px;
   top: 50%;
   transform: translateY(-50%);
   width: 44px;

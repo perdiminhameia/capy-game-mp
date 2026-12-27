@@ -9,9 +9,9 @@ import { launch } from '../scripts/pw.mjs';
 export async function setup() {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   const defaultRooms = () => ([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
-    { id: 'ab12cd34', name: 'Leo spring', locked: true, players: 2, places: 4 },
-    { id: 'empty1', name: 'Empty spring', locked: false, players: 0, places: 4 },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
+    { id: 'ab12cd34', name: 'Spring do Leo', locked: true, players: 2, places: 4 },
+    { id: 'empty1', name: 'Spring vazia', locked: false, players: 0, places: 4 },
   ]);
   let roomsData = defaultRooms();
   let roomCodes = { ab12cd34: '1234' };
@@ -41,7 +41,7 @@ export async function setup() {
         try { body = JSON.parse(raw); } catch { return sendJson(res, 400, { error: 'bad' }); }
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         const code = body?.code ?? null;
-        if (!name || name.length > ROOM_NAME_MAX || /[^\x20-\x7e]/.test(name) || (code !== null && !/^\d{4}$/.test(code))) return sendJson(res, 400, { error: 'bad' });
+        if (!name || name.length > ROOM_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(name) || (code !== null && !/^\d{4}$/.test(code))) return sendJson(res, 400, { error: 'bad' });
         if (roomsData.length >= MAX_ROOMS) return sendJson(res, 409, { error: 'max' });
         const id = Array.from({ length: 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
         roomsData.push({ id, name, locked: code !== null, players: 0, places: 4 });
@@ -63,6 +63,7 @@ export async function setup() {
         if (!room) return sendJson(res, 404, { error: 'room' });
         if (room.first) return sendJson(res, 403, { error: 'first' });
         if (room.players > 0) return sendJson(res, 409, { error: 'busy' });
+        if (room.locked && !/^\d{4}$/.test(body.code ?? '0000')) return sendJson(res, 400, { error: 'bad' });
         if (room.locked && body.code !== roomCodes[room.id]) return sendJson(res, 403, { error: 'code' });
         roomsData = roomsData.filter((r) => r.id !== room.id);
         delete roomCodes[room.id];

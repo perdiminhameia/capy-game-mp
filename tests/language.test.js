@@ -1,0 +1,45 @@
+// Everything a player reads is Brazilian Portuguese (AGENTS.md). Names are not translated: Capybara Springs, Spring.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ITEMS, UNLOCKS, UPGRADES, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.js';
+
+const read = (file) => readFile(new URL('../' + file, import.meta.url), 'utf8');
+const ENGLISH = /\b(the|is|are|was|your|you|to|of|and|with|this|that|it|its|again|please|wait|try|enter|play|keep|make|new|delete|cancel|close|open|locked|full|leave|copy|copied|invite|reload|loading|unlocked|upgraded|upgrades?|throw|away|items|orange|juice|egg|tree|pool|hens?|monkey|waiter|cashier|picker|more|golden|bigger|faster|carry|everyone|everything|helpers?|joined|left|here|couldn't|didn't|can't|isn't|coins?|name|rooms?|guest|drag|pick|bring|collect|stand|server|save|file|start(ed|ing)?|stopped|running|failed|could|not)\b/i;
+const NAMES = /Capybara Springs|\bSprings?\b/g;
+const english = (texts) => texts.map((t) => t.replace(NAMES, '').trim()).filter((t) => ENGLISH.test(t));
+
+// Literals that people read: with a capital first letter, or words after a value (`${name} saiu`).
+export function sentences(source) {
+  const code = source.replace(/\.key === '\w+'/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/([;{},]\s+)\/\/ .*$/gm, '$1');
+  const out = [];
+  for (const [, , text] of code.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) {
+    const plain = text.replace(/\\(.)/g, '$1').replace(/\$\{[^}]*\}/g, '…');
+    if (/^[^\p{L}…]*\p{Lu}\p{L}*[\p{L} ]/u.test(plain) || /^… \p{L}/u.test(plain) || /^\+?… /u.test(plain)) out.push(plain);
+  }
+  return out;
+}
+
+test('the check itself notices English and lets Portuguese and names pass', () => {
+  assert.deepEqual(english(sentences("a('Try again.'); b(`${n} is full`); c('Tente de novo.'); d('Capybara Springs'); e('room-row full');")), ['Try again.', '… is full']);
+});
+
+test('names and descriptions in the game are Portuguese', () => {
+  const texts = [FIRST_ROOM_NAME, ...Object.values({ ...ITEMS, ...UNLOCKS, ...UPGRADES }).flatMap((x) => [x.name, x.about || '']), ...Object.values(ITEMS).map((x) => x.name)];
+  assert.deepEqual(english(texts), []);
+});
+
+test('the page is Portuguese, also for screen readers', async () => {
+  const html = await read('client/index.html');
+  assert.match(html, /<html lang="pt-BR">/);
+  assert.ok(html.includes(`id="newRoomName" maxlength="${ROOM_NAME_MAX}"`));
+  const body = html.slice(html.indexOf('<body>')).replace(/<script[\s\S]*?<\/script>/g, '');
+  const texts = [...body.replace(/<[^>]+>/g, '\n').split('\n'), ...[...body.matchAll(/(?:placeholder|aria-label|alt|title)="([^"]*)"/g)].map((m) => m[1])].filter(Boolean);
+  assert.ok(texts.length > 30);
+  assert.deepEqual(english(texts), []);
+});
+
+test('messages in the client code are Portuguese', async () => {
+  for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
+  assert.ok(sentences(await read('client/rooms.js')).length > 25);
+});

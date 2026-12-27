@@ -1,100 +1,71 @@
 # Capybara Springs
 
-A cosy co-op game you play on your phone (or on a computer) over your
-home Wi-Fi. One shared hot spring, one shared purse of coins, and you
-can play alone or with someone else on a second phone.
+Um joguinho tranquilo para jogar junto, no celular ou no computador, usando o Wi-Fi de casa. Vocês são capivaras e
+cuidam de uma fonte termal: colhem laranjas, fazem suco, atendem os clientes e juntam moedas para o lugar crescer.
 
-## Before the first start
+## Antes de começar
 
-You need [Node.js](https://nodejs.org) (version 20 or newer) on the
-computer that runs the game. There is nothing else to install: the
-libraries are included.
+O computador que vai rodar o jogo precisa do [Node.js](https://nodejs.org) (versão 20 ou mais nova). Só isso: o resto
+já vem junto.
 
-## Starting the game
+## Como iniciar
 
-You need the computer that holds this folder to stay switched on while
-you play — it runs the game in the background.
-
-1. Open a terminal in the folder that contains this README.
-2. Run:
+1. Baixe o jogo: `git clone https://github.com/perdiminhameia/capy-game-mp.git`, ou baixe o ZIP pelo botão **Code** desta
+   página e descompacte.
+2. Abra um terminal na pasta do jogo.
+3. Rode:
 
    ```
-   ./scripts/start.sh
+   node server/server.js
    ```
 
-   You can also run that command from any folder. On Windows, run
-   `node server/server.js` in this folder instead.
-
-3. Wait for a few lines to appear. They will include an address like:
+4. Vai aparecer um endereço parecido com este:
 
    ```
-   Open it on your phone (same Wi-Fi): http://192.168.1.23:8377/
+   Abra no celular (mesmo Wi-Fi): http://192.168.1.23:8377/
    ```
 
-   Keep the terminal window open. Closing it stops the game.
+Deixe o terminal aberto enquanto jogam. Para parar, aperte **Ctrl + C**.
 
-## Opening it on your phone
+## Como jogar no celular
 
-1. Make sure your phone and the computer are on the **same Wi-Fi**.
-2. In your phone's browser (Safari on iPhone, Chrome on Android), type
-   the address the terminal printed, exactly as shown, and press Go.
-3. The game should open. If it does not, check that the terminal is
-   still running and that both devices are on the same Wi-Fi.
+1. Conecte o celular no **mesmo Wi-Fi** do computador.
+2. Abra o navegador (Safari no iPhone, Chrome no Android) e digite o endereço que apareceu no terminal.
+3. Escreva seu nome, escolha sua capivara e toque em **Jogar**.
 
-You can also open the game on the computer itself with the
-`http://127.0.0.1:8377/` address printed by the terminal.
+**Não abriu?** Veja se o terminal continua aberto e se o celular está no mesmo Wi-Fi. Se o Windows perguntar, permita o
+Node.js em redes privadas. Wi-Fi de visitantes costuma não funcionar: use a rede principal.
 
-## Adding it to your home screen
+**Quer um ícone na tela inicial?** No iPhone, toque em Compartilhar e em **Adicionar à Tela de Início**. No Android, abra o
+menu de três pontinhos e toque em **Adicionar à tela inicial**.
 
-This makes it look and open like an app, without needing to install
-anything from a store:
+## Salas
 
-- **iPhone (Safari):** tap the Share button, then tap
-  **"Add to Home Screen"**, then tap **Add**.
-- **Android (Chrome):** tap the three-dot menu, then tap
-  **"Add to Home screen"** (or **"Install app"** if you see it),
-  then tap **Add**.
+- Dá para ter até 5 salas, com até 4 pessoas em cada uma. Cada sala tem suas moedas e seu progresso.
+- Uma sala pode ser **aberta** ou ter um **código** de 4 números.
+- Para convidar alguém, entre na sala, toque na casinha no alto da tela e em **Convidar pelo WhatsApp**. O link já leva o
+  código, então quem recebe o link consegue entrar. Ele só funciona no mesmo Wi-Fi do computador do jogo.
+- Só dá para apagar uma sala vazia. A Spring Principal não pode ser apagada.
 
-Then open the game from the new home-screen icon.
+## Onde fica o progresso
 
-## Where your progress is saved
+O jogo salva sozinho na pasta `data`. Para não perder nada, não apague essa pasta.
 
-Your progress is saved automatically while you play. The save file is
-in the folder:
+- Para atualizar o jogo, pare o servidor, rode `git pull` e inicie de novo. Se você usa o ZIP, copie a pasta `data` para a pasta
+  nova.
+- Para começar tudo do zero, pare o jogo e apague a pasta `data`. Isso apaga todas as salas.
 
-```
-data/save.json
-```
+## Para quem programa
 
-inside the game folder (next to this README). A backup of the
-previous save is kept as `data/save.bak.json`. You do not need to
-touch either file — the game looks after them.
+JavaScript puro, sem etapa de build e sem pacotes para instalar.
 
-## Starting over from scratch
+- `shared/`: regras, mapa e preços, usados pelos dois lados
+- `server/`: roda o jogo, as salas e o salvamento, e entrega a página
+- `client/`: a página; `world.js` e `world/` desenham o jardim em 3D
+- `docs/SPEC.md` (em inglês) explica como tudo se encaixa, e `AGENTS.md` traz as regras do projeto
 
-1. Stop the game first: go to the terminal and press **Ctrl + C**.
-2. Delete the `data` folder in the game folder (or just the files
-   `data/save.json` and `data/save.bak.json` inside it).
-3. Start the game again with `./scripts/start.sh`.
+`node scripts/balance.mjs 1` joga uma partida inteira com um jogador de treino. Os testes que só precisam do Node:
+`node --test tests/server.test.js tests/rooms-server.test.js tests/sim.test.js tests/sim-balance.test.js tests/language.test.js`.
+Os testes de navegador também precisam do Playwright em `.runtime/` (veja `scripts/pw.mjs`).
 
-The next time someone joins, the game will begin a brand-new game.
-
-## For developers
-
-Plain JavaScript modules, no build step and no packages to install.
-
-- `shared/` holds the rules, layout and balance, used by both sides
-- `server/` runs the game, saves it and serves the page
-- `client/` is the page: `world.js` and `world/` draw the 3D garden
-- `docs/SPEC.md` describes how the parts fit together
-
-`node scripts/balance.mjs 1` plays a whole game with a practice player
-and prints when everything is unlocked.
-
-`node --test tests/server.test.js tests/sim.test.js tests/sim-balance.test.js`
-runs the tests that need only Node. The browser tests also need Playwright
-(`playwright-core` with its WebKit and Chromium browsers) in `.runtime/`;
-see `scripts/pw.mjs`.
-
-The 3D library is [three.js](https://threejs.org) and the network library is
-[ws](https://github.com/websockets/ws), both under the MIT licence.
+O jogo usa [three.js](https://threejs.org) para o 3D e [ws](https://github.com/websockets/ws) para a rede, ambos com licença MIT.

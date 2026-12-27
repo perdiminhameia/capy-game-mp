@@ -20,6 +20,11 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
   `world/` the 3D garden
 
 ## Rules
+- **Language: everything a player reads is Brazilian Portuguese**, now and in every future change: screens, hints, errors, item names,
+  screen-reader labels, WhatsApp messages, terminal messages and the README. Short, warm, everyday words a child understands.
+  Names are not translated: "Capybara Springs", "Spring" (a place in the game), and what people name themselves and their rooms.
+  Code, comments, tests and `docs/` stay English. `tests/language.test.js` catches English texts: extend its word list and
+  files when new kinds of texts appear, never weaken it.
 - Plain ES modules, no build step, no packages, no external requests at runtime. Pages come over plain http, so
   secure-context browser APIs are unavailable.
 - The server decides everything; coins are whole numbers and are never created or lost. Old saves must keep loading.

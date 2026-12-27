@@ -3,7 +3,7 @@
 A cosy 3D co-op browser game for two phones (Safari/Chrome, portrait) on the home Wi-Fi. One shared hot spring:
 shared wallet, unlocks and upgrades. Either player can play alone; joining and leaving happen at any time.
 No losing, no angry guests. One thumb: drag anywhere to walk, everything else happens by standing nearby.
-All text in English. No external requests at runtime (no CDNs, fonts, analytics); art is made in code.
+All text players read is Brazilian Portuguese (rule in `AGENTS.md`). No external requests at runtime (no CDNs, fonts, analytics); art is made in code.
 
 Loop: pick oranges → press juice / steam eggs / make melon ice → serve guests in pools → coins pile up beside the
 pool → walk over them → stand on pads to unlock → helpers take over chores → golden capybara statue (all unlocked;
@@ -93,7 +93,7 @@ A room is open, or locked with a code of exactly 4 digits. Rooms stay until some
 `POST /api/rooms` `{name, code: null | '1234'}` → 201 `{id}` · 409 `{error:'max'}`
 `POST /api/rooms/<id>/delete` `{code?}` → 200 `{}` · 404 `{error:'room'}` · 403 `{error:'code'}` · 429 `{error:'wait', seconds}` · 409 `{error:'busy'}` somebody
 is inside · 403 `{error:'first'}`
-Names are trimmed, 1 to `ROOM_NAME_MAX` (20) characters, without control characters; two rooms may share a name. Anything malformed: 400 `{error:'bad'}`;
+Names are trimmed, 1 to `ROOM_NAME_MAX` (24) characters, without control characters; two rooms may share a name. Anything malformed: 400 `{error:'bad'}`;
 a POST must be `application/json`, at most 1 KB, and its `Origin`, if sent, must match `Host` (403 `{error:'origin'}`). Failed writes: 500 `{error:'save'}` and no
 room left behind. All answers `Cache-Control: no-store`.
 

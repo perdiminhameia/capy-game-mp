@@ -20,27 +20,27 @@ const row = (c, name) => c.page.locator('#roomList .room-row', { hasText: name }
 
 test('room list shows name, count, lock, last room and full rows are not tappable', () => withClient(async c => {
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 3, 'rooms load');
-  assert.match(await row(c, 'First spring').textContent(), /0 of 4/);
-  assert.equal(await row(c, 'Leo spring').locator('.room-lock').count(), 1, 'locked shows a lock');
-  assert.equal(await row(c, 'First spring').locator('.room-lock').count(), 0);
+  assert.match(await row(c, 'Spring Principal').textContent(), /0 de 4/);
+  assert.equal(await row(c, 'Spring do Leo').locator('.room-lock').count(), 1, 'locked shows a lock');
+  assert.equal(await row(c, 'Spring Principal').locator('.room-lock').count(), 0);
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
-    { id: 'full1', name: 'Crowded spring', locked: false, players: 4, places: 4 },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
+    { id: 'full1', name: 'Spring lotada', locked: false, players: 4, places: 4 },
     { id: 'last1', name: 'My spring', locked: false, players: 1, places: 4 },
   ]);
   await c.page.reload();
   await until(async () => (await c.page.locator('#roomList .room-row').count()) === 3, 'rooms after reload');
-  assert.match(await row(c, 'Crowded spring').textContent(), /Full/);
-  assert.equal(await row(c, 'Crowded spring').isDisabled(), true);
+  assert.match(await row(c, 'Spring lotada').textContent(), /Cheia/);
+  assert.equal(await row(c, 'Spring lotada').isDisabled(), true);
   await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'last1', code: null })));
   await c.page.reload();
-  await until(async () => (await row(c, 'My spring').textContent()).includes('Last room'), 'last room marked');
+  await until(async () => (await row(c, 'My spring').textContent()).includes('Última sala'), 'last room marked');
 }));
 
 test('entering without a name focuses the name field and says so', () => withClient(async c => {
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'rooms load');
-  await row(c, 'First spring').click();
-  assert.match(await text(c, '#roomMessage'), /name/i);
+  await row(c, 'Spring Principal').click();
+  assert.match(await text(c, '#roomMessage'), /nome/i);
   assert.equal(await c.page.evaluate(() => document.activeElement.id), 'name');
   assert.equal(c.messages.filter(m => m.t === 'join').length, 0);
 }));
@@ -48,16 +48,16 @@ test('entering without a name focuses the name field and says so', () => withCli
 test('a locked room asks for the code, a wrong code can be retried, then it joins', () => withClient(async c => {
   await c.page.locator('#name').fill('Ana');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
-  await row(c, 'Leo spring').click();
+  await row(c, 'Spring do Leo').click();
   await until(() => c.page.locator('#codePrompt').isVisible(), 'code prompt');
   assert.equal(await c.page.locator('#roomCode').getAttribute('inputmode'), 'numeric');
   await c.page.locator('#roomCode').fill('0000');
   await c.page.locator('#codeEnter').click();
-  await until(async () => (await text(c, '#codeMessage')).includes("didn't work"), 'wrong code message');
+  await until(async () => (await text(c, '#codeMessage')).includes('Código errado'), 'wrong code message');
   await until(() => c.page.locator('#start').isVisible(), 'back on the start screen');
   await c.page.locator('#roomCode').fill('1234');
   await c.page.locator('#codeEnter').click();
-  await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined after retry');
+  await until(() => c.messages.filter(m => m.t === 'join').length === 2, 'joined after retry');
   const join = c.messages.filter(m => m.t === 'join').at(-1);
   assert.equal(join.room, 'ab12cd34');
   assert.equal(join.code, '1234');
@@ -68,7 +68,7 @@ test('a remembered code enters a locked room in one tap', () => withClient(async
   await c.page.reload();
   await c.page.locator('#name').fill('Ana');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
-  await row(c, 'Leo spring').click();
+  await row(c, 'Spring do Leo').click();
   await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined');
   assert.equal(await c.page.locator('#codePrompt').isHidden(), true);
   const join = c.messages.filter(m => m.t === 'join').at(-1);
@@ -80,7 +80,7 @@ test('a wait error says how long to wait and does not retry on its own', () => w
   await c.page.locator('#name').fill('Ana');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
   c.joinError = { code: 'wait', seconds: 42 };
-  await row(c, 'Leo spring').click();
+  await row(c, 'Spring do Leo').click();
   await until(() => c.page.locator('#codePrompt').isVisible(), 'code prompt');
   await c.page.locator('#roomCode').fill('1234');
   await c.page.locator('#codeEnter').click();
@@ -95,7 +95,7 @@ test('a full error brings the player back to the list', () => withClient(async c
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'rooms load');
   c.joinError = { code: 'full' };
   await c.page.locator('#join button[type=submit]').click();
-  await until(async () => (await text(c, '#roomMessage')).match(/full/i), 'full message');
+  await until(async () => (await text(c, '#roomMessage')).match(/cheia/i), 'full message');
   assert.equal(await c.page.locator('#start').isVisible(), true);
   assert.equal(await c.page.locator('#game').isHidden(), true);
   await wait(600);
@@ -107,9 +107,9 @@ test('an invitation link enters its room and cleans the address bar', () => with
   const origin = await c.page.evaluate(() => location.origin);
   await c.page.goto(`${origin}/?room=ab12cd34&code=1234`);
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#inviteText')).includes("You're invited to Leo spring"), 'invitation shown');
+  await until(async () => (await text(c, '#inviteText')).includes("Você foi convidado para Spring do Leo"), 'invitation shown');
   assert.equal(await c.page.evaluate(() => location.search), '');
-  assert.equal(await text(c, '#play'), 'Play in Leo spring');
+  assert.equal(await text(c, '#play'), 'Jogar em Spring do Leo');
   await c.page.locator('#play').click();
   await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined by invitation');
   await until(() => c.messages.some(m => m.t === 'join' && m.room === 'ab12cd34'), 'join by invitation');
@@ -121,7 +121,7 @@ test('an invitation link enters its room and cleans the address bar', () => with
 test('an invitation to a room that is gone says so and shows the list', () => withClient(async c => {
   const origin = await c.page.evaluate(() => location.origin);
   await c.page.goto(`${origin}/?room=gone12345`);
-  await until(async () => (await text(c, '#inviteText')).match(/gone/i), 'gone message');
+  await until(async () => (await text(c, '#inviteText')).match(/não existe mais/i), 'gone message');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'list still shown');
 }));
 
@@ -129,11 +129,11 @@ test('making an open room suggests a name and goes in', () => withClient(async c
   await c.page.locator('#name').fill('Ana');
   await c.page.locator('#newRoom').click();
   await until(() => c.page.locator('#newRoomPanel').isVisible(), 'new room panel');
-  assert.equal(await c.page.locator('#newRoomName').inputValue(), "Ana's spring");
+  assert.equal(await c.page.locator('#newRoomName').inputValue(), 'Spring de Ana');
   await c.page.locator('#createRoom').click();
   await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined new room');
   const post = c.httpLog.find(r => r.url === '/api/rooms' && r.method === 'POST');
-  assert.deepEqual(JSON.parse(post.body), { name: "Ana's spring", code: null });
+  assert.deepEqual(JSON.parse(post.body), { name: 'Spring de Ana', code: null });
   await until(() => c.messages.some(m => m.t === 'join' && m.room === c.rooms.at(-1).id), 'join of the new room');
   const join = c.messages.filter(m => m.t === 'join').at(-1);
   assert.equal(join.code, undefined);
@@ -159,37 +159,37 @@ test('with max rooms, making one explains deleting an empty room first', () => w
   await until(async () => (await c.page.locator('#roomList .room-row').count()) === 5, 'five rooms');
   await c.page.locator('#newRoom').click();
   await c.page.locator('#createRoom').click();
-  await until(async () => (await text(c, '#newRoomMessage')).match(/Delete an empty room/i), 'max message');
+  await until(async () => (await text(c, '#newRoomMessage')).match(/Apague uma sala vazia/i), 'max message');
   assert.equal(c.messages.filter(m => m.t === 'join').length, 0);
 }));
 
 test('deleting asks for confirmation naming the room and its progress', () => withClient(async c => {
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 3, 'rooms load');
-  await c.page.locator('[aria-label="Delete Empty spring"]').click();
+  await c.page.locator('[aria-label="Apagar Spring vazia"]').click();
   await until(() => c.page.locator('#deleteConfirm').isVisible(), 'confirmation');
   const message = await text(c, '#deleteText');
-  assert.match(message, /Empty spring/);
-  assert.match(message, /progress will be gone/);
+  assert.match(message, /Spring vazia/);
+  assert.match(message, /progresso dela vai sumir/);
   await c.page.locator('#deleteCancel').click();
   assert.equal(c.httpLog.filter(r => r.url.includes('/delete')).length, 0, 'cancel deletes nothing');
-  await c.page.locator('[aria-label="Delete Empty spring"]').click();
+  await c.page.locator('[aria-label="Apagar Spring vazia"]').click();
   await c.page.locator('#deleteConfirmBtn').click();
-  await until(async () => !(await c.page.locator('#roomList').textContent()).includes('Empty spring'), 'room gone from list');
+  await until(async () => !(await c.page.locator('#roomList').textContent()).includes('Spring vazia'), 'room gone from list');
   assert.equal(c.rooms.some(r => r.id === 'empty1'), false);
 }));
 
 test('deleting a locked room needs its code', () => withClient(async c => {
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'lock1', name: 'Secret spring', locked: true, players: 0, places: 4 },
   ]);
   c.roomCodes.lock1 = '9999';
   await c.page.reload();
   await until(async () => (await c.page.locator('#roomList .room-row').count()) === 2, 'rooms load');
-  await c.page.locator('[aria-label="Delete Secret spring"]').click();
+  await c.page.locator('[aria-label="Apagar Secret spring"]').click();
   await c.page.locator('#deleteCode').fill('1111');
   await c.page.locator('#deleteConfirmBtn').click();
-  await until(async () => (await text(c, '#deleteMessage')).match(/didn't work/i), 'wrong code message');
+  await until(async () => (await text(c, '#deleteMessage')).match(/Código errado/i), 'wrong code message');
   assert.equal(c.rooms.some(r => r.id === 'lock1'), true);
   await c.page.locator('#deleteCode').fill('9999');
   await c.page.locator('#deleteConfirmBtn').click();
@@ -200,7 +200,7 @@ test('the room sheet invites by WhatsApp, shows a copyable link, and leaving rel
   await c.join();
   await c.page.locator('#room').click();
   await until(() => c.page.locator('#roomSheet').isVisible(), 'room sheet');
-  assert.equal(await text(c, '#roomSheetTitle'), 'First spring');
+  assert.equal(await text(c, '#roomSheetTitle'), 'Spring Principal');
   assert.equal(await c.page.locator('#roomSheetBody').locator('h3').count(), 0, 'name only in the title');
   const href = await c.page.locator('#roomWhatsApp').getAttribute('href');
   assert.match(href, /^https:\/\/wa\.me\/\?text=/);
@@ -210,13 +210,13 @@ test('the room sheet invites by WhatsApp, shows a copyable link, and leaving rel
   assert.equal(await c.page.locator('#roomWhatsApp').getAttribute('rel'), 'noopener');
   const link = await c.page.locator('.invite-link').inputValue();
   assert.match(link, /\/\?room=first$/);
-  await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Leave room' }).click();
+  await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Sair da sala' }).click();
   await until(() => c.page.locator('#start').isVisible(), 'back at the start screen');
 }));
 
 test('a hostile room name is shown as text, not markup', () => withClient(async c => {
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'evil1', name: '<img src=x onerror=alert(1)>', locked: false, players: 0, places: 4 },
   ]);
   await c.page.reload();
@@ -227,7 +227,7 @@ test('a hostile room name is shown as text, not markup', () => withClient(async 
 test('the list refreshes while the start screen is shown', () => withClient(async c => {
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'initial list');
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'fresh1', name: 'Fresh spring', locked: false, players: 0, places: 4 },
   ]);
   await until(async () => (await c.page.locator('#roomList').textContent()).includes('Fresh spring'), 'refreshed list', 9000);
@@ -246,11 +246,11 @@ test('celebration is remembered per room, the first room keeps the old key', () 
 test('world and hud are built once: wrong code, right code, one emote sends one message', () => withClient(async c => {
   await c.page.locator('#name').fill('Ana');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
-  await row(c, 'Leo spring').click();
+  await row(c, 'Spring do Leo').click();
   await until(() => c.page.locator('#codePrompt').isVisible(), 'code prompt');
   await c.page.locator('#roomCode').fill('0000');
   await c.page.locator('#codeEnter').click();
-  await until(async () => (await text(c, '#codeMessage')).includes("didn't work"), 'wrong code');
+  await until(async () => (await text(c, '#codeMessage')).includes('Código errado'), 'wrong code');
   await c.page.locator('#roomCode').fill('1234');
   await c.page.locator('#codeEnter').click();
   await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined');
@@ -258,7 +258,7 @@ test('world and hud are built once: wrong code, right code, one emote sends one 
   assert.equal(await c.page.locator('#emotes button').count(), 3, 'emote buttons built once');
   assert.equal(await c.page.locator('.upgrade').count(), 6, 'upgrade rows built once');
   await c.page.locator('#emote').click();
-  await c.page.locator('#emotes [aria-label=heart]').click();
+  await c.page.locator('#emotes [aria-label=Coração]').click();
   await until(() => c.messages.some(m => m.t === 'emote'));
   await wait(200);
   assert.equal(c.messages.filter(m => m.t === 'emote').length, 1);
@@ -267,7 +267,7 @@ test('world and hud are built once: wrong code, right code, one emote sends one 
 test('Enter in the code field submits the code, not the form', () => withClient(async c => {
   await c.page.locator('#name').fill('Ana');
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
-  await row(c, 'Leo spring').click();
+  await row(c, 'Spring do Leo').click();
   await until(() => c.page.locator('#codePrompt').isVisible(), 'code prompt');
   assert.equal(await c.page.locator('#play').isHidden(), true, 'panel replaces the main button');
   assert.equal(await c.page.locator('#roomList').isHidden(), true, 'panel replaces the list');
@@ -298,13 +298,13 @@ test('Enter in the new room code field makes a locked room', () => withClient(as
 
 test('Enter in the delete code field deletes the room', () => withClient(async c => {
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'lock1', name: 'Secret spring', locked: true, players: 0, places: 4 },
   ]);
   c.roomCodes.lock1 = '9999';
   await c.page.reload();
   await until(async () => (await c.page.locator('#roomList .room-row').count()) === 2, 'rooms load');
-  await c.page.locator('[aria-label="Delete Secret spring"]').click();
+  await c.page.locator('[aria-label="Apagar Secret spring"]').click();
   await until(() => c.page.locator('#deleteConfirm').isVisible(), 'confirmation');
   await c.page.locator('#deleteCode').fill('9999');
   await c.page.locator('#deleteCode').press('Enter');
@@ -314,7 +314,7 @@ test('Enter in the delete code field deletes the room', () => withClient(async c
 test('Enter in the name field enters the invited room, not the first one', () => withClient(async c => {
   const origin = await c.page.evaluate(() => location.origin);
   await c.page.goto(`${origin}/?room=ab12cd34&code=1234`);
-  await until(async () => (await text(c, '#play')).includes('Leo spring'), 'play names the invited room');
+  await until(async () => (await text(c, '#play')).includes('Spring do Leo'), 'play names the invited room');
   await c.page.locator('#name').fill('Ana');
   await c.page.locator('#name').press('Enter');
   await until(() => c.messages.some(m => m.t === 'join' && m.room === 'ab12cd34' && m.code === '1234'), 'joined invited room by Enter');
@@ -323,27 +323,27 @@ test('Enter in the name field enters the invited room, not the first one', () =>
 test('Play names the last room, and never enters another one when it is full or gone', () => withClient(async c => {
   await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'last1', code: null })));
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'last1', name: 'Last spring', locked: false, players: 0, places: 4 },
   ]);
   await c.page.reload();
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#play')) === 'Play in Last spring', 'play names last room');
+  await until(async () => (await text(c, '#play')) === 'Jogar em Last spring', 'play names last room');
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'last1', name: 'Last spring', locked: false, players: 4, places: 4 },
   ]);
   await c.page.reload();
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#play')) === 'Last spring is full', 'full last room named');
+  await until(async () => (await text(c, '#play')) === 'Last spring está cheia', 'full last room named');
   assert.equal(await c.page.locator('#play').isDisabled(), true);
   await c.page.locator('#name').press('Enter');
   await wait(400);
   assert.equal(c.messages.filter(m => m.t === 'join').length, 0, 'no silent entry elsewhere');
-  c.setRooms([{ id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true }]);
+  c.setRooms([{ id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true }]);
   await c.page.reload();
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#play')) === 'Play in First spring', 'gone last room falls back to the named first room');
+  await until(async () => (await text(c, '#play')) === 'Jogar em Spring Principal', 'gone last room falls back to the named first room');
   await c.page.locator('#play').click();
   await until(() => c.messages.some(m => m.t === 'join' && m.room === 'first'), 'joined the named room');
 }));
@@ -354,8 +354,8 @@ test('a stored name does not satisfy the name field', () => withClient(async c =
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'rooms load');
   assert.equal(await c.page.locator('#name').inputValue(), 'Stored', 'field is prefilled, then cleared');
   await c.page.locator('#name').fill('');
-  await row(c, 'First spring').click();
-  assert.match(await text(c, '#roomMessage'), /name/i);
+  await row(c, 'Spring Principal').click();
+  assert.match(await text(c, '#roomMessage'), /nome/i);
   assert.equal(c.messages.filter(m => m.t === 'join').length, 0);
 }));
 
@@ -363,7 +363,7 @@ test('an invitation code that is not 4 digits is treated as missing', () => with
   const origin = await c.page.evaluate(() => location.origin);
   await c.page.goto(`${origin}/?room=ab12cd34&code=12`);
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#play')).includes('Leo spring'), 'play names invited room');
+  await until(async () => (await text(c, '#play')).includes('Spring do Leo'), 'play names invited room');
   await c.page.locator('#play').click();
   await until(() => c.page.locator('#codePrompt').isVisible(), 'asks for the code instead of sending a bad one');
   await c.page.locator('#roomCode').fill('1234');
@@ -376,7 +376,7 @@ test('the list is rebuilt only when the data changes', () => withClient(async c 
   await c.page.evaluate(() => { window.markerRow = document.querySelector('#roomList .room-row'); });
   await wait(3600);
   assert.equal(await c.page.evaluate(() => window.markerRow === document.querySelector('#roomList .room-row')), true, 'unchanged poll leaves the row in place');
-  c.setRooms([{ id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true }]);
+  c.setRooms([{ id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true }]);
   await until(async () => (await c.page.locator('#roomList .room-row').count()) === 1, 'changed data rebuilds');
   assert.equal(await c.page.evaluate(() => window.markerRow !== document.querySelector('#roomList .room-row')), true);
 }));
@@ -386,11 +386,11 @@ test('returning to the start screen fetches the list at once', () => withClient(
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 1, 'rooms load');
   c.joinError = { code: 'full' };
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'fresh1', name: 'Fresh spring', locked: false, players: 0, places: 4 },
   ]);
   await c.page.locator('#play').click();
-  await until(async () => (await text(c, '#roomMessage')).match(/full/i), 'refused');
+  await until(async () => (await text(c, '#roomMessage')).match(/cheia/i), 'refused');
   await until(async () => (await c.page.locator('#roomList').textContent()).includes('Fresh spring'), 'fresh list at once', 2500);
   c.joinError = null;
 }));
@@ -399,18 +399,18 @@ test('a delete answered busy or room fetches the list at once', () => withClient
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 3, 'rooms load');
   c.forceDelete = { status: 409, body: { error: 'busy' } };
   c.setRooms([
-    { id: 'first', name: 'First spring', locked: false, players: 0, places: 4, first: true },
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
     { id: 'other1', name: 'Other spring', locked: false, players: 0, places: 4 },
   ]);
-  await c.page.locator('[aria-label="Delete Empty spring"]').click();
+  await c.page.locator('[aria-label="Apagar Spring vazia"]').click();
   await c.page.locator('#deleteConfirmBtn').click();
-  await until(async () => (await text(c, '#deleteMessage')).match(/isn't empty/i), 'busy message');
+  await until(async () => (await text(c, '#deleteMessage')).match(/Ainda tem gente/i), 'busy message');
   await until(async () => (await c.page.locator('#roomList').textContent()).includes('Other spring'), 'busy refreshes at once', 2500);
   await c.page.locator('#deleteCancel').click();
   c.forceDelete = { status: 404, body: { error: 'room' } };
-  await c.page.locator('[aria-label="Delete Other spring"]').click();
+  await c.page.locator('[aria-label="Apagar Other spring"]').click();
   await c.page.locator('#deleteConfirmBtn').click();
-  await until(async () => (await text(c, '#deleteMessage')).match(/already gone/i), 'room message');
+  await until(async () => (await text(c, '#roomMessage')).match(/já foi apagada/i), 'room message');
   assert.equal(await c.page.locator('#deleteConfirm').isHidden(), true);
 }));
 
@@ -420,16 +420,16 @@ test('the sheet title is the room name, Leave is quiet, and everything is reacha
   c.state.players.p2 = { ...me, id: 'p2', name: 'Leo', x: 1 };
   c.state.players.p3 = { ...me, id: 'p3', name: 'Mia', x: 2 };
   c.state.players.p4 = { ...me, id: 'p4', name: 'Tom', x: 3 };
-  c.socket.send(JSON.stringify({ t: 'welcome', v: 3, you: me.id, S: c.state, away: 0, room: { id: 'first', name: 'First spring', code: '1234' }, lan: 'http://192.168.1.20:8377' }));
+  c.socket.send(JSON.stringify({ t: 'welcome', v: 3, you: me.id, S: c.state, away: 0, room: { id: 'first', name: 'Spring Principal', code: '1234' }, lan: 'http://192.168.1.20:8377' }));
   await wait(150);
   await c.page.setViewportSize({ width: 667, height: 375 });
   await c.page.locator('#room').click();
   await until(() => c.page.locator('#roomSheet').isVisible(), 'room sheet');
-  assert.equal(await text(c, '#roomSheetTitle'), 'First spring');
-  assert.match(await c.page.locator('#roomSheetBody').textContent(), /Code: 1234/);
-  assert.equal(await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Leave room' }).getAttribute('class'), 'secondary');
+  assert.equal(await text(c, '#roomSheetTitle'), 'Spring Principal');
+  assert.match(await c.page.locator('#roomSheetBody').textContent(), /Código: 1234/);
+  assert.equal(await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Sair da sala' }).getAttribute('class'), 'secondary');
   await c.page.evaluate(() => { const sheet = document.querySelector('#roomSheet .sheet'); sheet.scrollTop = sheet.scrollHeight; });
-  const box = await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Leave room' }).boundingBox();
+  const box = await c.page.locator('#roomSheetBody').getByRole('button', { name: 'Sair da sala' }).boundingBox();
   assert.ok(box && box.y >= 0 && box.y + box.height <= 375, JSON.stringify(box));
 }));
 
@@ -440,4 +440,80 @@ test('at 390x844 the main button and two rooms are visible without scrolling', (
   const second = await c.page.locator('#roomList .room-row').nth(1).boundingBox();
   assert.ok(play && play.y + play.height <= 844, JSON.stringify(play));
   assert.ok(second && second.y + second.height <= 844, JSON.stringify(second));
+}));
+
+test('long room names never push the counts, marks or the delete button out of the card', () => withClient(async c => {
+  const wide = 'W'.repeat(24);
+  c.setRooms([
+    { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
+    { id: 'wide1', name: wide, locked: true, players: 0, places: 4 },
+    { id: 'wide2', name: wide, locked: true, players: 4, places: 4 },
+  ]);
+  await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'wide1', code: null })));
+  await c.page.reload();
+  await until(async () => (await c.page.locator('#roomList .room-row').count()) === 3, 'rooms load');
+  for (const width of [320, 375, 390]) {
+    await c.page.setViewportSize({ width, height: 667 });
+    const bad = await c.page.evaluate(() => {
+      const card = document.querySelector('#join').getBoundingClientRect(), row = document.querySelector('.room-row').getBoundingClientRect();
+      return [...document.querySelectorAll('#play, #roomList *')].filter((e) => { const b = e.getBoundingClientRect(); return b.left < card.left || b.right > Math.min(card.right, row.right + 1); }).map((e) => e.className);
+    });
+    assert.deepEqual(bad, [], `${width} wide`);
+  }
+}));
+
+test('without the list, Play enters no room and says why', () => withClient(async c => {
+  await c.page.route('**/api/rooms', (route) => route.abort());
+  await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'ab12cd34', code: '1234' })));
+  await c.page.reload();
+  await c.page.locator('#name').fill('Ana');
+  await c.page.locator('#play').click();
+  await until(async () => /carregar as salas/.test(await text(c, '#roomMessage')), 'explained');
+  await wait(300);
+  assert.equal(c.messages.filter(m => m.t === 'join').length, 0);
+  assert.match(await c.page.evaluate(() => localStorage.getItem('room')), /ab12cd34/, 'the last room is still remembered');
+  await c.page.unroute('**/api/rooms');
+  await until(async () => (await text(c, '#play')) === 'Jogar em Spring do Leo', 'recovers by itself');
+  c.errors.length = 0;
+}));
+
+test('a double tap makes one room and opens one connection', () => withClient(async c => {
+  const twice = (id) => c.page.evaluate((id) => { const b = document.querySelector(id); b.click(); b.click(); }, id);
+  await c.page.route('**/api/rooms', async (route) => { if (route.request().method() === 'POST') await wait(300); await route.continue(); });
+  await c.page.locator('#name').fill('Ana');
+  await c.page.locator('#newRoom').click();
+  await twice('#createRoom');
+  await until(() => c.messages.some(m => m.t === 'join'), 'joined');
+  await wait(500);
+  assert.equal(c.httpLog.filter(r => r.method === 'POST').length, 1);
+  assert.equal(c.messages.filter(m => m.t === 'join').length, 1);
+  await c.page.reload();
+  await until(async () => /Jogar em/.test(await text(c, '#play')), 'list again');
+  await twice('#play');
+  await wait(500);
+  assert.equal(c.messages.filter(m => m.t === 'join').length, 2);
+  assert.equal(await c.page.locator('#error').isHidden(), true);
+}));
+
+test('a refused reconnect closes the open sheet; the invited row needs no code; deleting asks for all 4 digits', () => withClient(async c => {
+  const origin = await c.page.evaluate(() => location.origin);
+  await c.page.goto(`${origin}/?room=ab12cd34&code=1234`);
+  await c.page.locator('#name').fill('Ana');
+  await until(async () => (await text(c, '#play')) === 'Jogar em Spring do Leo', 'invited');
+  await row(c, 'Spring do Leo').click();
+  await until(() => c.messages.some(m => m.t === 'join' && m.code === '1234'), 'the row uses the invitation');
+  await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'in the game');
+  await wait(200);
+  await c.page.locator('#room').click();
+  c.setRooms([{ id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true }, { id: 'lock1', name: 'Secreta', locked: true, players: 0, places: 4 }]);
+  c.socket.close();
+  await until(() => c.page.locator('#start').isVisible(), 'back at the start');
+  assert.equal(await c.page.locator('#roomSheet').isHidden(), true);
+  assert.match(await text(c, '#roomMessage'), /não existe mais/);
+  await until(async () => (await c.page.locator('#roomList').textContent()).includes('Secreta'), 'new list');
+  await c.page.locator('[aria-label="Apagar Secreta"]').click();
+  await c.page.locator('#deleteCode').fill('12');
+  await c.page.locator('#deleteConfirmBtn').click();
+  assert.match(await text(c, '#deleteMessage'), /4 números/);
+  assert.equal(c.httpLog.filter(r => r.url.includes('/delete')).length, 0);
 }));

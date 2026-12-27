@@ -16,6 +16,7 @@ let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode =
 const predictor = new Predictor((m) => net.send(m));
 const interp = new Interpolator(), canvas = $("world"), input = new Input(canvas, $("stick"), $("knob"));
 $("name").value = localStorage.getItem("name") || "";
+const colorNames = { caramel: "caramelo", cocoa: "cacau", cream: "creme", rose: "rosa", mint: "menta", sky: "céu" };
 const colors = { caramel: "#c98750", cocoa: "#805541", cream: "#ead4a6", rose: "#d89b99", mint: "#9bbba1", sky: "#a8c4cc" };
 function drawColors() {
   $("colors").replaceChildren();
@@ -24,7 +25,7 @@ function drawColors() {
     b.type = "button";
     b.className = "color" + (c === color ? " selected" : "");
     b.style.background = colors[c];
-    b.setAttribute("aria-label", c);
+    b.setAttribute("aria-label", colorNames[c]);
     b.setAttribute("aria-pressed", c === color);
     b.onclick = () => {
       color = c;
@@ -55,12 +56,13 @@ function returnToStart(err) {
   latest = null;
   input.enabled = false;
   $("reconnecting").hidden = true;
-  $("game").hidden = true;
+  for (const id of ["game", "sheet", "roomSheet", "celebration"]) $(id).hidden = true;
   $("start").hidden = false;
   rooms.showJoinError(err);
   rooms.fetchRooms();
 }
 function startGame({ room = null, code = null } = {}) {
+  if (net) return; // already on the way in: a double tap opens one connection
   attemptedRoom = room || null;
   attemptedCode = code || null;
   const name = $("name").value.trim().slice(0, 12);
@@ -85,7 +87,7 @@ function startGame({ room = null, code = null } = {}) {
       world = new World(canvas);
       worldBuilt = true;
     } catch {
-      error("WebGL2 unavailable", "This device or browser cannot open the 3D springs.");
+      error("Não deu para abrir o jogo", "Este aparelho ou navegador não mostra jogos em 3D. Tente em outro.");
       return;
     }
   }
@@ -110,8 +112,8 @@ function startGame({ room = null, code = null } = {}) {
       if (m.code === "room") returnToStart({ code: "room", room });
       if (m.code === "code") returnToStart({ code: "code", room });
       if (m.code === "wait") returnToStart({ code: "wait", seconds: m.seconds, room });
-      if (m.code === "version") error("Update available", "Reload to get the latest version.");
-      if (m.code === "replaced") error("Playing somewhere else", "The game was opened in another tab. Reload to play here instead.");
+      if (m.code === "version") error("O jogo foi atualizado", "Recarregue para jogar a versão nova.");
+      if (m.code === "replaced") error("Você está jogando em outra aba", "Recarregue para jogar aqui.");
       return;
     }
     if (m.t === "welcome") {
@@ -131,7 +133,7 @@ function startGame({ room = null, code = null } = {}) {
       world.reset();
       predictor.place(m.S.players[pid]);
       hud.setRoom(currentRoom.id);
-      if (m.away) hud.toast(`While you were away: +${m.away}`);
+      if (m.away) hud.toast(`Enquanto você descansava: +${m.away} moedas`);
     }
     if (m.t === "snap") {
       latest = m.S;

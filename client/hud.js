@@ -27,9 +27,9 @@ export class HUD {
     $('close').onclick = () => { $('sheet').hidden = true; };
     $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
     $('emote').onclick = () => { $('emotes').hidden = !$('emotes').hidden; };
-    for (const k of ['heart', 'wave', 'laugh']) {
+    for (const [k, name] of [['heart', 'Coração'], ['wave', 'Oi'], ['laugh', 'Risada']]) {
       const button = document.createElement('button');
-      button.setAttribute('aria-label', k);
+      button.setAttribute('aria-label', name);
       button.innerHTML = icon(k);
       button.onclick = () => { send({ t: 'emote', k }); $('emotes').hidden = true; };
       $('emotes').append(button);
@@ -78,10 +78,10 @@ export class HUD {
         $('celebration').hidden = false;
       }
       const message = {
-        unlock: `Unlocked: ${UNLOCKS[event.id]?.name || event.id}`,
-        upgrade: `Upgraded: ${UPGRADES[event.id]?.name || event.id}`,
-        join: `${event.name} joined`,
-        leave: `${event.name} left`,
+        unlock: `Novidade: ${UNLOCKS[event.id]?.name || event.id}`,
+        upgrade: `Melhorou: ${UPGRADES[event.id]?.name || event.id}`,
+        join: `${event.name} chegou`,
+        leave: `${event.name} saiu`,
       }[event.e];
       if (message) this.toast(message);
     }
@@ -103,11 +103,11 @@ export class HUD {
         row.level = level;
         row.dots.textContent = '●'.repeat(level) + '○'.repeat(upgrade.costs.length - level);
         row.button.replaceChildren();
-        if (price === undefined) row.button.textContent = 'MAX';
+        if (price === undefined) row.button.textContent = 'MÁX.';
         else {
           const coin = document.createElement('span');
           coin.className = 'price-coin';
-          coin.setAttribute('aria-label', 'coins');
+          coin.setAttribute('aria-label', 'moedas');
           coin.innerHTML = icon('coin');
           row.button.append(coin, document.createTextNode(String(price)));
         }
@@ -130,7 +130,7 @@ export class HUD {
     const button = $('toss');
     button.hidden = !there;
     if (!there) return;
-    const label = `Throw away ${n} ${n === 1 ? 'item' : 'items'}`;
+    const label = `Jogar fora ${n} ${n === 1 ? 'item' : 'itens'}`;
     if (button.textContent !== label) button.textContent = label;
     const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12, sideways = innerWidth > innerHeight;
     button.style.left = (sideways ? innerWidth / 2 : Math.max(half, Math.min(innerWidth - half, at.x))) + 'px';
@@ -156,7 +156,7 @@ export class HUD {
     }
     $('guide').hidden = this.guideDone && !this.stuck;
     const target = this.stuck ? STATIONS.compost : this.guideDone ? null : [null, STATIONS.tree1, STATIONS.poolA, STATIONS.poolA.pile, UNLOCKS.tree2.pad][this.step];
-    $('guideText').textContent = this.stuck ? 'Nobody wants these? Use the compost basket' : ['Drag anywhere to walk', 'Pick oranges from the tree', 'Bring oranges to a guest', 'Collect the coins', 'Stand on a pad to unlock'][this.step];
+    $('guideText').textContent = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'][this.step];
     $('guideArrow').hidden = !target;
     if (target) this.positionArrow($('guideArrow'), world.screenOf(target.x, 0, target.z), true);
   }

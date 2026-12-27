@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -30,73 +30,73 @@
 </div>
 <form id="join" class="card">
 <img class="hero" src="/art/capybara.png" alt="" width="150" height="160">
-<p class="eyebrow">A LITTLE COZY GETAWAY</p>
+<p class="eyebrow">UM CANTINHO PARA RELAXAR</p>
 <h1>Capybara<br>
 <em>Springs</em>
 </h1>
-<p class="intro">Build a happy little hot spring together.</p>
-<label for="name">YOUR NAME</label>
-<input id="name" maxlength="12" required autocomplete="nickname" placeholder="Your name">
-<label>CHOOSE YOUR CAPYBARA</label>
+<p class="intro">Cuidem juntos de uma fonte termal.</p>
+<label for="name">SEU NOME</label>
+<input id="name" maxlength="12" required autocomplete="nickname" placeholder="Seu nome">
+<label>ESCOLHA SUA CAPIVARA</label>
 <div id="colors">
 </div>
 <p id="roomMessage" aria-live="polite">
 </p>
 <p id="inviteText" hidden>
 </p>
-<button id="play" class="primary play-button" type="submit">Play
+<button id="play" class="primary play-button" type="submit">Jogar
 </button>
 <div id="roomsSection">
-<label>ROOMS</label>
+<label>SALAS</label>
 <div id="roomList">
 </div>
-<button id="newRoom" class="secondary" type="button">New room
+<button id="newRoom" class="secondary" type="button">Nova sala
 </button>
 </div>
 <div id="codePrompt" hidden>
 <p id="codePromptText">
 </p>
-<label for="roomCode">ROOM CODE</label>
-<input id="roomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+<label for="roomCode">CÓDIGO DA SALA</label>
+<input id="roomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
 <p id="codeMessage" aria-live="polite">
 </p>
-<button id="codeEnter" class="primary" type="button">Enter
+<button id="codeEnter" class="primary" type="button">Entrar
 </button>
-<button id="codeCancel" class="secondary" type="button">Cancel
+<button id="codeCancel" class="secondary" type="button">Cancelar
 </button>
 </div>
 <div id="newRoomPanel" hidden>
-<label for="newRoomName">NEW ROOM NAME</label>
-<input id="newRoomName" maxlength="20" autocomplete="off" placeholder="Room name">
-<div class="kind-row" role="radiogroup" aria-label="Room type">
-<button id="newRoomOpen" class="kind selected" type="button" aria-pressed="true">Open
+<label for="newRoomName">NOME DA NOVA SALA</label>
+<input id="newRoomName" maxlength="24" autocomplete="off" placeholder="Nome da sala">
+<div class="kind-row" role="radiogroup" aria-label="Tipo de sala">
+<button id="newRoomOpen" class="kind selected" type="button" aria-pressed="true">Aberta
 </button>
-<button id="newRoomLocked" class="kind" type="button" aria-pressed="false">Locked
+<button id="newRoomLocked" class="kind" type="button" aria-pressed="false">Com código
 </button>
 </div>
 <div id="newRoomCodeWrap" hidden>
-<label for="newRoomCode">ROOM CODE</label>
-<input id="newRoomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+<label for="newRoomCode">CÓDIGO DA SALA</label>
+<input id="newRoomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
 </div>
 <p id="newRoomMessage" aria-live="polite">
 </p>
-<button id="createRoom" class="primary" type="button">Make room
+<button id="createRoom" class="primary" type="button">Criar sala
 </button>
-<button id="newRoomCancel" class="secondary" type="button">Cancel
+<button id="newRoomCancel" class="secondary" type="button">Cancelar
 </button>
 </div>
 <div id="deleteConfirm" hidden>
 <p id="deleteText">
 </p>
 <div id="deleteCodeWrap" hidden>
-<label for="deleteCode">ROOM CODE</label>
-<input id="deleteCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+<label for="deleteCode">CÓDIGO DA SALA</label>
+<input id="deleteCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
 </div>
 <p id="deleteMessage" aria-live="polite">
 </p>
-<button id="deleteConfirmBtn" class="danger" type="button">Delete room
+<button id="deleteConfirmBtn" class="danger" type="button">Apagar sala
 </button>
-<button id="deleteCancel" class="secondary" type="button">Cancel
+<button id="deleteCancel" class="secondary" type="button">Cancelar
 </button>
 </div>
 </form>
@@ -106,10 +106,10 @@
 <div class="wallet">
 <span class="coin">●</span> <b id="wallet">0</b>
 </div>
-<button id="room" class="round" aria-label="Room">
+<button id="room" class="round" aria-label="Sala">
 </button>
-<div id="reconnecting" hidden>Reconnecting…</div>
-<button id="mute" class="round" aria-label="Mute">
+<div id="reconnecting" hidden>Reconectando…</div>
+<button id="mute" class="round" aria-label="Som">
 </button>
 </div>
 <div id="guide" hidden>
@@ -127,9 +127,9 @@
 </span>
 </div>
 <div class="actions">
-<button id="emote" class="round" aria-label="Emotes">
+<button id="emote" class="round" aria-label="Carinhas">
 </button>
-<button id="upgrades" class="round" aria-label="Upgrades">
+<button id="upgrades" class="round" aria-label="Melhorias">
 <i id="badge" hidden>
 </i>
 </button>
@@ -146,10 +146,10 @@
 <section class="sheet">
 <div class="sheet-head">
 <div>
-<p class="eyebrow">MAKE YOUR SPRINGS SHINE</p>
-<h2>Upgrades</h2>
+<p class="eyebrow">DEIXE SUA SPRING AINDA MELHOR</p>
+<h2>Melhorias</h2>
 </div>
-<button id="close" class="round" aria-label="Close">×</button>
+<button id="close" class="round" aria-label="Fechar">×</button>
 </div>
 <div id="upgradeList">
 </div>
@@ -159,10 +159,10 @@
 <section class="sheet">
 <div class="sheet-head">
 <div>
-<p class="eyebrow">YOUR HOT SPRING</p>
-<h2 id="roomSheetTitle">Room</h2>
+<p class="eyebrow">SUA FONTE TERMAL</p>
+<h2 id="roomSheetTitle">Sala</h2>
 </div>
-<button id="roomClose" class="round" aria-label="Close">×</button>
+<button id="roomClose" class="round" aria-label="Fechar">×</button>
 </div>
 <div id="roomSheetBody">
 </div>
@@ -171,9 +171,9 @@
 <div id="celebration" class="overlay" hidden>
 <div class="card">
 <img class="hero" src="/art/capybara.png" alt="" width="150" height="160">
-<h2>What a wonderful spring!</h2>
-<p>You built something special together.</p>
-<button id="keep" class="primary">Keep playing</button>
+<h2>Que lugar maravilhoso!</h2>
+<p>Vocês criaram algo muito especial.</p>
+<button id="keep" class="primary">Continuar jogando</button>
 </div>
 </div>
 <div id="error" class="overlay" hidden>
@@ -182,7 +182,7 @@
 </h2>
 <p id="errorText">
 </p>
-<button class="primary" onclick="location.reload()">Reload</button>
+<button class="primary" onclick="location.reload()">Recarregar</button>
 </div>
 </div>
 <script type="module" src="/main.js">

@@ -7,10 +7,10 @@ import { PROTOCOL } from "../shared/config.js";
 import { launch, devices } from "./pw.mjs";
 const root = process.cwd(), types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const shotRooms = [
-  { id: 'first', name: 'First spring', locked: false, players: 1, places: 4, first: true },
-  { id: 'ab12cd34', name: 'Leo spring', locked: true, players: 2, places: 4 },
-  { id: 'full1', name: 'Crowded spring', locked: false, players: 4, places: 4 },
-  { id: 'empty1', name: 'Empty spring', locked: false, players: 0, places: 4 },
+  { id: 'first', name: 'Spring Principal', locked: false, players: 1, places: 4, first: true },
+  { id: 'ab12cd34', name: 'Spring do Leo', locked: true, players: 2, places: 4 },
+  { id: 'full1', name: 'Spring lotada', locked: false, players: 4, places: 4 },
+  { id: 'empty1', name: 'Spring vazia', locked: false, players: 0, places: 4 },
 ];
 const server = http.createServer(async (req, res) => {
   try {
@@ -41,7 +41,7 @@ ws.on("connection", (socket) => {
     if (m.t === "join") {
       let S = early();
       S.players = { [m.id]: { ...S.players.p1, id: m.id, name: m.name, color: m.color } };
-      socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0, room: { id: m.room || 'first', name: m.room === 'ab12cd34' ? 'Leo spring' : 'First spring', code: m.room === 'ab12cd34' ? '1234' : null }, lan: 'http://192.168.1.20:8377' }));
+      socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0, room: { id: m.room || 'first', name: m.room === 'ab12cd34' ? 'Spring do Leo' : 'Spring Principal', code: m.room === 'ab12cd34' ? '1234' : null }, lan: 'http://192.168.1.20:8377' }));
       socket.tick = setInterval(() => {
         if (socket.readyState === 1) socket.send(JSON.stringify({ t: "snap", S, ev: [] }));
       }, 83);
@@ -65,7 +65,7 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(() => document.querySelectorAll('#roomList .room-row').length >= 4);
     await page.screenshot({ path: `tests/out/${name}-start.png` });
-    await page.locator('[aria-label="Delete Empty spring"]').click();
+    await page.locator('[aria-label="Apagar Spring vazia"]').click();
     await page.waitForFunction(() => !document.querySelector('#deleteConfirm').hidden);
     await page.screenshot({ path: `tests/out/${name}-delete.png` });
     await page.locator('#deleteCancel').click();
@@ -74,7 +74,7 @@ try {
     await page.screenshot({ path: `tests/out/${name}-new-room.png` });
     await page.locator('#newRoomCancel').click();
     await page.locator('#name').fill('Ana');
-    await page.locator('#roomList .room-row', { hasText: 'Leo spring' }).click();
+    await page.locator('#roomList .room-row', { hasText: 'Spring do Leo' }).click();
     await page.waitForFunction(() => !document.querySelector('#codePrompt').hidden);
     await page.screenshot({ path: `tests/out/${name}-code.png` });
     await page.locator('#roomCode').fill('1234');

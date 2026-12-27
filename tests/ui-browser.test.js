@@ -22,7 +22,7 @@ const text = (c, id) => c.page.locator(id).textContent();
 test('typing and join content', () => withClient(async c => {
   await c.page.locator('#name').pressSequentially('Asda Wes');
   assert.equal(await c.page.locator('#name').inputValue(), 'Asda Wes');
-  await c.page.locator('[aria-label="rose"]').click();
+  await c.page.locator('[aria-label="rosa"]').click();
   await c.page.locator('#join button[type=submit]').click();
   await until(() => c.messages.some(m => m.t === 'join'));
   const join = c.messages.find(m => m.t === 'join');
@@ -71,7 +71,7 @@ test('the compost basket offers to throw things away only next to it, and only t
   assert.equal(await c.page.locator('#toss').isHidden(), true, 'far away');
   const me = placeMe(c, besideCompost);
   await until(() => c.page.locator('#toss').isVisible());
-  assert.equal(await text(c, '#toss'), 'Throw away 2 items');
+  assert.equal(await text(c, '#toss'), 'Jogar fora 2 itens');
   await wait(1200);
   assert.equal(c.messages.filter(m => m.t === 'drop').length, 0, 'standing there does nothing');
   const box = await c.page.locator('#toss').boundingBox();
@@ -81,7 +81,7 @@ test('the compost basket offers to throw things away only next to it, and only t
   assert.equal(c.messages.filter(m => m.t === 'drop').length, 1);
   me.carry = ['juice'];
   c.snap([{ e: 'toss', pid: me.id, items: ['juice'], x: me.x, z: me.z }]);
-  await until(async () => (await text(c, '#toss')) === 'Throw away 1 item');
+  await until(async () => (await text(c, '#toss')) === 'Jogar fora 1 item');
   me.carry = [];
   c.snap();
   await until(() => c.page.locator('#toss').isHidden());
@@ -103,14 +103,14 @@ test('the throw away button and the hint fit every phone, also sideways', () => 
   await c.page.setViewportSize({ width: 320, height: 568 });
   me.carry = ['juice', 'juice', 'juice', 'juice'];
   placeMe(c, { x: 0, z: -4 });
-  await until(async () => /compost/.test(await text(c, '#guideText')), 'hint', 12000);
+  await until(async () => /composteira/.test(await text(c, '#guideText')), 'hint', 12000);
   const g = await box('#guide');
   assert.ok(g.x >= 0 && g.x + g.width <= 320, JSON.stringify(g));
 }));
 
 test('full hands nobody wants point to the compost basket, but not at once and not while somebody wants them', () => withClient(async c => {
   await c.join();
-  const me = Object.values(c.state.players)[0], hint = async () => /compost/.test(await text(c, '#guideText'));
+  const me = Object.values(c.state.players)[0], hint = async () => /composteira/.test(await text(c, '#guideText'));
   me.carry = ['juice', 'juice', 'juice', 'juice'];
   const flow = setInterval(() => c.snap(), 80);
   try {
@@ -134,7 +134,7 @@ test('buy and emote send protocol messages', () => withClient(async c => {
   await c.page.locator('.buy').first().click();
   await c.page.locator('#close').click();
   await c.page.locator('#emote').click();
-  await c.page.locator('#emotes [aria-label=heart]').click();
+  await c.page.locator('#emotes [aria-label=Coração]').click();
   await until(() => c.messages.some(m => m.t === 'emote'));
   assert.ok(c.messages.some(m => m.t === 'buy' && m.id === 'shoes'));
   assert.ok(c.messages.some(m => m.t === 'emote' && m.k === 'heart'));
@@ -224,16 +224,16 @@ test('guide advances on serve and collect events, not dropped items or existing 
   await c.join();
   await pointer(c.page, 'pointerdown', 180, 350);
   await pointer(c.page, 'pointermove', 180, 300);
-  await until(async () => /Bring/.test(await text(c, '#guideText')));
+  await until(async () => /Leve/.test(await text(c, '#guideText')));
   await pointer(c.page, 'pointerup', 180, 300);
   Object.values(c.state.players)[0].carry = [];
   c.snap();
   await wait(150);
-  assert.match(await c.page.locator('#guideText').textContent(), /Bring/);
+  assert.match(await c.page.locator('#guideText').textContent(), /Leve/);
   c.snap([{ e: 'serve' }]);
-  await until(async () => /Collect/.test(await text(c, '#guideText')));
+  await until(async () => /moedas/.test(await text(c, '#guideText')));
   c.snap([{ e: 'collect' }]);
-  await until(async () => /pad/.test(await text(c, '#guideText')));
+  await until(async () => /quadrado/.test(await text(c, '#guideText')));
   c.state.unlocked.tree2 = true;
   c.snap();
   await until(() => c.page.locator('#guide').isHidden());
@@ -276,5 +276,5 @@ test('a tab whose player joined elsewhere stops instead of reclaiming the seat',
   c.socket.close(1000, 'replaced');
   await wait(900);
   assert.equal(c.messages.filter(m => m.t === 'join').length, 1);
-  assert.match(await c.page.locator('#errorText').textContent(), /another tab/);
+  assert.match(await c.page.locator('#errorTitle').textContent(), /outra aba/);
 }));
