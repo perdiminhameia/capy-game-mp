@@ -8,6 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { PROTOCOL } from '../shared/config.js';
 import * as realFs from 'node:fs/promises';
 import { createGameServer } from '../server/app.js';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
@@ -200,7 +201,7 @@ function connect(port, options = {}) {
 
 function send(ws, obj) { ws.send(JSON.stringify(obj)); }
 
-async function joinClient(port, { id, name = 'Ana', color = 'caramel', v = 1 } = {}) {
+async function joinClient(port, { id, name = 'Ana', color = 'caramel', v = PROTOCOL } = {}) {
   const ws = await connect(port);
   const coll = makeCollector(ws);
   send(ws, { t: 'join', v, id, name, color });
@@ -285,7 +286,7 @@ test('join / welcome / snap, ping, move, buy', async (t) => {
   const { ws, coll, msg } = await joinClient(port, { id: 'player-one' });
   try {
     assert.equal(msg.t, 'welcome');
-    assert.equal(msg.v, 1);
+    assert.equal(msg.v, PROTOCOL);
     assert.equal(msg.you, 'player-one');
     assert.equal(msg.away, 0);
     assert.equal(msg.S.wallet, 100);
@@ -332,7 +333,7 @@ test('5th player gets err full', async (t) => {
     }
     const ws5 = await connect(port);
     const coll5 = makeCollector(ws5);
-    send(ws5, { t: 'join', v: 1, id: 'player-5', name: 'Eve', color: 'sky' });
+    send(ws5, { t: 'join', v: PROTOCOL, id: 'player-5', name: 'Eve', color: 'sky' });
     assert.deepEqual(await coll5.next((m) => m.t === 'err'), { t: 'err', code: 'full' });
     await withTimeout(new Promise((resolve) => ws5.once('close', resolve)), 3000, 'socket close');
   } finally {
@@ -364,15 +365,15 @@ test('garbage and oversized messages do not crash the server', async (t) => {
   try {
     ws.send('not json {');
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-    send(ws, { t: 'join', v: 1, id: 'short', name: 'Ana', color: 'caramel' });
+    send(ws, { t: 'join', v: PROTOCOL, id: 'short', name: 'Ana', color: 'caramel' });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-    send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: 'ThisNameIsTooLong', color: 'caramel' });
+    send(ws, { t: 'join', v: PROTOCOL, id: 'valid-id-1', name: 'ThisNameIsTooLong', color: 'caramel' });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-    send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: 'Ana', color: 'purple' });
+    send(ws, { t: 'join', v: PROTOCOL, id: 'valid-id-1', name: 'Ana', color: 'purple' });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
     send(ws, { t: 'move', x: 1, z: 2, ry: 0, moving: true });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-    send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: '  Ana  ', color: 'mint' });
+    send(ws, { t: 'join', v: PROTOCOL, id: 'valid-id-1', name: '  Ana  ', color: 'mint' });
     const ok = await coll.next((m) => m.t === 'welcome', 2000, 'welcome after garbage');
     assert.equal(ok.t, 'welcome');
     assert.equal(ok.S.players['valid-id-1'].name, 'Ana', 'name is trimmed');
@@ -711,10 +712,10 @@ test('join ids that are keys of Object.prototype are refused', async (t) => {
   const coll = makeCollector(ws);
   try {
     for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
-      send(ws, { t: 'join', v: 1, id, name: 'Ana', color: 'caramel' });
+      send(ws, { t: 'join', v: PROTOCOL, id, name: 'Ana', color: 'caramel' });
       assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad', id);
     }
-    send(ws, { t: 'join', v: 1, id: 'valid-player', name: 'Ana', color: 'caramel' });
+    send(ws, { t: 'join', v: PROTOCOL, id: 'valid-player', name: 'Ana', color: 'caramel' });
     assert.equal((await coll.next((m) => m.t === 'welcome')).t, 'welcome');
   } finally {
     await closeWs(ws);
@@ -726,7 +727,7 @@ test('view() throwing during join undoes the join and closes the socket', async 
   const { port } = await startServer(t, { sim });
   sim.__control.throwView = true;
   const ws = await connect(port);
-  send(ws, { t: 'join', v: 1, id: 'player-one', name: 'Ana', color: 'caramel' });
+  send(ws, { t: 'join', v: PROTOCOL, id: 'player-one', name: 'Ana', color: 'caramel' });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('socket not closed after view failure on join')), 2000);
     ws.once('close', () => { clearTimeout(timer); resolve(); });

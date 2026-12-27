@@ -1,5 +1,5 @@
 import {
-  COLORS, EMOTES, GATE, GUEST_KINDS, ITEMS, PAD_RADIUS, PILE_REACH, SPAWN, STATIONS,
+  COLORS, COMPOST_SLACK, EMOTES, GATE, GUEST_KINDS, ITEMS, PAD_RADIUS, PILE_REACH, SPAWN, STATIONS,
   UNLOCKS, UPGRADES, WORLD, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
   HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
   isOpen, padVisible, playerCapacity, playerSpeed,
@@ -134,7 +134,11 @@ export function buyUpgrade(S, id) {
   return true;
 }
 
-export function dropCarry(S, id) { if (typeof id === 'string' && S.players[id]) S.players[id].carry.length = 0; }
+export function dropCarry(S, id) {
+  const p = typeof id === 'string' ? S.players[id] : null;
+  if (!p?.carry.length || distanceTo('compost', p.x, p.z) > STATIONS.compost.reach + COMPOST_SLACK) return;
+  event(S, 'toss', p, { pid: id, items: p.carry.splice(0) });
+}
 
 export function emote(S, id, k) {
   const p = typeof id === 'string' ? S.players[id] : null;

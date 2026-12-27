@@ -29,6 +29,7 @@ export const sample = () => { const p = V.players.p1, g = V.guests[0], at = { x:
   pick: { e: 'pick', pid: 'p1', item: 'orange', src: 'tree1', ...at }, put: { e: 'put', pid: 'p1', item: 'orange', to: 'juicer', ...at }, serve: { e: 'serve', pid: 'p1', item: 'juice', guest: g?.id, ...at },
   pay: { e: 'pay', pool: 'poolA', amount: 24, tip: 6, x: -4.4, z: -1.4 }, collect: { e: 'collect', pid: 'p1', pool: 'poolA', amount: 40, ...at }, made: { e: 'made', item: 'juice', at: 'juicer', x: -5.2, z: -6 },
   unlock: { e: 'unlock', id: 'juicer', x: -5.2, z: -6 }, upgrade: { e: 'upgrade', id: 'shoes', level: 1, ...at }, emote: { e: 'emote', pid: 'p1', k: 'heart', ...at }, pour: { e: 'pour', id: 'statue', pid: 'p1', ...at },
+  toss: { e: 'toss', pid: 'p1', items: ['juice', 'orange', 'juice'], ...at },
   done: { e: 'done', x: 0, z: 1.8 }, join: { e: 'join', pid: 'p2', name: 'Leo', x: 1, z: -3 }, leave: { e: 'leave', pid: 'p2', name: 'Leo', x: 1, z: -3 } }; };
 const step = (dt) => {
   t += dt; V.time += dt; V = structuredClone(V);

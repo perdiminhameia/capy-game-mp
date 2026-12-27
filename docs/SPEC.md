@@ -43,7 +43,7 @@ createState(saved?) → S            // saved: result of serialize(); tolerates 
 addPlayer(S, {id, name, color}); removePlayer(S, id)       // a leaver's carried items simply vanish
 movePlayer(S, id, {x, z, ry, moving})  // accepts a client's position; clamps by speed since the last accepted one and by resolve()
 buyUpgrade(S, upgradeId) → boolean
-dropCarry(S, id)                   // empties the player's hands
+dropCarry(S, id)                   // empties the player's hands into the compost basket; ignored away from it
 emote(S, id, k)                    // shows for 2.5 s
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
 serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done
@@ -54,6 +54,9 @@ Rules
 - A player near a source with free hands picks one item every 0.18 s; near a machine gives matching input and takes output
   at the same pace; near a pool gives a waiting guest what it wants. Never picks and gives back in a loop.
 - Hands hold mixed items up to `playerCapacity`. Coins do not use hands. Walking within PILE_REACH of a pile collects it all.
+- Compost basket (`STATIONS.compost`, bottom-left corner, from the start): the only way to get rid of things nobody wants.
+  Next to it a button offers to throw away everything in the hands; only the tap does it. It costs nothing. When full hands
+  have had no taker for 5 s (`handsStuck`), the guide points to it.
 - Pads: after standing 0.35 s inside PAD_RADIUS, the wallet pours in at about cost/1.6 s (at least 25 coins/s), whole coins; partial payments stay.
   When a solid appears on someone, resolve() pushes them out.
 - Guests appear at GATE as seats free up, walk (never through pools), hop into a free seat, want 1–3 (later up to 4) of an
@@ -64,7 +67,7 @@ Rules
   products (and oranges) to guests. They never block or get stuck, and never idle when their job has work.
 Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
-`made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
+`toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
 ## Protocol (WebSocket `/ws`, JSON text; task SRV)
 Client → server

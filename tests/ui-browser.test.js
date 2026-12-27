@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, pointer } from './ui-helpers.js';
+import { PROTOCOL, STATIONS } from '../shared/config.js';
 
 async function withClient(fn) {
   const client = await setup();
@@ -27,7 +28,7 @@ test('typing and join content', () => withClient(async c => {
   const join = c.messages.find(m => m.t === 'join');
   assert.equal(join.name, 'Asda Wes');
   assert.equal(join.color, 'rose');
-  assert.equal(join.v, 1);
+  assert.equal(join.v, PROTOCOL);
   assert.match(join.id, /^[a-f0-9]{32}$/);
 }));
 
@@ -55,18 +56,65 @@ test('pointercancel stops movement and a second touch does not interrupt', () =>
   assert.equal(c.messages.filter(m => m.t === 'move').at(-1).moving, false);
 }));
 
-test('buy, confirmed drop and emote send protocol messages', () => withClient(async c => {
+// Puts the local player somewhere, as if they had walked there.
+function placeMe(c, at) {
+  const me = Object.values(c.state.players)[0];
+  Object.assign(me, at);
+  c.socket.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: me.id, S: c.state, away: 0 }));
+  return me;
+}
+const besideCompost = { x: STATIONS.compost.x + 1.6, z: STATIONS.compost.z - 0.4 };
+
+test('the compost basket offers to throw things away only next to it, and only the tap does it', () => withClient(async c => {
   await c.join();
-  await c.page.locator('#drop').click();
-  assert.equal(c.messages.filter(m => m.t === 'drop').length, 0);
-  await c.page.locator('#drop').click();
+  await wait(200);
+  assert.equal(await c.page.locator('#toss').isHidden(), true, 'far away');
+  const me = placeMe(c, besideCompost);
+  await until(() => c.page.locator('#toss').isVisible());
+  assert.equal(await text(c, '#toss'), 'Throw away 2 items');
+  await wait(1200);
+  assert.equal(c.messages.filter(m => m.t === 'drop').length, 0, 'standing there does nothing');
+  const box = await c.page.locator('#toss').boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= 667 && box.height >= 44, JSON.stringify(box));
+  await c.page.locator('#toss').click();
+  await until(() => c.messages.some(m => m.t === 'drop'));
+  assert.equal(c.messages.filter(m => m.t === 'drop').length, 1);
+  me.carry = ['juice'];
+  c.snap([{ e: 'toss', pid: me.id, items: ['juice'], x: me.x, z: me.z }]);
+  await until(async () => (await text(c, '#toss')) === 'Throw away 1 item');
+  me.carry = [];
+  c.snap();
+  await until(() => c.page.locator('#toss').isHidden());
+}));
+
+test('full hands nobody wants point to the compost basket, but not at once and not while somebody wants them', () => withClient(async c => {
+  await c.join();
+  const me = Object.values(c.state.players)[0], hint = async () => /compost/.test(await text(c, '#guideText'));
+  me.carry = ['juice', 'juice', 'juice', 'juice'];
+  const flow = setInterval(() => c.snap(), 80);
+  try {
+    c.state.guests[0].want.item = 'juice';
+    await wait(6500);
+    assert.equal(await hint(), false, 'a guest wants juice');
+    c.state.guests[0].want.item = 'orange';
+    await wait(2000);
+    assert.equal(await hint(), false, 'too early');
+    await until(hint);
+    assert.equal(await c.page.locator('#guide').isVisible(), true);
+    assert.equal(await c.page.locator('#guideArrow').isVisible(), true);
+    me.carry = [];
+    await until(async () => !(await hint()));
+  } finally { clearInterval(flow); }
+}));
+
+test('buy and emote send protocol messages', () => withClient(async c => {
+  await c.join();
   await c.page.locator('#upgrades').click();
   await c.page.locator('.buy').first().click();
   await c.page.locator('#close').click();
   await c.page.locator('#emote').click();
   await c.page.locator('#emotes [aria-label=heart]').click();
   await until(() => c.messages.some(m => m.t === 'emote'));
-  assert.ok(c.messages.some(m => m.t === 'drop'));
   assert.ok(c.messages.some(m => m.t === 'buy' && m.id === 'shoes'));
   assert.ok(c.messages.some(m => m.t === 'emote' && m.k === 'heart'));
 }));
@@ -127,7 +175,7 @@ test('standing player resolves when a building appears and sends position', () =
   const me = Object.values(c.state.players)[0];
   // Move the client there using the welcome, then unlock a solid on top of it.
   me.x = 0; me.z = -7;
-  c.socket.send(JSON.stringify({ t: 'welcome', v: 1, you: me.id, S: c.state, away: 0 }));
+  c.socket.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: me.id, S: c.state, away: 0 }));
   await wait(100);
   c.state.unlocked.eggs = true;
   c.snap();

@@ -1,6 +1,6 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;                    // raise it when pages opened before an update must reload
 export const MAX_PLAYERS = 4;
 export const WORLD = { minX: -8, maxX: 8, minZ: -17, maxZ: 11.5 };
 export const GATE = { x: 0, z: 14 };          // guests appear and leave here, outside the walkable area
@@ -42,9 +42,12 @@ export const STATIONS = {
   poolB:   { type: 'pool', x: 4.4,  z: -1.4, solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats: [[-1.5, 0], [0, -0.5], [1.5, 0]], pile: { x: 1.3,  z: -0.2 }, unlock: 'poolB' },
   poolC:   { type: 'pool', x: -4.4, z: 4.4,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats: [[-1.5, 0], [0, -0.5], [1.5, 0]], pile: { x: -1.3, z: 5.6 }, unlock: 'poolC' },
   poolD:   { type: 'pool', x: 4.4,  z: 4.4,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats: [[-1.5, 0], [0, -0.5], [1.5, 0]], pile: { x: 1.3,  z: 5.6 }, unlock: 'poolD' },
+  // fills the corner up to the walls, so nobody gets caught behind it; far from everything else on purpose
+  compost: { type: 'compost', x: -7.35, z: 10.85, solid: { w: 1.3, d: 1.3 }, reach: 1.2 },
   statue:  { type: 'decor', x: 0, z: 1.8, solid: { w: 1.4, d: 1.4 }, reach: 0, unlock: 'statue' },
 };
 export const PILE_REACH = 0.9;
+export const COMPOST_SLACK = 1;               // the server may see a walking player a little behind the player's own screen
 
 // Pads on the ground: stand on one and the shared wallet pours into it until `cost` is paid.
 // Visible once every `after` is unlocked. Costs are a first guess; the simulation task tunes them.
@@ -85,6 +88,10 @@ export const isOpen = (S, stationId) => { const u = STATIONS[stationId].unlock; 
 export const padVisible = (S, id) => !S.unlocked[id] && UNLOCKS[id].after.every((a) => S.unlocked[a]);
 export const playerSpeed = (S) => walkSpeed(up(S, 'shoes'));
 export const playerCapacity = (S) => capacity(up(S, 'basket'));
+// Hands full, and neither a guest nor a machine takes any of it right now.
+export const handsStuck = (S, p) => p.carry.length >= playerCapacity(S)
+  && !S.guests.some((g) => g.st === 'wait' && g.want && p.carry.includes(g.want.item))
+  && !Object.keys(S.machines).some((id) => S.machines[id].in < STATIONS[id].maxIn && p.carry.includes(STATIONS[id].from));
 
 // Per-level production and service effects (+ means additive to the base multiplier).
 export const SOIL_RATE_PER_LEVEL = 0.55;

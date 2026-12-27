@@ -78,7 +78,7 @@ export class Audio {
         this.streak = now - (this.streakAt || 0) < 650 ? Math.min(6, (this.streak || 0) + 1) : 0;
         this.streakAt = now;
       }
-      let frequency = { pick: 520, put: 420, serve: 660, pay: 780, collect: 840, unlock: 550, upgrade: 620, emote: 700 }[event.e];
+      let frequency = { pick: 520, put: 420, toss: 300, serve: 660, pay: 780, collect: 840, unlock: 550, upgrade: 620, emote: 700 }[event.e];
       if (!frequency) continue;
       if (event.e === 'pick' || event.e === 'put') frequency *= 1 + this.streak * 0.06;
       const volume = event.hid || (event.pid && !local) ? 0.015 : 0.035;

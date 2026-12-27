@@ -203,12 +203,12 @@ export class World {
   drawStation(V, id, dt) {
     const B = this.batches, s = STATIONS[id], p = this.places[id], open = isOpen(V, id);
     if (open && !p.open) p.age = this.fresh ? 9 : 0; p.open = open; p.age += dt; p.hit += dt; if (!open) return;
-    const see = this.sees(s.x, s.z, 2.6), model = MODELS[id], grow = p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, hit = p.hit < 0.5 ? Math.sin(p.hit * 20) * Math.exp(-p.hit * 8) * 0.1 : 0;
+    const see = this.sees(s.x, s.z, 2.6), model = MODELS[id], grow = p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, hit = p.hit > 0 && p.hit < 0.5 ? Math.sin(p.hit * 20) * Math.exp(-p.hit * 8) * 0.1 : 0;
     const sx = grow * (1 - hit * 0.6), sy = grow * (1 + hit), batch = B[model];
     if (s.type === 'pool') { this.water.setMatrixAt(this.pools++, this.m4.makeScale(sx, 1, sx).setPosition(s.x, WATER_Y * Math.min(1, grow), s.z)); if (see) batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); return; }
     if (!see) return;
     if (s.type === 'decor') { batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); B.gold.push(s.x, 0.62 * sy, s.z, 0, 0, 0, sx * 1.12, sy * 1.12, sx * 1.12).anim(0, 0, 0, -0.12); if (Math.random() < dt * 3) this.particles.burst('glint', s.x, 1.2 + Math.random(), s.z + 0.4); return; }
-    batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx);
+    batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); if (s.type === 'compost') return;
     if (s.type === 'source') {
       const src = V.sources[id], slots = SLOTS[model]; p.phase += dt * 3.2; batch.anim(p.phase, 1, 0, 0); if (!src) return;
       for (let i = 0; i < slots.length && i <= src.n; i++) {
@@ -363,6 +363,10 @@ export class World {
         const s = own(STATIONS, ev.to); if (!who || !own(ITEMS, ev.item)) break; let tx = x, ty = 0.7, tz = z;
         if (s && s.type === 'machine') { inSlot(Math.max(0, ((V.machines[ev.to]?.in || 1) - 1) % 12), slot); tx = s.x + slot[0]; ty = slot[1]; tz = s.z + slot[2]; }
         F.add(ev.item, who.x, who.y + who.hand, who.z, null, tx, ty, tz, { dur: 0.32, arc: 0.7, kind: 'put' }); break;
+      }
+      case 'toss': {
+        const s = STATIONS.compost; if (!who || !Array.isArray(ev.items)) break; const n = Math.min(ev.items.length, 14); this.places.compost.hit = -0.4;
+        for (let i = 0; i < n; i++) if (own(ITEMS, ev.items[i])) F.add(ev.items[i], who.x, who.y + who.hand, who.z, null, s.x + Math.sin(i * 2.4) * 0.25, 0.8, s.z + Math.cos(i * 2.4) * 0.25, { dur: 0.4, arc: 0.9, delay: i * 0.04, kind: 'put' }); break;
       }
       case 'serve': { if (!own(ITEMS, ev.item)) break; const q = find(V.guests, ev.guest), top = q && own(GUEST_TOP, q.kind), g = top ? this.actor(this.guests, q.id, q, top, 0) : null; F.add(ev.item, who ? who.x : x, who ? who.y + who.hand : 1.4, who ? who.z : z, g || null, x, 1, z, { dur: 0.4, arc: 1, kind: 'serve' }); break; }
       case 'pay': {

@@ -125,7 +125,7 @@ export class Garden {
     }
     const bush = (x, z, r, c) => { const b = at(z).flat; b.add(blob(1, 0.8, 1, { w: 8, h: 5 }), c, { p: [x, r * 0.45, z], s: r }).add(blob(1, 0.8, 1, { w: 7, h: 5 }), c, { p: [x + r * 0.8, r * 0.3, z + 0.15], s: r * 0.7, k: 1.12 }); };
     for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, z = -17 + i * 1.2 + rnd(); bush(s * (9.3 + rnd() * 0.7), z, 0.42 + rnd() * 0.25, [0x6fb35a, 0x5da250, 0xf08fa8, 0x82c266][Math.floor(rnd() * 4)]); }
-    for (const [x, z, r] of [[-7.6, -7.4, 0.3], [7.65, -7.7, 0.32], [-7.5, 7.0, 0.28], [7.6, 1.1, 0.24], [-2.3, -16.9, 0.3], [2.4, -16.85, 0.26], [7.45, 10.9, 0.34], [-7.5, 10.95, 0.32]]) at(z).flat.add(blob(1, 0.7, 0.9, { n: 2.5, w: 9, h: 6 }), 0xbdb7ad, { p: [x, r * 0.4, z], s: r, r: [0, x, 0] }).add(blob(1, 0.7, 0.9, { n: 2.5, w: 8, h: 5 }), 0xa9a59f, { p: [x + r * 1.1, r * 0.2, z + r * 0.4], s: r * 0.6 });
+    for (const [x, z, r] of [[-7.6, -7.4, 0.3], [7.65, -7.7, 0.32], [-7.5, 7.0, 0.28], [7.6, 1.1, 0.24], [-2.3, -16.9, 0.3], [2.4, -16.85, 0.26], [7.45, 10.9, 0.34]]) at(z).flat.add(blob(1, 0.7, 0.9, { n: 2.5, w: 9, h: 6 }), 0xbdb7ad, { p: [x, r * 0.4, z], s: r, r: [0, x, 0] }).add(blob(1, 0.7, 0.9, { n: 2.5, w: 8, h: 5 }), 0xa9a59f, { p: [x + r * 1.1, r * 0.2, z + r * 0.4], s: r * 0.6 });
     // stepping stones, one meandering line per path
     const slab = (x, z, r) => {
       const c = [0xe3ddd0, 0xd8d1c4, 0xebe5d8][Math.floor(rnd() * 3)], turn = [0, rnd() * 3, 0], sx = r * (1 + rnd() * 0.25), sz = r * (0.85 + rnd() * 0.2);
@@ -144,7 +144,7 @@ export class Garden {
       else { const c = [0xffffff, 0xffd84f, 0xf7a8b8][Math.floor(rnd() * 3)]; flat.add(blade, 0x7fb85a, { p: [x, 0.07, z] }).add(cyl(0.035, 0.085, 0.04, 6, true), c, { p: [x, 0.18, z] }).add(disc(0.036, 6), 0xffb52e, { p: [x, 0.202, z], r: [-Math.PI / 2, 0, 0] }); }
     }
     // drifts of flowers in the corners nobody needs to walk through
-    for (const [px, pz, c] of [[-7.4, -1.4, 0xf7a8b8], [7.4, -1.6, 0xffffff], [-7.5, 5.0, 0xffd84f], [7.5, 4.6, 0xf7a8b8], [-7.5, -16.2, 0xffffff], [7.6, -16.4, 0xffd84f], [-1.7, -12.6, 0xf7a8b8], [1.8, -12.4, 0xffffff], [-7.2, 10.2, 0xb9a0ee], [6.9, 10.4, 0xf7a8b8], [-3.9, 10.7, 0xffd84f], [3.7, 10.6, 0xb9a0ee], [-1.75, -6.2, 0xffd84f], [1.8, -6.3, 0xb9a0ee], [-7.4, -10.9, 0xb9a0ee], [7.5, -12.5, 0xf7a8b8]]) for (let i = 0; i < 9; i++) {
+    for (const [px, pz, c] of [[-7.4, -1.4, 0xf7a8b8], [7.4, -1.6, 0xffffff], [-7.5, 5.0, 0xffd84f], [7.5, 4.6, 0xf7a8b8], [-7.5, -16.2, 0xffffff], [7.6, -16.4, 0xffd84f], [-1.7, -12.6, 0xf7a8b8], [1.8, -12.4, 0xffffff], [-7.4, 8.2, 0xb9a0ee], [6.9, 10.4, 0xf7a8b8], [-3.9, 10.7, 0xffd84f], [3.7, 10.6, 0xb9a0ee], [-1.75, -6.2, 0xffd84f], [1.8, -6.3, 0xb9a0ee], [-7.4, -10.9, 0xb9a0ee], [7.5, -12.5, 0xf7a8b8]]) for (let i = 0; i < 9; i++) {
       const a = i * 2.4, r = 0.145 * Math.sqrt(i) * (1 + rnd() * 0.3), x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r * 1.2, flat = at(z).flat; flat.add(disc(0.2, 6), i % 2 ? 0x7dbb58 : 0x8cc864, { p: [x, 0.05 + i * 0.002, z], r: [-Math.PI / 2, 0, 0] });
       if (i % 4 !== 3) flat.add(cyl(0.04, 0.1, 0.05, 6, true), c, { p: [x, 0.13, z], s: 0.8 + rnd() * 0.5 }).add(disc(0.048, 6), 0xffc02e, { p: [x, 0.156, z], r: [-Math.PI / 2, 0, 0] });
     }

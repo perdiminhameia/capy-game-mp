@@ -3,6 +3,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { WebSocketServer } from "../vendor/ws/wrapper.mjs";
 import { early } from "../tests/fixtures.js";
+import { PROTOCOL } from "../shared/config.js";
 import { launch, devices } from "./pw.mjs";
 const root = process.cwd(), types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const server = http.createServer(async (req, res) => {
@@ -24,7 +25,7 @@ ws.on("connection", (socket) => {
     if (m.t === "join") {
       let S = early();
       S.players = { [m.id]: { ...S.players.p1, id: m.id, name: m.name, color: m.color } };
-      socket.send(JSON.stringify({ t: "welcome", v: 1, you: m.id, S, away: 0 }));
+      socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0 }));
       socket.tick = setInterval(() => {
         if (socket.readyState === 1) socket.send(JSON.stringify({ t: "snap", S, ev: [] }));
       }, 83);

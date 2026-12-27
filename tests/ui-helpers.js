@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { WebSocketServer } from '../vendor/ws/wrapper.mjs';
 import { early } from './fixtures.js';
+import { PROTOCOL } from '../shared/config.js';
 import { launch } from '../scripts/pw.mjs';
 
 export async function setup() {
@@ -29,7 +30,7 @@ export async function setup() {
         state = early();
         state.wallet = 1000;
         state.players = { [message.id]: { ...state.players.p1, id: message.id, name: message.name, color: message.color } };
-        ws.send(JSON.stringify({ t: 'welcome', v: 1, you: message.id, S: state, away: 0 }));
+        ws.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: message.id, S: state, away: 0 }));
       }
       if (message.t === 'move' && state?.players[Object.keys(state.players)[0]]) Object.assign(state.players[Object.keys(state.players)[0]], message);
       if (message.t === 'ping' && respondToPing) ws.send(JSON.stringify({ t: 'pong', n: message.n }));

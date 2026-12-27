@@ -1,6 +1,8 @@
-import { UPGRADES, UNLOCKS, STATIONS, playerCapacity } from '/shared/config.js';
+import { UPGRADES, UNLOCKS, STATIONS, handsStuck, playerCapacity } from '/shared/config.js';
+import { distanceTo } from '/shared/move.js';
 import { icon } from './icons.js';
 const $ = id => document.getElementById(id);
+const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
 
 export class HUD {
   constructor(send, audio) {
@@ -10,6 +12,7 @@ export class HUD {
     this.step = 0;
     this.guideDone = localStorage.getItem('guideDone') === '1';
     this.guideInitialized = false;
+    this.stuckFor = 0;
     this.served = false;
     this.collected = false;
     this.names = new Map();
@@ -29,17 +32,7 @@ export class HUD {
       button.onclick = () => { send({ t: 'emote', k }); $('emotes').hidden = true; };
       $('emotes').append(button);
     }
-    $('drop').onclick = () => {
-      if (this.confirm) {
-        send({ t: 'drop' });
-        this.confirm = false;
-        $('drop').textContent = 'Empty hands';
-      } else {
-        this.confirm = true;
-        $('drop').textContent = 'Tap to confirm';
-        setTimeout(() => { this.confirm = false; $('drop').textContent = 'Empty hands'; }, 3000);
-      }
-    };
+    $('toss').onclick = () => send({ t: 'drop' });
     $('keep').onclick = () => { $('celebration').hidden = true; };
     this.createUpgradeRows();
   }
@@ -118,8 +111,25 @@ export class HUD {
       row.button.disabled = price === undefined || price > S.wallet;
     }
     $('badge').hidden = !affordable;
+    this.updateCompost(S, player, world, dt);
     this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
+  }
+  // Next to the compost basket: a button in front of it, where it hides nobody. Only the tap throws things away, being there does not.
+  updateCompost(S, player, world, dt) {
+    const { x, z, reach } = STATIONS.compost, n = player.carry.length;
+    const there = n > 0 && distanceTo('compost', player.x, player.z) <= reach;
+    // Guests and machines change their mind all the time: only a lasting dead end counts.
+    this.stuckFor = handsStuck(S, player) ? this.stuckFor + dt : 0;
+    this.stuck = this.stuckFor > STUCK_AFTER && !there;
+    const button = $('toss');
+    button.hidden = !there;
+    if (!there) return;
+    const label = `Throw away ${n} ${n === 1 ? 'item' : 'items'}`;
+    if (button.textContent !== label) button.textContent = label;
+    const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12;
+    button.style.left = Math.max(half, Math.min(innerWidth - half, at.x)) + 'px';
+    button.style.top = Math.max(130, Math.min(innerHeight - 135, at.y)) + 'px';
   }
   updateGuide(S, player, world, moved) {
     if (!this.guideInitialized) {
@@ -139,9 +149,9 @@ export class HUD {
         localStorage.setItem('guideDone', '1');
       }
     }
-    $('guide').hidden = this.guideDone;
-    const target = this.guideDone ? null : [null, STATIONS.tree1, STATIONS.poolA, STATIONS.poolA.pile, UNLOCKS.tree2.pad][this.step];
-    $('guideText').textContent = ['Drag anywhere to walk', 'Pick oranges from the tree', 'Bring oranges to a guest', 'Collect the coins', 'Stand on a pad to unlock'][this.step];
+    $('guide').hidden = this.guideDone && !this.stuck;
+    const target = this.stuck ? STATIONS.compost : this.guideDone ? null : [null, STATIONS.tree1, STATIONS.poolA, STATIONS.poolA.pile, UNLOCKS.tree2.pad][this.step];
+    $('guideText').textContent = this.stuck ? 'Nobody wants these? Use the compost basket' : ['Drag anywhere to walk', 'Pick oranges from the tree', 'Bring oranges to a guest', 'Collect the coins', 'Stand on a pad to unlock'][this.step];
     $('guideArrow').hidden = !target;
     if (target) this.positionArrow($('guideArrow'), world.screenOf(target.x, 0, target.z), true);
   }

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COLORS, GATE, ITEMS, PAD_RADIUS, PILE_REACH, SPAWN, STATIONS, UNLOCKS, UPGRADES, WORLD,
+  COLORS, GATE, ITEMS, PAD_RADIUS, PILE_REACH, PLAYER_RADIUS, SPAWN, STATIONS, UNLOCKS, UPGRADES, WORLD,
   SOIL_RATE_PER_LEVEL, MACHINE_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  isOpen, padVisible, playerCapacity, playerSpeed,
+  handsStuck, isOpen, padVisible, playerCapacity, playerSpeed,
 } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, awayCoins, buyUpgrade, createState, dropCarry, emote, movePlayer, removePlayer, serialize, step, view } from '../shared/sim.js';
@@ -69,16 +69,13 @@ test('server clamps invalid moves, accumulated speed, same-frame packets, world 
   assert.ok(distance(p, resolve(S, p.x, p.z)) < 1e-8);
 });
 
-test('joins, emotes, drop, and leave queue events and never retain carried goods', () => {
+test('joins, emotes, and leave queue events and never retain carried goods', () => {
   const S = createState(), p = player(S);
   player(S, '__proto__');
   assert.equal(S.players.__proto__.id, '__proto__');
   assert.strictEqual(Object.getPrototypeOf(S.players), null);
   addPlayer(S, { id: p.id, name: 'replace myself', color: COLORS[1] });
   assert.equal(S.players[p.id].name, 'Name p1');
-  p.carry.push('orange', 'melon', 'juice', 'egg');
-  dropCarry(S, p.id);
-  assert.deepEqual(p.carry, []);
   emote(S, p.id, 'not-an-emote');
   assert.equal(p.emote, null);
   emote(S, p.id, 'heart');
@@ -95,6 +92,56 @@ test('joins, emotes, drop, and leave queue events and never retain carried goods
   assert.equal(S.players[p.id], undefined);
   assert.deepEqual(run(S, 0).filter(e => e.e === 'leave'), [{ e: 'leave', ...SPAWN, pid: 'p1', name: 'Name p1' }]);
   assert.deepEqual(player(S).carry, []);
+});
+
+test('things are thrown away only beside the compost basket, all at once, and cost nothing', () => {
+  const S = createState({ wallet: 50 }), p = player(S), c = STATIONS.compost, items = ['orange', 'melon', 'juice', 'egg'];
+  p.carry.push(...items);
+  dropCarry(S, p.id);
+  assert.deepEqual(p.carry, items, 'too far away');
+  Object.assign(p, { x: c.x, z: c.z - c.solid.d / 2 - PLAYER_RADIUS });
+  run(S, 5);
+  assert.deepEqual(p.carry, items, 'being there is not enough');
+  dropCarry(S, p.id);
+  assert.deepEqual(p.carry, []);
+  assert.deepEqual(run(S, 0), [{ e: 'toss', ...pos(p), pid: p.id, items }]);
+  dropCarry(S, p.id);
+  for (const id of ['nobody', undefined, '__proto__']) dropCarry(S, id);
+  assert.deepEqual(run(S, 0), [], 'empty hands');
+  assert.equal(S.wallet, 50);
+});
+
+test('the compost basket stands out of reach of everything else, with no pocket behind it', () => {
+  const c = STATIONS.compost, S = createState({ unlocked: allUnlocked });
+  const gap = (x, z, hw = 0, hd = 0) => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.solid.w / 2 - hw), Math.max(0, Math.abs(z - c.z) - c.solid.d / 2 - hd));
+  for (const [id, s] of stationEntries) if (id !== 'compost') {
+    assert.ok(gap(s.x, s.z, s.solid.w / 2, s.solid.d / 2) > c.reach + s.reach, id);
+    if (s.pile) assert.ok(gap(s.pile.x, s.pile.z) > c.reach + PILE_REACH, `${id} pile`);
+  }
+  for (const id in UNLOCKS) assert.ok(gap(UNLOCKS[id].pad.x, UNLOCKS[id].pad.z) > c.reach + PAD_RADIUS, `${id} pad`);
+  // leaning on it from every side slides along it and never ends up inside or behind
+  for (let a = 0; a < 2 * Math.PI; a += 0.1) for (const from of [{ x: c.x, z: c.z - 1.5 }, { x: c.x + 1.5, z: c.z }, { x: c.x + 1.5, z: WORLD.maxZ - PLAYER_RADIUS }]) {
+    let p = from;
+    for (let i = 0; i < 60; i++) p = walk(S, p, { x: Math.sin(a), z: Math.cos(a) }, 8, dt);
+    assert.ok(distanceTo('compost', p.x, p.z) >= PLAYER_RADIUS - 1e-6, `${a}: ${p.x}, ${p.z}`);
+  }
+});
+
+test('hands are stuck only when full and neither a guest nor a machine takes any of it', () => {
+  const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true } }), p = player(S);
+  const guest = item => ({ st: 'wait', want: { item, qty: 1, got: 0 } });
+  S.guests = [guest('juice'), { st: 'happy', want: null }];
+  p.carry = ['orange', 'orange', 'orange'];
+  assert.equal(handsStuck(S, p), false, 'room left');
+  p.carry = ['orange', 'orange', 'orange', 'orange'];
+  assert.equal(handsStuck(S, p), false, 'the press takes oranges');
+  S.machines.juicer.in = STATIONS.juicer.maxIn;
+  assert.equal(handsStuck(S, p), true, 'the press is full');
+  p.carry[3] = 'juice';
+  assert.equal(handsStuck(S, p), false, 'a guest wants juice');
+  S.guests = [guest('orange')];
+  p.carry = ['juice', 'juice', 'juice', 'juice'];
+  assert.equal(handsStuck(S, p), true);
 });
 
 test('station pickup cadence, shared capacities, growth and machines consume exact input without loops', () => {

@@ -147,7 +147,20 @@ function pedestal() {
   return b.build({ ao: 0.3, y0: 0, y1: 0.4 });
 }
 
-export const STATION_MODELS = { pool: [pool, false], tree: [orangeTree, true], coop: [coop, true], patch: [melonPatch, true], juicer: [juicer, true], steamer: [steamer, true], icebar: [icebar, true], statue: [pedestal, false] };
+function compost() {
+  const b = new Builder(), h = 0.56;
+  for (const x of [-h, h]) for (const z of [-h, h]) b.add(rbox(0.13, 0.86, 0.13, 0.035), WOOD_D, { p: [x, 0.43, z] });
+  for (let i = 0; i < 3; i++) { const y = 0.17 + i * 0.25, c = i % 2 ? WOOD_L : WOOD; b.pair(rbox(0.07, 0.18, 1.06, 0.025), c, { p: [h, y, 0] }); for (const z of [-h, h]) b.add(rbox(1.06, 0.18, 0.07, 0.025), c, { p: [0, y, z] }); }
+  // a heap of leaves and peel, with something already growing out of it
+  b.add(blob(0.5, 0.26, 0.5, { n: 2.6, w: 10, h: 5 }), 0x7a5238, { p: [0, 0.62, 0] });
+  for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.12 * Math.sqrt(i); b.add(blob(0.13, 0.03, 0.08, { w: 6, h: 4 }), [0x86c95f, 0xff9a2e, 0x5fae4e, 0xf2ce6b][i % 4], { p: [Math.cos(a) * r, 0.88 - r * 0.3, Math.sin(a) * r], r: [0.3, a, 0.25] }); }
+  b.add(cyl(0.022, 0.03, 0.34, 5), 0x6fb35a, { p: [0, 1.02, 0] }); b.pair(blob(0.15, 0.03, 0.08, { w: 7, h: 4 }), 0x8ccb6c, { p: [0.13, 1.2, 0], r: [0, 0, 0.45] });
+  // a leaf on the front tells what it is for
+  b.add(rbox(0.46, 0.4, 0.05, 0.03), CREAM, { p: [0, 0.44, h + 0.06] }).add(blob(0.13, 0.085, 0.02, { w: 8, h: 4 }), 0x5fae4e, { p: [0, 0.45, h + 0.09], r: [0, 0, 0.6] });
+  return b.build({ ao: 0.3, y0: 0, y1: 0.4 });
+}
+
+export const STATION_MODELS = { compost: [compost, false], pool: [pool, false], tree: [orangeTree, true], coop: [coop, true], patch: [melonPatch, true], juicer: [juicer, true], steamer: [steamer, true], icebar: [icebar, true], statue: [pedestal, false] };
 export const modelOf = (id) => (id.startsWith('pool') ? 'pool' : id.startsWith('melon') ? 'patch' : id.replace(/\d+$/, ''));
 export const SLOTS = { tree: TREE_FRUIT, coop: EGGS, patch: MELONS };
 // Goods on a counter: k-th thing in the crate / on the tray.
