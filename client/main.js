@@ -77,8 +77,8 @@ $("join").onsubmit = (e) => {
       latest = m.S;
       interp.reset();
       interp.push(m.S);
-      world.reset?.();
       world.setLocal(pid);
+      world.reset();
       predictor.place(m.S.players[pid]);
       if (m.away) hud.toast(`While you were away: +${m.away}`);
     }
