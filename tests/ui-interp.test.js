@@ -1,16 +1,61 @@
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { angle, Interpolator } from "../client/interp.js";
-import { early } from "./fixtures.js";
-test("interpolation and shortest heading around the seam", () => {
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { angle, Interpolator } from '../client/interp.js';
+import { early } from './fixtures.js';
+
+const STEP = 1 / 12;
+const at = (k, x = k, extra = {}) => { const S = early(); S.time = Math.round((5 + k * STEP) * 100) / 100; S.players.p1.x = x; return Object.assign(S, extra); };
+
+test('headings turn the short way round', () => {
   assert.ok(Math.abs(angle(Math.PI - 0.1, -Math.PI + 0.1, 0.5) - Math.PI) < 1e-8);
-  let i = new Interpolator(120), a = early(), b = structuredClone(a);
-  b.players.p1.x = 10;
-  b.players.p1.ry = Math.PI - 0.1;
-  a.players.p1.ry = -Math.PI + 0.1;
-  i.push(a, 100);
-  i.push(b, 200);
-  let v = i.view(270);
-  assert.equal(v.players.p1.x, 5);
-  assert.ok(Math.abs(Math.abs(v.players.p1.ry) - Math.PI) < 1e-8);
+});
+
+// Plays `n` snapshots of someone walking 1 m per snapshot, delivered at `arrival(k)` ms; returns the largest step per 10 ms.
+function smoothness(arrival, n = 60) {
+  const i = new Interpolator(), xs = [];
+  let k = 0;
+  for (let now = 0; now < (n - 3) * 1000 * STEP; now += 10) {
+    while (k < n && arrival(k) <= now) i.push(at(k++), [], now);
+    const shown = i.view(now);
+    if (shown) xs.push(shown.V.players.p1.x);
+  }
+  const steps = xs.slice(40).map((x, j) => x - xs[j + 39]);
+  return { max: Math.max(...steps), min: Math.min(...steps), end: xs.at(-1) };
+}
+
+test('even motion under jitter and after a delivery gap, without falling behind', () => {
+  const normal = 0.01 / STEP;
+  const jitter = smoothness((k) => k * 1000 * STEP + (k * 7919 % 60));
+  assert.ok(jitter.max < normal * 1.45 && jitter.min > normal * 0.6, JSON.stringify(jitter));
+  // snapshots 20-23 are held back 300 ms and then arrive at once
+  const gap = smoothness((k) => (k >= 20 && k < 24 ? 24 * 1000 * STEP + k - 20 : k * 1000 * STEP));
+  assert.ok(gap.max < normal * 1.45 && gap.min >= 0, JSON.stringify(gap));
+  assert.ok(gap.end > 60 - 3 - 4.5, JSON.stringify(gap));
+});
+
+test('state and events of a snapshot appear together, once', () => {
+  const i = new Interpolator();
+  const more = at(1); more.sources.tree1 = { n: 2, p: 0 };
+  i.push(at(0), [], 0);
+  i.view(0);
+  i.push(more, [{ e: 'pick' }], 83);
+  let seen = 0;
+  for (let now = 90; now < 600; now += 16) {
+    const { V, events } = i.view(now);
+    seen += events.length;
+    assert.equal(V.sources.tree1.n, seen ? 2 : 3);
+  }
+  assert.equal(seen, 1);
+});
+
+test('a page that was hidden shows the present; the unseen events are only reported', () => {
+  const i = new Interpolator();
+  i.push(at(0), [], 0);
+  i.view(0);
+  for (let k = 1; k <= 100; k++) i.push(at(k), [{ e: 'made', k }], k * 1000 * STEP);
+  const shown = i.view(100 * 1000 * STEP + 20);
+  assert.equal(shown.V.players.p1.x, 100);
+  assert.deepEqual(shown.events, []);
+  assert.equal(i.takeMissed().length, 100);
+  assert.equal(i.takeMissed().length, 0);
 });

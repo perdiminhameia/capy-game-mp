@@ -1,5 +1,5 @@
-import { COLORS, playerSpeed } from "/shared/config.js";
-import { walk, resolve } from "/shared/move.js";
+import { COLORS } from "/shared/config.js";
+import { Predictor } from "./predict.js";
 import { World } from "./world.js";
 import { Input } from "./input.js";
 import { Net } from "./net.js";
@@ -7,7 +7,10 @@ import { Interpolator } from "./interp.js";
 import { HUD } from "./hud.js";
 import { Audio } from "./audio.js";
 const $ = (id) => document.getElementById(id), audio = new Audio();
-let color = localStorage.getItem("color") || COLORS[0], world, net, hud, pid, latest, pos, ry = 0, moving = false, lastSend = 0, lastFrame = 0, diverged = 0, moved = false;
+let color = localStorage.getItem("color");
+if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
+let world, net, hud, pid, latest, lastFrame = 0, moved = false;
+const predictor = new Predictor((m) => net.send(m));
 const interp = new Interpolator(), canvas = $("world"), input = new Input(canvas, $("stick"), $("knob"));
 $("name").value = localStorage.getItem("name") || "";
 const colors = { caramel: "#c98750", cocoa: "#805541", cream: "#ead4a6", rose: "#d89b99", mint: "#9bbba1", sky: "#a8c4cc" };
@@ -66,61 +69,52 @@ $("join").onsubmit = (e) => {
     if (m.t === "err") {
       if (m.code === "full") error("Springs are full", "Please try again when a spot opens.");
       if (m.code === "version") error("Update available", "Reload to get the latest version.");
+      if (m.code === "replaced") error("Playing somewhere else", "The game was opened in another tab. Reload to play here instead.");
       return;
     }
     if (m.t === "welcome") {
       pid = m.you;
-      world.setLocal(pid);
       latest = m.S;
-      pos = { ...latest.players[pid] };
-      ry = pos.ry;
-      diverged = 0;
-      interp.frames = [];
+      interp.reset();
       interp.push(m.S);
+      world.reset?.();
+      world.setLocal(pid);
+      predictor.place(m.S.players[pid]);
       if (m.away) hud.toast(`While you were away: +${m.away}`);
     }
     if (m.t === "snap") {
       latest = m.S;
-      interp.push(m.S);
-      let ev = m.ev || [];
-      world.events(ev, m.S);
-      audio.events(ev, pid);
-      hud.events(ev, pid);
+      interp.push(m.S, m.ev);
     }
   }, (status) => $("reconnecting").hidden = !status);
   requestAnimationFrame(frame);
 };
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!world || !latest || !pos || !pid) return;
-  let dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1e3) : 0;
+  if (!world || !latest || !pid) return;
+  const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1e3) : 0;
   lastFrame = now;
-  let dir = input.get(), was = moving;
-  moving = Math.hypot(dir.x, dir.z) > 0.01;
-  if (moving) {
-    moved = true;
-    pos = { ...pos, ...walk(latest, pos, dir, playerSpeed(latest), dt) };
-    ry = Math.atan2(dir.x, dir.z);
-  }
-  let resolved = resolve(latest, pos.x, pos.z);
-  let pushed = Math.hypot(resolved.x - pos.x, resolved.z - pos.z) > 1e-5;
-  pos = { ...pos, ...resolved };
-  let server = latest.players[pid];
-  if (server) {
-    if (Math.hypot(pos.x - server.x, pos.z - server.z) > 1.5) diverged += dt;
-    else diverged = 0;
-    if (diverged > 0.5) {
-      pos = { ...pos, x: server.x, z: server.z };
-      diverged = 0;
+  const moving = predictor.update(latest, latest.players[pid], input.get(), dt);
+  moved ||= moving;
+  const shown = interp.view(now);
+  if (!shown) return;
+  const { V, events } = shown;
+  // Unseen events get no effects or sound, but their messages still count (an unlock, the celebration).
+  hud.events(interp.takeMissed(), pid);
+  hud.events(events, pid);
+  const me = V.players[pid] || latest.players[pid];
+  if (!me) return;
+  V.players[pid] = { ...me, x: predictor.pos.x, z: predictor.pos.z, ry: predictor.ry, moving };
+  // A fault in drawing one frame must not end the game loop's work for the interface.
+  try {
+    if (events.length) {
+      audio.events(events, pid);
+      world.events(events, V);
     }
+    world.render(V, dt);
+  } catch (fault) {
+    if (!frame.reported) console.error(fault);
+    frame.reported = true;
   }
-  if (moving && now - lastSend >= 1e3 / 15 || !moving && was || pushed) {
-    net.send({ t: "move", x: pos.x, z: pos.z, ry, moving });
-    lastSend = now;
-  }
-  const V = interp.view(now);
-  if (!V) return;
-  V.players = { ...V.players, [pid]: { ...latest.players[pid] || pos, x: pos.x, z: pos.z, ry, moving } };
-  world.render(V, dt);
   hud.update(V, pid, world, dt, moved);
 }

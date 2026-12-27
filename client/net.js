@@ -9,10 +9,12 @@ export class Net {
     this.sequence = 0;
     this.connect();
     this.interval = setInterval(() => {
+      if (this.stopped) return;
       if (!document.hidden && this.ws?.readyState === 1 && !this.probeTimer) this.probe();
       else if (!document.hidden && this.ws?.readyState !== 1 && !this.timer) this.connect();
     }, 4000);
     document.addEventListener('visibilitychange', () => {
+      if (this.stopped) return;
       if (document.hidden) {
         clearTimeout(this.probeTimer);
         this.probeTimer = null;
@@ -52,8 +54,13 @@ export class Net {
       if (message.t === 'err' && (message.code === 'full' || message.code === 'version')) this.stopped = true;
       this.onMessage(message);
     };
-    ws.onclose = () => {
+    ws.onclose = e => {
       if (this.ws !== ws || this.stopped) return;
+      if (e.reason === 'replaced') { // this player joined from another tab: don't fight over the seat
+        this.stopped = true;
+        this.onMessage({ t: 'err', code: 'replaced' });
+        return;
+      }
       clearTimeout(this.probeTimer);
       this.probeTimer = null;
       this.onStatus(true);

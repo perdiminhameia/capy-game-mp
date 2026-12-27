@@ -181,3 +181,29 @@ test('celebration is shown only for a done event and only once', () => withClien
   await wait(100);
   assert.equal(await c.page.locator('#celebration').isHidden(), true);
 }));
+
+test('a stopped player agrees with the server in the end', () => withClient(async c => {
+  await c.join();
+  const me = Object.values(c.state.players)[0];
+  await pointer(c.page, 'pointerdown', 180, 350);
+  await pointer(c.page, 'pointermove', 230, 350);
+  await wait(200);
+  await pointer(c.page, 'pointerup', 230, 350);
+  await wait(100);
+  // The server insists on another place, whatever the client says.
+  const insist = setInterval(() => { me.x = 0.4; me.z = -4; c.snap(); }, 80);
+  await wait(2500);
+  clearInterval(insist);
+  const last = c.messages.filter(m => m.t === 'move').length;
+  await c.page.evaluate(() => 0);
+  await wait(400);
+  assert.equal(c.messages.filter(m => m.t === 'move').length, last, 'stops repeating itself');
+}));
+
+test('a tab whose player joined elsewhere stops instead of reclaiming the seat', () => withClient(async c => {
+  await c.join();
+  c.socket.close(1000, 'replaced');
+  await wait(900);
+  assert.equal(c.messages.filter(m => m.t === 'join').length, 1);
+  assert.match(await c.page.locator('#errorText').textContent(), /another tab/);
+}));

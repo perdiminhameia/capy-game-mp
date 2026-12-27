@@ -49,7 +49,7 @@ export async function setup() {
     get state() { return state; },
     set respondToPing(value) { respondToPing = value; },
     get socket() { return socket; },
-    snap(events = []) { socket.send(JSON.stringify({ t: 'snap', S: state, ev: events })); },
+    snap(events = [], steps = 2) { state.time = Math.round((state.time + steps / 24) * 100) / 100; socket.send(JSON.stringify({ t: 'snap', S: state, ev: events })); },
     async join(name = 'Ana') {
       await page.locator('#name').fill(name);
       await page.locator('#join button[type=submit]').click();

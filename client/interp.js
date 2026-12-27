@@ -1,36 +1,103 @@
-function angle(a, b, t) {
+// Playback of server snapshots. Snapshots arrive at uneven moments, so they are placed on the simulation's own clock
+// (S.time) and played a little in the past. Everything shown at one moment (positions, counts, events) belongs together.
+const TICK = 24;            // simulation steps per second; S.time is rounded, whole steps are not
+const LOST = 0.6;           // seconds of difference beyond which playback jumps instead of catching up
+const MAX_FRAMES = 40;
+
+export function angle(a, b, t) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 }
-function entity(a, b, t) {
-  if (!a) return b;
-  return { ...b, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, ry: angle(a.ry || 0, b.ry || 0, t) };
+
+// `a` is what is shown, on its way to where `b` will have it.
+function between(a, b, t) {
+  if (!b) return a;
+  return { ...a, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, ry: angle(a.ry || 0, b.ry || 0, t) };
 }
-class Interpolator {
-  constructor(delay = 120) {
+
+export class Interpolator {
+  constructor(delay = 0.15) {
     this.delay = delay;
-    this.frames = [];
+    this.reset();
   }
-  push(S, now = performance.now()) {
-    this.frames.push({ S, now });
-    while (this.frames.length > 30) this.frames.shift();
+
+  reset() {
+    this.frames = [];       // [{S, at, events}], `at` in simulation seconds
+    this.play = null;       // the simulation time being shown
+    this.offset = null;     // simulation clock minus local clock, as of the quickest recent snapshots
+    this.lastView = null;
+    this.missed = [];       // events of frames that were never shown
   }
-  view(now = performance.now()) {
-    if (!this.frames.length) return null;
-    const target = now - this.delay;
-    while (this.frames.length > 2 && this.frames[1].now <= target) this.frames.shift();
-    const a = this.frames[0], b = this.frames[1];
-    if (!b) return a.S;
-    const t = Math.max(0, Math.min(1, (target - a.now) / (b.now - a.now || 1)));
-    const S = { ...b.S, players: {} };
-    for (const id in b.S.players) S.players[id] = entity(a.S.players[id], b.S.players[id], t);
-    for (const key of ["helpers", "guests"]) {
-      const map = new Map(a.S[key].map((x) => [x.id, x]));
-      S[key] = b.S[key].map((x) => entity(map.get(x.id), x, t));
+
+  push(S, events = [], now = performance.now()) {
+    now /= 1000;
+    const last = this.frames.at(-1);
+    let at = S.time;
+    if (last) {
+      const ticks = Math.round((S.time - last.S.time) * TICK);
+      if (ticks <= 0) { // same moment (or a duplicate): the newer content wins
+        last.S = S;
+        last.events.push(...events);
+        return;
+      }
+      at = last.at + ticks / TICK;
     }
-    return S;
+    this.frames.push({ S, at, events: [...events] });
+    const offset = at - now;
+    if (this.offset === null || Math.abs(offset - this.offset) > LOST) this.offset = offset;
+    else this.offset += (offset - this.offset) * (offset > this.offset ? 0.25 : 0.02);
+    while (this.frames.length > MAX_FRAMES) this.missed.push(...this.frames.shift().events);
+  }
+
+  // Everything before the newest snapshot is history nobody saw (the page was hidden): show the present.
+  skipToLatest() {
+    while (this.frames.length > 1) this.missed.push(...this.frames.shift().events);
+    const last = this.frames[0];
+    if (!last) return;
+    this.missed.push(...last.events);
+    last.events = [];
+    this.play = last.at;
+    this.offset = null;
+  }
+
+  takeMissed() {
+    if (!this.missed.length) return this.missed;
+    const events = this.missed;
+    this.missed = [];
+    return events;
+  }
+
+  // Moves playback to `now`. Returns {V, events}: the view to show and the events that happened up to it.
+  view(now = performance.now()) {
+    now /= 1000;
+    const { frames } = this;
+    if (!frames.length) return null;
+    const newest = frames.at(-1).at;
+    const dt = this.lastView === null ? 0 : now - this.lastView;
+    this.lastView = now;
+    if (dt > LOST) this.skipToLatest();
+    if (this.play === null) this.play = frames[0].at;
+    else if (this.offset !== null) {
+      const behind = now + this.offset - this.delay - this.play;
+      if (behind > 2 * LOST) this.skipToLatest();
+      else this.play += dt * (1 + Math.max(-0.2, Math.min(0.3, behind * 2)));
+    }
+    this.play = Math.min(this.play, newest);
+
+    let events = [];
+    if (frames[0].events.length) events = frames[0].events.splice(0);
+    while (frames.length > 1 && frames[1].at <= this.play + 1e-6) {
+      frames.shift();
+      events.push(...frames[0].events.splice(0));
+    }
+    const a = frames[0], b = frames[1];
+    if (!b) return { V: { ...a.S, players: { ...a.S.players } }, events };
+    const t = Math.max(0, Math.min(1, (this.play - a.at) / (b.at - a.at)));
+    const V = { ...a.S, players: {} };
+    for (const id in a.S.players) V.players[id] = between(a.S.players[id], b.S.players[id], t);
+    for (const key of ['helpers', 'guests']) {
+      const next = new Map(b.S[key].map((entity) => [entity.id, entity]));
+      V[key] = a.S[key].map((entity) => between(entity, next.get(entity.id), t));
+    }
+    return { V, events };
   }
 }
-export {
-  Interpolator,
-  angle
-};
