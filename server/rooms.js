@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { MAX_ROOMS, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.js';
 import { createRoom, isPlainObject, isFiniteNumber } from './room.js';
+import { readPatiently, fsyncDir } from './files.js';
 
 const FIRST = 'first';
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -53,10 +54,12 @@ function createCodeCheck(code, mono) {
 // createLog(room id | null) -> log(kind, message, opts)
 export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
   const roomsDir = path.join(dataDir, 'rooms');
+  const makingDir = path.join(dataDir, 'making'); // rooms are built here; what a crash leaves was never a room
   const deletedDir = path.join(dataDir, 'deleted');
   const log = createLog(null);
   const rooms = new Map(); // every room there is, also one whose folder is just being moved away
-  const making = new Set(); // promises of rooms not in `rooms` yet; each takes one of the places
+  let making = 0; // how many are not in `rooms` yet; each takes one of the places
+  const underWay = new Set(); // promises of every making and deleting until its last write
   let shuttingDown = false;
 
   async function openRoom(info, dir, fresh) {
@@ -68,41 +71,47 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     return room;
   }
 
-  async function fsyncDir(dir) {
-    try {
-      const handle = await fsp.open(dir, 'r');
-      try { await handle.sync(); } finally { await handle.close(); }
-    } catch {}
-  }
-
   // ---- Loading -------------------------------------------------------------
-  // The content of a room.json, or null. Why it is unusable stays unsaid: a parser's message may quote the code.
+  // {info} from a room.json, or {why} it is unusable. A parser's message is not told: it may quote the code.
   async function readRoomInfo(id) {
+    const unusable = { why: 'not a room, or its room.json is missing or unusable' };
+    if (!ROOM_ID_RE.test(id)) return unusable;
+    let text;
+    try {
+      text = await readPatiently(() => fsp.readFile(path.join(roomsDir, id, 'room.json'), 'utf8'));
+    } catch (err) {
+      return { why: `its room.json could not be read: ${err?.message || err}` };
+    }
     let info;
     try {
-      info = JSON.parse(await fsp.readFile(path.join(roomsDir, id, 'room.json'), 'utf8'));
+      info = JSON.parse(text);
     } catch {
-      return null;
+      return unusable;
     }
-    if (!isPlainObject(info) || info.version !== 1 || info.id !== id || !isFiniteNumber(info.madeAt)) return null;
-    if (typeof info.name !== 'string' || roomName(info.name) !== info.name || !isRoomCode(info.code)) return null;
-    return { id, name: info.name, code: info.code, madeAt: info.madeAt };
+    if (!isPlainObject(info) || info.version !== 1 || info.id !== id || !isFiniteNumber(info.madeAt)) return unusable;
+    if (typeof info.name !== 'string' || roomName(info.name) !== info.name || !isRoomCode(info.code)) return unusable;
+    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt } };
   }
 
   async function loadRooms() {
+    try {
+      await fsp.rm(makingDir, { recursive: true, force: true });
+    } catch (err) {
+      log('rooms', `could not remove half made rooms: ${err?.message || err}`, { force: true });
+    }
     let entries;
     try {
-      entries = await fsp.readdir(roomsDir);
+      entries = await readPatiently(() => fsp.readdir(roomsDir)) ?? [];
     } catch (err) {
-      if (err?.code !== 'ENOENT') log('rooms', `could not read the rooms folder: ${err?.message || err}`, { force: true });
+      log('rooms', `could not read the rooms folder: ${err?.message || err}`, { force: true });
       return;
     }
     const leaveAlone = (entry, why) => log('rooms', `left the folder ${JSON.stringify(entry.slice(0, 60))} in rooms alone: ${why}`, { force: true });
     const infos = [];
     for (const entry of entries) {
-      const info = ROOM_ID_RE.test(entry) ? await readRoomInfo(entry) : null;
+      const { info, why } = await readRoomInfo(entry);
       if (info) infos.push(info);
-      else leaveAlone(entry, 'not a room, or its room.json is missing or unusable');
+      else leaveAlone(entry, why);
     }
     for (const info of infos.sort(byAge)) {
       if (rooms.size >= MAX_ROOMS) {
@@ -112,71 +121,111 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
       try {
         rooms.set(info.id, await openRoom(info, path.join(roomsDir, info.id), false));
       } catch (err) {
-        leaveAlone(info.id, err?.code === 'SAVE_UNUSABLE'
-          ? 'its save is unusable and could not be set aside'
-          : `it could not be loaded: ${err?.message || err}`);
+        const why = {
+          SAVE_UNUSABLE: 'its save is unusable and could not be set aside',
+          SAVE_UNREADABLE: 'its save is there but could not be read',
+        }[err?.code];
+        leaveAlone(info.id, why ?? `it could not be loaded: ${err?.message || err}`);
       }
     }
   }
 
   // ---- Making --------------------------------------------------------------
-  async function writeRoom(info) {
-    await fsp.mkdir(roomsDir, { recursive: true });
-    let dir;
-    for (let attempt = 1; ; attempt++) {
-      info.id = Array.from({ length: ID_LENGTH }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join('');
-      dir = path.join(roomsDir, info.id);
-      try {
-        await fsp.mkdir(dir); // not recursive: fails when the id is taken, by whatever it is
-        break;
-      } catch (err) {
-        if (err?.code !== 'EEXIST' || attempt >= 10) throw err;
-      }
+  async function isTaken(file) {
+    try {
+      await fsp.lstat(file);
+      return true;
+    } catch (err) {
+      if (err?.code === 'ENOENT') return false;
+      throw err;
     }
-    const file = path.join(dir, 'room.json');
-    const tmp = `${file}.tmp-${process.pid}`;
+  }
+
+  // Builds the whole folder aside and moves it into place as the last step. Returns null when the id is taken.
+  async function buildRoom(info) {
+    const dir = path.join(roomsDir, info.id);
+    const aside = path.join(makingDir, info.id);
+    try {
+      await fsp.mkdir(aside);
+    } catch (err) {
+      if (err?.code === 'EEXIST') return null;
+      throw err;
+    }
     let handle = null;
     try {
       const room = await openRoom(info, dir, true);
-      handle = await fsp.open(tmp, 'w');
+      handle = await fsp.open(path.join(aside, 'room.json'), 'w');
       await handle.writeFile(JSON.stringify({ version: 1, ...info }));
       await handle.sync();
       await handle.close();
       handle = null;
-      await fsp.rename(tmp, file); // from here on it is a room; nothing after this can fail
-      await fsyncDir(dir);
-      await fsyncDir(roomsDir);
-      await fsyncDir(dataDir);
-      return room;
+      await fsyncDir(fsp, aside, log);
+      const taken = await isTaken(dir); // asked last: a rename would replace an empty folder without a word
+      if (!taken) {
+        await fsp.rename(aside, dir); // from here on it is a room; nothing after this can fail
+        await fsyncDir(fsp, roomsDir, log);
+        await fsyncDir(fsp, dataDir, log);
+        return room;
+      }
     } catch (err) {
       if (handle) { try { await handle.close(); } catch {} }
-      for (const leftover of [tmp, file]) { try { await fsp.unlink(leftover); } catch {} }
-      try { await fsp.rmdir(dir); } catch {}
+      await removeAside(aside);
       throw err;
     }
+    await removeAside(aside);
+    return null;
+  }
+
+  async function removeAside(aside) {
+    try {
+      await fsp.rm(aside, { recursive: true, force: true });
+    } catch (err) {
+      log('rooms', `could not remove a half made room, the next start will: ${err?.message || err}`);
+    }
+  }
+
+  async function writeRoom(info) {
+    await fsp.mkdir(roomsDir, { recursive: true });
+    await fsp.mkdir(makingDir, { recursive: true });
+    for (let attempt = 0; attempt < 10; attempt++) {
+      info.id = Array.from({ length: ID_LENGTH }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join('');
+      const room = await buildRoom(info);
+      if (room) return room;
+    }
+    throw new Error('found no free id');
+  }
+
+  // close() waits for what is tracked.
+  function track(work) {
+    underWay.add(work);
+    const done = () => underWay.delete(work);
+    work.then(done, done);
+    return work;
   }
 
   // name and code are already checked. Returns {id} or {error}: 'max' or 'save'.
   async function make(name, code) {
     if (shuttingDown) return { error: 'save' };
-    if (rooms.size + making.size >= MAX_ROOMS) return { error: 'max' };
-    const work = writeRoom({ id: '', name, code, madeAt: now() });
-    making.add(work);
+    if (rooms.size + making >= MAX_ROOMS) return { error: 'max' };
+    making += 1;
     try {
-      const room = await work;
+      const room = await track(writeRoom({ id: '', name, code, madeAt: now() }));
       rooms.set(room.id, room);
       return { id: room.id };
     } catch (err) {
       log('rooms', `could not make a room: ${err?.message || err}`, { force: true });
       return { error: 'save' };
     } finally {
-      making.delete(work);
+      making -= 1;
     }
   }
 
   // ---- Deleting ------------------------------------------------------------
   async function moveAway(room) {
-    await room.seal();
+    if (!(await room.seal())) {
+      log('rooms', `did not delete room ${room.id}: its last progress could not be saved`, { force: true });
+      return false;
+    }
     try {
       await fsp.mkdir(deletedDir, { recursive: true });
       await fsp.rename(room.dataDir, path.join(deletedDir, `${room.id}-${now()}`));
@@ -186,9 +235,9 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
       return false;
     }
     rooms.delete(room.id);
-    await fsyncDir(deletedDir);
-    await fsyncDir(roomsDir);
-    await fsyncDir(dataDir);
+    await fsyncDir(fsp, deletedDir, log);
+    await fsyncDir(fsp, roomsDir, log);
+    await fsyncDir(fsp, dataDir, log);
     return true;
   }
 
@@ -201,7 +250,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     if (refused) return refused;
     if (room.playerCount > 0) return { error: 'busy' };
     if (shuttingDown) return { error: 'save' };
-    room.deletion = moveAway(room);
+    room.deletion = track(moveAway(room));
     const moved = await room.deletion;
     room.deletion = null;
     return moved ? {} : { error: 'save' };
@@ -220,7 +269,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
       .sort((a, b) => (b.id === FIRST) - (a.id === FIRST) || byAge(a, b));
   }
 
-  // Saves every room, whatever happens to the others. Resolves to whether all of it worked.
+  // Saves every room, whatever happens to the others, and lets makings and deletings end. Resolves to whether all is saved.
   async function shutdown() {
     shuttingDown = true;
     const results = await Promise.all([...rooms.values()].map(async (room) => {
@@ -232,7 +281,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
         return false;
       }
     }));
-    await Promise.allSettled([...making]);
+    await Promise.allSettled([...underWay]);
     return results.every(Boolean);
   }
 

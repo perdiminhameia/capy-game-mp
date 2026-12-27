@@ -74,12 +74,15 @@ Up to `MAX_ROOMS` (5) rooms; each is a spring of its own (coins, progress, save)
 A room is open, or locked with a code of exactly 4 digits. Rooms stay until somebody deletes them.
 - The first room (id `first`, name `FIRST_ROOM_NAME`) always exists, is open, counts as one of the five and cannot be
   deleted. Its save stays at `data/save.json`, where it was before there were rooms.
-- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt}`, written
-  safely before the room exists for anybody, and its own `save.json` and `save.bak.json`, handled exactly like the first.
-  Ids are made by the server (8 characters a-z0-9). Folders whose `room.json` is missing or unusable are left alone, logged
-  and not counted.
+- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt}` and its own
+  `save.json` and `save.bak.json`, handled exactly like the first. The folder is built in `data/making/<id>/` and moved into
+  place, never over another one, before the room exists for anybody; what a crash leaves in `data/making/` is removed at the
+  next start. Ids are made by the server (8 characters a-z0-9). Folders whose `room.json` is missing or unusable are left
+  alone, logged and not counted.
+- Only a save that was read and makes no sense is unusable and set aside. One that cannot be read, also after some tries, is not
+  touched: the first room refuses to start, another room is left out until the next start, and logged.
 - Deleting needs an empty room (nobody connected) and, if it is locked, its code. The folder is moved to
-  `data/deleted/<id>-<time>/`, never erased.
+  `data/deleted/<id>-<time>/`, never erased. If its last progress cannot be saved first, the room stays.
 - Wrong codes: after 5 in a row for one room from one network address, every further try there (also a right one) is refused
   for 30 s, doubling with each further wrong try up to 10 min. Joining and deleting count together; a right code resets it.
   A missing code (none sent) is refused but not counted.

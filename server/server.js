@@ -63,7 +63,7 @@ try {
     );
     process.exit(1);
   }
-  if (err && err.code === 'SAVE_UNUSABLE') {
+  if (err && (err.code === 'SAVE_UNUSABLE' || err.code === 'SAVE_UNREADABLE')) {
     process.stdout.write(`Capybara Springs could not start: ${err.message}\n`);
     process.exit(1);
   }

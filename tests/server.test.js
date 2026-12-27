@@ -1174,6 +1174,8 @@ test('file fsync: temp file and directory are fsynced on save', async (t) => {
   send(c.ws, { t: 'buy', id: 'shoes' });
   await waitForSave(dataDir, (p) => p.state.wallet === 50, 3000, 'save');
   assert.ok(counts.tmp >= 1, `temp file fsynced: ${JSON.stringify(counts)}`);
+  // The save is visible as soon as it is renamed, a moment before the directory is synced.
+  for (let i = 0; i < 100 && counts.dir === 0; i++) await sleep(20);
   assert.ok(counts.dir >= 1, `directory fsynced: ${JSON.stringify(counts)}`);
   await closeWs(c.ws);
 });
@@ -1420,6 +1422,19 @@ test('real server/server.js child: port already in use prints one friendly line,
   } finally {
     killChild(first.child);
     if (second) killChild(second.child);
+  }
+});
+
+test('real server/server.js child: a save that cannot be read stops the start with one clear line', async (t) => {
+  const root = await copyProject(t);
+  await fs.mkdir(path.join(root, 'data', 'save.json'), { recursive: true }); // reading a folder fails every time
+  const entry = spawnServer(root, { PORT: '0' });
+  try {
+    assert.equal((await waitExit(entry.child)).code, 1);
+    assert.match(entry.output(), /^Capybara Springs could not start: .*save\.json is there but could not be read.*\n$/);
+    assert.deepEqual(await fs.readdir(path.join(root, 'data')), ['save.json']);
+  } finally {
+    killChild(entry.child);
   }
 });
 
