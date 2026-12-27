@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepares a fresh Debian 13 server for the public game. Run as root on that server; running it again repairs or updates it.
-#   setup.sh <host name> <contact e-mail> <SHA-256 of the admin password> [public SSH key file of the backup reader]
+#   setup.sh <host name> <contact e-mail> <SHA-256 of the admin password>
 set -euo pipefail
 [ $# -ge 3 ] || { echo "usage: setup.sh <host> <contact> <admin sha256>" >&2; exit 2; }
 HOST=$1 CONTACT=$2 ADMIN=$3
