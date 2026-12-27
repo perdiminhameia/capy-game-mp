@@ -37,6 +37,8 @@ RestrictRealtime=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+# Node asks for some others (memory keys, io_uring) and does without them when told no; the default is to kill it.
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
