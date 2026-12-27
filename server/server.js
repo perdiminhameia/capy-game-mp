@@ -51,6 +51,10 @@ try {
     clientDir: path.resolve(here, '..', 'client'),
     sharedDir: path.resolve(here, '..', 'shared'),
     sim,
+    lan: () => {
+      const [ip] = lanAddresses();
+      return ip ? `http://${ip}:${server.port}` : null;
+    },
   });
 } catch (err) {
   if (err && err.code === 'EADDRINUSE') {
