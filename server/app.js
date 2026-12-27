@@ -14,6 +14,7 @@ const PING_INTERVAL_MS = 5_000;
 const LOG_THROTTLE_MS = 10_000;
 const MAX_BODY_BYTES = 1024;
 const BODY_TIMEOUT_MS = 5_000;
+const ANSWER_TIMEOUT_MS = 1_000;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
 const DELETE_PATH_RE = /^\/api\/rooms\/([^/]*)\/delete$/;
@@ -272,6 +273,21 @@ export async function createGameServer(options = {}) {
     return null;
   }
 
+  // Makes a room (id null) or deletes one, and ends when the answer is on its way or nobody waits for it any more.
+  const answering = new Set(); // close() lets these finish
+  async function changeRooms(req, res, body, id) {
+    const name = roomName(body.name);
+    let result = { error: 'bad' };
+    if (id !== null) {
+      if (isRoomCode(body.code ?? null)) result = await rooms.remove(id, addressOf(req), body.code);
+    } else if (name !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code);
+    if (req.socket.destroyed) return;
+    const sent = new Promise((resolve) => { res.once('finish', resolve); res.once('close', resolve); });
+    if (result.error) refuse(req, res, result);
+    else answer(req, res, id !== null ? 200 : 201, result);
+    await sent;
+  }
+
   // Returns false when the path is not one of the API's.
   async function handleApi(req, res) {
     const pathname = String(req.url || '').split('?')[0];
@@ -295,15 +311,9 @@ export async function createGameServer(options = {}) {
 
     const body = await readPost(req, res);
     if (!body) return true;
-    let result;
-    if (deleting) {
-      result = isRoomCode(body.code ?? null) ? await rooms.remove(deleting[1], addressOf(req), body.code) : { error: 'bad' };
-    } else {
-      const name = roomName(body.name);
-      result = name !== null && isRoomCode(body.code) ? await rooms.make(name, body.code) : { error: 'bad' };
-    }
-    if (result.error) refuse(req, res, result);
-    else answer(req, res, deleting ? 200 : 201, result);
+    const work = changeRooms(req, res, body, deleting?.[1] ?? null);
+    answering.add(work);
+    try { await work; } finally { answering.delete(work); }
     return true;
   }
 
@@ -510,6 +520,13 @@ export async function createGameServer(options = {}) {
       await new Promise((resolve) => {
         try { wss.close(() => resolve()); } catch { resolve(); }
       });
+      // Rooms made or deleted are on disk now; whoever asked for it hears so.
+      let timer;
+      await Promise.race([
+        Promise.allSettled([...answering]),
+        new Promise((resolve) => { timer = setTimeout(resolve, ANSWER_TIMEOUT_MS); }),
+      ]);
+      clearTimeout(timer);
       if (httpServer.listening) {
         await new Promise((resolve) => {
           try { httpServer.close(() => resolve()); } catch { resolve(); }

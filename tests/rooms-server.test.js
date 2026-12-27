@@ -10,6 +10,7 @@ import { PROTOCOL, MAX_ROOMS, MAX_PLAYERS, FIRST_ROOM_NAME, ROOM_NAME_MAX } from
 import * as realSim from '../shared/sim.js';
 import { createGameServer } from '../server/app.js';
 import { createRooms } from '../server/rooms.js';
+import { fsyncDir } from '../server/files.js';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -132,6 +133,9 @@ function hookedFs(hook) {
   };
   return wrapped;
 }
+
+const failure = (code) => Object.assign(new Error(`${code}: it failed`), { code });
+const parent = (file) => path.basename(path.dirname(String(file)));
 
 async function writeRoom(dataDir, id, more = {}, state = null) {
   const dir = path.join(dataDir, 'rooms', id);
@@ -318,8 +322,7 @@ test('a failed write leaves no half room, whichever step fails', async (t) => {
   const dataDir = await tempDir();
   let failing = null;
   const hooked = hookedFs((name, [file]) => {
-    const own = path.dirname(path.dirname(file)) === path.join(dataDir, 'rooms') || path.dirname(file) === path.join(dataDir, 'rooms');
-    if (name === failing && own) throw new Error(`no ${name}`);
+    if (name === failing && file.startsWith(path.join(dataDir, 'making') + path.sep)) throw new Error(`no ${name}`);
   });
   const { port, logs, srv } = await start(t, { dataDir, fs: hooked });
   for (const step of ['mkdir', 'open', 'writeFile', 'sync', 'rename']) {
@@ -327,7 +330,7 @@ test('a failed write leaves no half room, whichever step fails', async (t) => {
     const res = await post(port, LIST, { name: 'Half', code: CODE });
     assert.deepEqual([res.status, res.json], [500, { error: 'save' }], step);
     assert.equal((await list(port)).length, 1, step);
-    assert.deepEqual(await fs.readdir(path.join(dataDir, 'rooms')), [], step);
+    for (const folder of ['rooms', 'making']) assert.deepEqual(await fs.readdir(path.join(dataDir, folder)), [], step);
     assert.ok(logs.at(-1).includes(`no ${step}`), logs.at(-1));
   }
   failing = null;
@@ -336,22 +339,23 @@ test('a failed write leaves no half room, whichever step fails', async (t) => {
   assert.equal((await list((await start(t, { dataDir })).port)).length, MAX_ROOMS);
 });
 
-test('a room exists for nobody before its room.json is safely in place', async (t) => {
+test('a room exists for nobody before its folder is safely in place', async (t) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   t.after(() => release()); // also when an assertion fails, or closing would wait for ever
   let id = null;
   const hooked = hookedFs(async (name, [from]) => {
-    if (name === 'rename' && from.includes('room.json')) { id = path.basename(path.dirname(from)); await gate; }
+    if (name === 'rename' && parent(from) === 'making') { id = path.basename(from); await gate; }
   });
   const { port, dataDir } = await start(t, { fs: hooked });
   const making = post(port, LIST, { name: 'Slow', code: null });
   await until(() => id, 'the writing');
   assert.equal((await list(port)).length, 1);
   assert.equal((await refusal(port, 'player-one', { room: id })).code, 'room');
-  assert.equal(await exists(dataDir, 'rooms', id, 'room.json'), false);
+  assert.equal(await exists(dataDir, 'rooms', id), false, 'a crash now leaves nothing among the rooms');
   release();
   assert.deepEqual((await making).json, { id });
+  assert.deepEqual(await readJson(dataDir, 'rooms', id, 'room.json').then((r) => r.id), id);
   assert.equal((await join(port, 'player-one', { room: id })).msg.t, 'welcome');
 });
 
@@ -393,7 +397,7 @@ test('deleting waits for a save in flight, which can neither be lost nor bring t
   let writing = 0;
   const hooked = hookedFs(async (name, [file]) => {
     if (name === 'sync' && slow && file.includes('save.json.tmp-')) { writing++; await sleep(250); writing--; }
-    if (name === 'rename' && writing && ID_RE.test(path.basename(file))) renamedWhileWriting = true;
+    if (name === 'rename' && writing && parent(file) === 'rooms') renamedWhileWriting = true;
   });
   const { port, dataDir } = await start(t, { fs: hooked });
   const id = await make(port);
@@ -452,14 +456,8 @@ test('deleting and joining at the same moment: one of them wins, never both', as
 });
 
 test('a folder that cannot be moved leaves the room as it was, playable and saved', async (t) => {
-  let full = false;
-  let moving = false;
-  const hooked = hookedFs(async (name, [file, to]) => {
-    if (full && name === 'writeFile' && file.includes('save.json')) throw new Error('disk full');
-    if (name !== 'rename' || !String(to).includes('deleted')) return;
-    moving = true;
-    await sleep(100);
-    throw new Error('no moving');
+  const hooked = hookedFs((name, [, to]) => {
+    if (name === 'rename' && String(to).includes('deleted')) throw new Error('no moving');
   });
   const { port, dataDir, srv } = await start(t, { fs: hooked });
   const id = await make(port);
@@ -469,36 +467,173 @@ test('a folder that cannot be moved leaves the room as it was, playable and save
   const c = await join(port, 'player-one', { room: id });
   c.send({ t: 'buy', id: 'shoes' });
   await until(async () => (await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet === 90, 'saving goes on');
-  // Closing the server in the middle of a delete that fails still saves what could not be saved before.
-  full = true;
-  c.send({ t: 'buy', id: 'soil' });
-  await c.until((m) => m.S?.wallet === 80);
   await c.leave();
-  await until(async () => (await list(port))[1].players === 0, 'empty');
-  moving = false;
-  const deleting = remove(port, id).catch(() => null);
-  await until(() => moving, 'the moving');
+  await srv.close();
+  assert.equal((await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet, 90);
+});
+
+test('a room whose last save fails is not deleted, and loses nothing', async (t) => {
+  let full = false;
+  let failed = 0;
+  const hooked = hookedFs(async (name, [file]) => {
+    if (!full || name !== 'writeFile' || !file.includes('save.json')) return;
+    await sleep(50);
+    failed++;
+    throw failure('ENOSPC');
+  });
+  const { port, dataDir, srv, logs } = await start(t, { fs: hooked });
+  const id = await make(port);
+  const play = async (item, wallet) => {
+    const c = await join(port, 'player-one', { room: id });
+    c.send({ t: 'buy', id: item });
+    await c.until((m) => m.S?.wallet === wallet, `${wallet} coins`);
+    await c.leave();
+    await until(async () => (await list(port))[1].players === 0, 'empty');
+  };
+  await play('shoes', 90);
+  await until(async () => (await readJson(dataDir, 'rooms', id, 'save.json')).emptySince !== null, 'saved');
+  full = true;
+  await play('soil', 80);
+  for (let i = 0; i < 2; i++) {
+    const res = await remove(port, id);
+    assert.deepEqual([res.status, res.json], [500, { error: 'save' }]);
+  }
+  assert.ok(logs.some((l) => l.includes(id) && l.includes('did not delete')), logs.join(' | '));
+  assert.equal(await exists(dataDir, 'deleted'), false);
+  assert.equal((await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet, 90, 'the last good save is still there');
+  await play('basket', 70); // still there, with the newest coins, and playable
+  // Closing the server in the middle of such a delete still saves what could not be saved before.
+  const before = failed;
+  const deleting = remove(port, id);
+  await until(() => failed > before, 'the failing save');
   full = false;
   await srv.close();
-  assert.equal((await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet, 80);
-  await deleting;
+  await deleting.catch(() => {});
+  const next = await start(t, { dataDir });
+  if ((await list(next.port)).length === 2) { // it was refused: everything is on disk
+    assert.equal((await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet, 70);
+    assert.equal((await remove(next.port, id)).status, 200);
+  }
+  const [folder] = await fs.readdir(path.join(dataDir, 'deleted'));
+  assert.equal((await readJson(dataDir, 'deleted', folder, 'save.json')).state.wallet, 70, 'deleted with its newest progress');
 });
 
 test('closing the server waits for rooms being made and deleted', async (t) => {
   const hooked = hookedFs(async (name, [from]) => {
-    if (name === 'rename' && from.includes('room.json')) await sleep(400); // so that waiting for the delete is not enough
-    if (name === 'rename' && ID_RE.test(path.basename(from))) await sleep(100);
+    if (name === 'rename' && parent(from) === 'making') await sleep(400); // so that waiting for the delete is not enough
+    if (name === 'rename' && parent(from) === 'rooms') await sleep(100);
   });
   const { port, dataDir, srv } = await start(t, { fs: hooked });
   const gone = await make(port, 'Gone');
   const pending = [remove(port, gone), post(port, LIST, { name: 'Late', code: null })].map((p) => p.catch(() => null));
-  await until(async () => (await fs.readdir(path.join(dataDir, 'rooms'))).length === 2, 'both under way');
+  await until(async () => (await fs.readdir(path.join(dataDir, 'making'))).length === 1, 'both under way');
   await srv.close();
   const left = await fs.readdir(path.join(dataDir, 'rooms'));
   assert.equal(left.length, 1);
   assert.equal((await readJson(dataDir, 'rooms', left[0], 'room.json')).name, 'Late');
   assert.equal((await fs.readdir(path.join(dataDir, 'deleted'))).length, 1);
   await Promise.all(pending);
+});
+
+test('close() waits until a making or deleting is on disk to the end, and both get their answers', async (t) => {
+  let slow = false;
+  let syncing = 0;
+  const synced = [];
+  const hooked = hookedFs(async (name, [dir]) => {
+    if (!slow || name !== 'sync' || !['rooms', 'deleted'].includes(path.basename(dir))) return;
+    syncing++;
+    await sleep(synced.length ? 50 : 1300); // longer than close() waits for answers alone
+    syncing--;
+    synced.push(path.basename(dir));
+  });
+  for (const change of ['delete', 'make']) {
+    slow = false;
+    synced.length = 0;
+    const { port, dataDir, srv } = await start(t, { fs: hooked });
+    const id = await make(port, 'Old');
+    slow = true;
+    const answer = change === 'delete' ? remove(port, id) : post(port, LIST, { name: 'New', code: null });
+    answer.catch(() => {}); // looked at below
+    await until(() => syncing, 'the syncing after the rename');
+    if (change === 'delete') assert.equal(await exists(dataDir, 'rooms', id), false, 'moved already');
+    await srv.close();
+    assert.equal(syncing, 0, `${change}: nothing goes on after close()`);
+    assert.deepEqual(synced, change === 'delete' ? ['deleted', 'rooms'] : ['rooms'], change);
+    assert.equal((await answer).status, change === 'delete' ? 200 : 201, change);
+  }
+});
+
+test('half made rooms of a crash are cleared away at the start; the first room\'s refusal comes before that', async (t) => {
+  const dataDir = await tempDir();
+  await writeRoom(dataDir, 'goodroom');
+  const half = path.join(dataDir, 'making', 'halfroom');
+  await fs.mkdir(half, { recursive: true });
+  await fs.writeFile(path.join(half, 'room.json'), JSON.stringify({ version: 1, id: 'halfroom', name: 'Half', code: null, madeAt: 1 }));
+  await fs.mkdir(path.join(dataDir, 'making', 'emptyone'));
+  await fs.mkdir(path.join(dataDir, 'save.json')); // cannot be read
+  await assert.rejects(start(t, { dataDir }), { code: 'SAVE_UNREADABLE' });
+  assert.ok(await exists(half, 'room.json'));
+  await fs.rmdir(path.join(dataDir, 'save.json'));
+  const { port, logs } = await start(t, { dataDir });
+  assert.deepEqual((await list(port)).map((r) => r.id), ['first', 'goodroom']);
+  assert.deepEqual(await fs.readdir(dataDir), ['rooms']);
+  assert.ok(!logs.some((l) => l.includes('half')), logs.join(' | '));
+  await make(port);
+  assert.deepEqual(await fs.readdir(path.join(dataDir, 'making')), []);
+});
+
+test('a folder already in rooms/ is never replaced, not even an empty one', async (t) => {
+  const taken = [];
+  const hooked = hookedFs(async (name, [file]) => { // the first two ids turn out to be taken, at the last moment
+    if (name !== 'writeFile' || !file.endsWith('room.json') || taken.length === 2) return;
+    taken.push(parent(file));
+    await fs.mkdir(path.join(path.dirname(path.dirname(path.dirname(file))), 'rooms', parent(file)));
+  });
+  const { port, dataDir } = await start(t, { fs: hooked });
+  const id = await make(port);
+  assert.equal(taken.length, 2);
+  assert.ok(!taken.includes(id));
+  for (const other of taken) assert.deepEqual(await fs.readdir(path.join(dataDir, 'rooms', other)), [], 'left as it was');
+  assert.deepEqual(await fs.readdir(path.join(dataDir, 'making')), []);
+  assert.equal((await list(port)).length, 2);
+});
+
+test('a folder that cannot be synced is logged, unless the system has no such thing', async (t) => {
+  const tried = async (stage, code, platform) => {
+    const logs = [];
+    const fail = (now) => { if (now === stage) throw failure(code); };
+    let closed = 0;
+    await fsyncDir({
+      open: async () => { fail('open'); return { sync: async () => fail('sync'), close: async () => { closed++; } }; },
+    }, '/some/folder', (kind, message) => logs.push(`${kind}: ${message}`), platform);
+    assert.equal(closed, stage === 'open' ? 0 : 1);
+    return logs.length;
+  };
+  for (const platform of ['linux', 'darwin', 'win32']) {
+    assert.equal(await tried('none', '', platform), 0);
+    for (const code of ['EINVAL', 'ENOTSUP']) assert.equal(await tried('sync', code, platform), 0, `${platform} ${code}`);
+    for (const stage of ['open', 'sync']) {
+      assert.equal(await tried(stage, 'EIO', platform), 1, `${platform} ${stage}`);
+      for (const code of ['EPERM', 'EACCES', 'EISDIR']) {
+        assert.equal(await tried(stage, code, platform), platform === 'win32' ? 0 : 1, `${platform} ${stage} ${code}`);
+      }
+    }
+  }
+  // In the server: every place that syncs a folder says so, once in a while, and goes on.
+  let broken = '';
+  const hooked = hookedFs(async (name, [dir]) => { if (name === 'sync' && broken && path.basename(dir) === broken) throw failure('EIO'); });
+  const { port, dataDir, logs } = await start(t, { fs: hooked, mono: () => 0 });
+  const failures = () => logs.filter((l) => l.startsWith('sync: ')).length;
+  broken = 'rooms';
+  const id = await make(port);
+  await make(port);
+  assert.equal(failures(), 1, `logged once, not every time: ${logs.join(' | ')}`);
+  broken = id;
+  const { port: port2, logs: logs2 } = await start(t, { fs: hooked, dataDir });
+  const c = await join(port2, 'player-one', { room: id });
+  c.send({ t: 'buy', id: 'shoes' });
+  await until(async () => (await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet === 90, 'saved all the same');
+  await until(() => logs2.some((l) => l.startsWith(`sync: room ${id}: `) && l.includes('EIO')), 'its own log line');
 });
 
 // ---------------------------------------------------------------------------
@@ -662,6 +797,54 @@ test('a room whose save cannot be read or set aside is left out; the others star
   assert.equal(await fs.readFile(path.join(dir, 'save.json'), 'utf8'), 'garbage', 'untouched');
   assert.ok((await fs.readdir(lost)).some((f) => f.startsWith('save.corrupt-')), 'the usual rescue where it is possible');
   assert.ok(logs.some((l) => l.includes('stuckone') && l.includes('set aside')), logs.join(' | '));
+});
+
+test('a passing read error loses no save and no room', async (t) => {
+  const dataDir = await tempDir();
+  await fs.writeFile(path.join(dataDir, 'save.json'), JSON.stringify({ version: 1, savedAt: Date.now(), emptySince: null, state: { wallet: 777 } }));
+  await writeRoom(dataDir, 'goodroom', {}, { wallet: 55 });
+  const failures = new Map();
+  const hooked = hookedFs((name, [file]) => {
+    if (name !== 'readFile') return;
+    const n = failures.get(file) ?? 0;
+    failures.set(file, n + 1);
+    if (n < 2) throw failure(n ? 'EMFILE' : 'EIO');
+  });
+  const { port } = await start(t, { dataDir, fs: hooked });
+  assert.equal((await join(port, 'player-one')).msg.S.wallet, 777);
+  assert.equal((await join(port, 'player-two', { room: 'goodroom' })).msg.S.wallet, 55);
+  assert.deepEqual((await fs.readdir(dataDir)).filter((f) => f.includes('corrupt')), []);
+});
+
+test('files that cannot be read stay untouched: the first room refuses to start, another is left out', async (t) => {
+  const good = JSON.stringify({ version: 1, savedAt: Date.now(), emptySince: null, state: { wallet: 777 } });
+  // Whichever of the two files it is, also when the other one is broken and would be set aside.
+  for (const [save, bak, unreadable] of [[good, good, 'save.json'], ['garbage', good, 'save.bak.json'], [null, good, 'save.bak.json']]) {
+    const dataDir = await tempDir();
+    const files = { 'save.json': save, 'save.bak.json': bak, 'save.json.tmp-1-1': 'half' };
+    for (const [name, text] of Object.entries(files)) if (text) await fs.writeFile(path.join(dataDir, name), text);
+    const before = await fs.readdir(dataDir);
+    const hooked = hookedFs((name, [file]) => { if (name === 'readFile' && path.basename(file) === unreadable) throw failure('EIO'); });
+    await assert.rejects(start(t, { dataDir, fs: hooked }), (err) => {
+      assert.equal(err.code, 'SAVE_UNREADABLE');
+      assert.ok(err.message.includes(`${unreadable} is there but could not be read (EIO`), err.message);
+      return true;
+    });
+    assert.deepEqual(await fs.readdir(dataDir), before);
+    for (const name of before) assert.equal(await fs.readFile(path.join(dataDir, name), 'utf8'), files[name]);
+  }
+  const dataDir = await tempDir();
+  const dir = await writeRoom(dataDir, 'badsaves', {}, { wallet: 66 });
+  await writeRoom(dataDir, 'badrooms', { madeAt: 2 });
+  await writeRoom(dataDir, 'goodroom', { madeAt: 3 });
+  const hooked = hookedFs((name, [file]) => {
+    if (name === 'readFile' && (file.endsWith(path.join('badsaves', 'save.json')) || file.endsWith(path.join('badrooms', 'room.json')))) throw failure('EIO');
+  });
+  const { port, logs } = await start(t, { dataDir, fs: hooked });
+  assert.deepEqual((await list(port)).map((r) => r.id), ['first', 'goodroom']);
+  for (const id of ['badsaves', 'badrooms']) assert.ok(logs.some((l) => l.includes(id) && l.includes('could not be read')), logs.join(' | '));
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['room.json', 'save.json']);
+  assert.equal((await readJson(dir, 'save.json')).state.wallet, 66);
 });
 
 test('a failing save disturbs no other room; close() saves all it can and then fails', async (t) => {

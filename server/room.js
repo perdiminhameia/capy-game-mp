@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 import { MAX_PLAYERS, UPGRADES, EMOTES } from '../shared/config.js';
+import { readPatiently, fsyncDir } from './files.js';
 
 const STEP_DT = 1 / 24;
 const MAX_CATCHUP = 5;
@@ -45,11 +46,11 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
   async function readSaveFile(file) {
     let text;
     try {
-      text = await fsp.readFile(file, 'utf8');
+      text = await readPatiently(() => fsp.readFile(file, 'utf8'));
     } catch (err) {
-      if (err && err.code === 'ENOENT') return { status: 'missing' };
-      return { status: 'corrupt' };
+      throw saveUnreadableError(file, err);
     }
+    if (text === null) return { status: 'missing' };
     let parsed;
     try {
       parsed = JSON.parse(text);
@@ -73,6 +74,16 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       'leaving all save files untouched',
     );
     err.code = 'SAVE_UNUSABLE';
+    return err;
+  }
+
+  // Not being able to read a file says nothing about what is in it.
+  function saveUnreadableError(file, cause) {
+    const err = new Error(
+      `Capybara Springs cannot start: ${path.basename(file)} is there but could not be read ` +
+      `(${cause?.message || cause}); leaving all save files untouched. Try again, or check the disk and the file's permissions`,
+    );
+    err.code = 'SAVE_UNREADABLE';
     return err;
   }
 
@@ -112,13 +123,6 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     }
   }
 
-  async function fsyncDir() {
-    try {
-      const handle = await fsp.open(dataDir, 'r');
-      try { await handle.sync(); } finally { await handle.close(); }
-    } catch {}
-  }
-
   // ---- State ---------------------------------------------------------------
   let S = null;
   let emptySince = null; // ms epoch when nobody was connected, if known
@@ -132,6 +136,27 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       log('save', `could not create data dir: ${err?.message || err}`);
     }
 
+    // Read first and touch nothing: when a file cannot be read now, all of them must still be there next time.
+    const unusable = [];
+    for (const file of [savePath, bakPath]) {
+      const res = await readSaveFile(file);
+      if (res.status === 'missing') continue;
+      if (res.status === 'ok') {
+        try {
+          S = sim.createState(res.envelope.state);
+          envelope = res.envelope;
+          if (file === bakPath) log('load', 'using backup save (save.bak.json)', { force: true });
+          break;
+        } catch (err) {
+          S = null;
+          log('load', `createState threw for ${path.basename(file)}: ${err?.message || err}`, { force: true });
+        }
+      }
+      log('load', `${path.basename(file)} is unusable`, { force: true });
+      unusable.push(file);
+    }
+    for (const file of unusable) if (!(await moveAside(file))) throw saveUnusableError(file);
+
     // Remove stale temp files left by an interrupted write.
     try {
       const entries = await fsp.readdir(dataDir);
@@ -142,27 +167,6 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       }
     } catch {}
 
-    for (const file of [savePath, bakPath]) {
-      const res = await readSaveFile(file);
-      if (res.status === 'missing') continue;
-      if (res.status === 'corrupt') {
-        log('load', `${path.basename(file)} is unusable`, { force: true });
-        if (!(await moveAside(file))) throw saveUnusableError(file);
-        continue;
-      }
-      try {
-        S = sim.createState(res.envelope.state);
-        envelope = res.envelope;
-        if (file === bakPath) log('load', 'using backup save (save.bak.json)', { force: true });
-        break;
-      } catch (err) {
-        log('load', `createState threw for ${path.basename(file)}: ${err?.message || err}`, { force: true });
-        log('load', `${path.basename(file)} is unusable`, { force: true });
-        if (!(await moveAside(file))) throw saveUnusableError(file);
-        S = null;
-        envelope = null;
-      }
-    }
     if (!S) {
       log('load', 'no usable save found; starting a new game', { force: true });
       S = sim.createState();
@@ -225,7 +229,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
         if (err?.code !== 'ENOENT') log('save-backup', `backup failed: ${err?.message || err}`);
       }
       await fsp.rename(tmpPath, savePath);
-      await fsyncDir();
+      await fsyncDir(fsp, dataDir, log);
       if (stateVersion === versionAtStart) dirty = false;
       else dirty = true;
       return true;
@@ -544,9 +548,11 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
   }
 
   // Before the folder of an empty room is moved away: last progress goes along, then nothing writes there any more.
+  // Returns false, with everything as it was, when that progress could not be saved.
   async function seal() {
-    await requestSave(); // a failure is logged; the save before it goes along
+    if (!(await requestSave())) return false;
     sealed = true;
+    return true;
   }
   function unseal() { sealed = false; }
 
