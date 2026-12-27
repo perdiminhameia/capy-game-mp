@@ -9,6 +9,8 @@ the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. 
 - **Nobody types text.** Player names come from `PLAYER_NAMES`, room names from `ROOM_NAMES` (`shared/names.js`); the server refuses others.
 - **As little data as possible.** No accounts, cookies or analytics. On disk only rooms (made-up name, progress, times): no player ids, names or network
   addresses, neither in files nor in logs. Addresses are used in memory for the limits only.
+- Outside the game (`deploy/`): one archive of the rooms a day, kept for 7 days; no access log in the proxy; system logs for a week. The hosting company sees technical data of the
+  connections. The privacy page says both.
 - There is no first room and no `data/save.json`. The public server refuses to start on a data folder that contains a `save.json` (somebody's home spring).
 
 ## Start: `node server/public.js`
