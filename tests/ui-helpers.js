@@ -17,6 +17,7 @@ export async function setup({ publicMode = false } = {}) {
   let roomCodes = { ab12cd34: '1234' };
   let lan = 'http://192.168.1.20:8377';
   let joinError = null;
+  let suppressWelcome = false;
   let forceDelete = null;
   const httpLog = [];
   const readBody = (req) => new Promise((resolve) => {
@@ -92,6 +93,7 @@ export async function setup({ publicMode = false } = {}) {
       const message = JSON.parse(bytes);
       messages.push(message);
       if (message.t === 'join') {
+        if (suppressWelcome) return;
         if (joinError) return refuse(ws, { code: joinError.code, ...(joinError.seconds !== undefined ? { seconds: joinError.seconds } : {}) });
         const room = roomsData.find((r) => r.id === (message.room || 'first'));
         if (!room) return refuse(ws, { code: 'room' });
@@ -127,6 +129,7 @@ export async function setup({ publicMode = false } = {}) {
     get roomCodes() { return roomCodes; },
     get lan() { return lan; },
     set lan(value) { lan = value; },
+    set suppressWelcome(value) { suppressWelcome = value; },
     get joinError() { return joinError; },
     set joinError(value) { joinError = value; },
     get forceDelete() { return forceDelete; },

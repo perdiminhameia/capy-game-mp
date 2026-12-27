@@ -22,7 +22,7 @@ let color = localStorage.getItem("color");
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
 let world, net, hud, pid, latest, lastFrame = 0, moved = false, frameStarted = false;
 let worldBuilt = false, hudBuilt = false;
-let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode = null;
+let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode = null, welcomeTimer = null;
 const predictor = new Predictor((m) => net.send(m));
 const interp = new Interpolator(), canvas = $("world"), input = new Input(canvas, $("stick"), $("knob"));
 $("name").value = localStorage.getItem("name") || "";
@@ -60,6 +60,7 @@ $("join").onsubmit = (e) => {
   rooms.enterFromForm();
 };
 function returnToStart(err) {
+  clearTimeout(welcomeTimer); welcomeTimer = null;
   net?.stop();
   net = null;
   pid = null;
@@ -69,7 +70,7 @@ function returnToStart(err) {
   for (const id of ["game", "sheet", "roomSheet", "celebration"]) $(id).hidden = true;
   $("start").hidden = false;
   rooms.showJoinError(err);
-  rooms.fetchRooms();
+  if (!publicMode || err.code === "room") rooms.fetchRooms(publicMode);
 }
 function startGame({ room = null, code = null } = {}) {
   if (net) return; // already on the way in: a double tap opens one connection
@@ -128,6 +129,7 @@ function startGame({ room = null, code = null } = {}) {
       return;
     }
     if (m.t === "welcome") {
+      clearTimeout(welcomeTimer); welcomeTimer = null;
       pid = m.you;
       latest = m.S;
       if (m.room) {
@@ -152,6 +154,7 @@ function startGame({ room = null, code = null } = {}) {
       interp.push(m.S, m.ev);
     }
   }, (status) => $("reconnecting").hidden = !status);
+  if (publicMode) welcomeTimer = setTimeout(() => returnToStart({ code: "timeout", room }), 10000);
   if (!frameStarted) {
     frameStarted = true;
     requestAnimationFrame(frame);
