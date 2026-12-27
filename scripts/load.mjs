@@ -14,7 +14,9 @@ const headersOf = (n) => (spread ? { 'X-Forwarded-For': `198.51.${100 + (n >> 8)
 
 const people = [];
 const refused = {};
+const lost = {}; // close codes of connections that ended too early
 let measuring = false;
+let done = false;
 for (let first = 0; first < players; first += 4) {
   const res = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headersOf(first >> 4) }, body: JSON.stringify({ name: pick(ROOM_NAMES) }) });
   const { id: room, error } = await res.json();
@@ -35,7 +37,7 @@ for (let first = 0; first < players; first += 4) {
       p.last = t;
     });
     ws.on('error', (err) => { refused[err.message] = (refused[err.message] ?? 0) + 1; });
-    ws.on('close', () => { p.closed = true; });
+    ws.on('close', (code) => { p.closed = true; if (!done) lost[code] = (lost[code] ?? 0) + 1; });
   }
   await wait(100);
 }
@@ -57,13 +59,14 @@ const before = bytes();
 measuring = true;
 await wait(seconds * 1000);
 measuring = false;
+done = true;
 clearInterval(moving);
 const at = (list, q) => { list.sort((a, b) => a - b); return Math.round(list[Math.floor(list.length * q)] ?? -1); };
 const inside = people.filter((p) => p.in && !p.closed);
 const gaps = people.flatMap((p) => p.gaps);
 const pings = people.flatMap((p) => p.pings);
 console.log(JSON.stringify({
-  asked: players, playing: inside.length, refused,
+  asked: players, playing: inside.length, refused, lost,
   snapshotsPerSecond: +(people.reduce((s, p) => s + p.snaps, 0) / seconds / Math.max(1, inside.length)).toFixed(2),
   gapMs: { median: at(gaps, 0.5), p99: at(gaps, 0.99), worst: at(gaps, 0.99999) }, pingMs: { median: at(pings, 0.5), p99: at(pings, 0.99) },
   kBPerSecondEach: +((bytes() - before) / seconds / Math.max(1, inside.length) / 1000).toFixed(1),

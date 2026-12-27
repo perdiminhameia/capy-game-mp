@@ -70,6 +70,7 @@ export async function createPublicRooms({
         const save = JSON.parse(text);
         if (!isSave(save)) return undefined;
         const { savedAt, emptySince, playedAt } = save;
+        if (playedAt !== undefined && !isFiniteNumber(playedAt)) return undefined;
         newest = Math.max(newest ?? -Infinity, isFiniteNumber(emptySince) ? emptySince : savedAt, isFiniteNumber(playedAt) ? playedAt : -Infinity);
       }
       return newest;
