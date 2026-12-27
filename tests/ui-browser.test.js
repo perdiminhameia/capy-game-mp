@@ -1,0 +1,183 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, pointer } from './ui-helpers.js';
+
+async function withClient(fn) {
+  const client = await setup();
+  try { await fn(client); assert.deepEqual(client.errors, []); }
+  finally { await client.close(); }
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('typing and join content', () => withClient(async c => {
+  await c.page.locator('#name').pressSequentially('Asda Wes');
+  assert.equal(await c.page.locator('#name').inputValue(), 'Asda Wes');
+  await c.page.locator('[aria-label="rose"]').click();
+  await c.page.locator('#join button[type=submit]').click();
+  await wait(100);
+  const join = c.messages.find(m => m.t === 'join');
+  assert.equal(join.name, 'Asda Wes');
+  assert.equal(join.color, 'rose');
+  assert.equal(join.v, 1);
+  assert.match(join.id, /^[a-f0-9]{32}$/);
+}));
+
+test('joystick moves up and stops on release', () => withClient(async c => {
+  await c.join();
+  await pointer(c.page, 'pointerdown', 180, 350);
+  await pointer(c.page, 'pointermove', 180, 300);
+  await wait(180);
+  await pointer(c.page, 'pointerup', 180, 300);
+  await wait(100);
+  const moves = c.messages.filter(m => m.t === 'move');
+  assert.ok(moves.some(m => m.moving && m.z < -4));
+  assert.equal(moves.at(-1).moving, false);
+}));
+
+test('pointercancel stops movement and a second touch does not interrupt', () => withClient(async c => {
+  await c.join();
+  await pointer(c.page, 'pointerdown', 180, 350);
+  await pointer(c.page, 'pointermove', 230, 350);
+  await pointer(c.page, 'pointerdown', 320, 620, 2, '#emote');
+  await pointer(c.page, 'pointerup', 320, 620, 2, '#emote');
+  await wait(160);
+  assert.ok(c.messages.some(m => m.t === 'move' && m.moving && m.x > 0));
+  await pointer(c.page, 'pointercancel', 230, 350);
+  await wait(100);
+  assert.equal(c.messages.filter(m => m.t === 'move').at(-1).moving, false);
+}));
+
+test('buy, confirmed drop and emote send protocol messages', () => withClient(async c => {
+  await c.join();
+  await c.page.locator('#drop').click();
+  assert.equal(c.messages.filter(m => m.t === 'drop').length, 0);
+  await c.page.locator('#drop').click();
+  await c.page.locator('#upgrades').click();
+  await c.page.locator('.buy').first().click();
+  await c.page.locator('#close').click();
+  await c.page.locator('#emote').click();
+  await c.page.locator('#emotes [aria-label=heart]').click();
+  await wait(100);
+  assert.ok(c.messages.some(m => m.t === 'drop'));
+  assert.ok(c.messages.some(m => m.t === 'buy' && m.id === 'shoes'));
+  assert.ok(c.messages.some(m => m.t === 'emote' && m.k === 'heart'));
+}));
+
+test('reconnect rejoins with the same id', () => withClient(async c => {
+  await c.join();
+  const id = c.messages.find(m => m.t === 'join').id;
+  c.socket.close();
+  await wait(700);
+  const joins = c.messages.filter(m => m.t === 'join');
+  assert.ok(joins.length >= 2);
+  assert.equal(joins.at(-1).id, id);
+}));
+
+test('mute survives reload', () => withClient(async c => {
+  await c.join();
+  await c.page.locator('#mute').click();
+  assert.equal(await c.page.evaluate(() => localStorage.getItem('muted')), '1');
+  await c.page.reload();
+  await c.page.locator('#join button[type=submit]').click();
+  assert.equal(await c.page.evaluate(() => localStorage.getItem('muted')), '1');
+  assert.ok((await c.page.locator('#mute').innerHTML()).includes('M16 9l5 6'));
+}));
+
+test('other player name is text, not markup', () => withClient(async c => {
+  await c.join();
+  c.state.players.other = { ...Object.values(c.state.players)[0], id: 'other', name: '<img src=x onerror=alert(1)>', x: 1000 };
+  c.snap();
+  await wait(250);
+  assert.equal(await c.page.locator('#names img').count(), 0);
+  assert.match(await c.page.locator('#names').textContent(), /<img src=x onerror=alert\(1\)>/);
+}));
+
+test('each event list is delivered to World.events exactly once', () => withClient(async c => {
+  await c.page.evaluate(async () => {
+    const { World } = await import('/world.js');
+    const original = World.prototype.events;
+    window.eventCalls = [];
+    World.prototype.events = function (list, view) { window.eventCalls.push(list); return original.call(this, list, view); };
+  });
+  await c.join();
+  c.snap([{ e: 'pick', item: 'orange' }]);
+  c.snap([{ e: 'collect', amount: 3 }]);
+  await wait(150);
+  assert.deepEqual(await c.page.evaluate(() => window.eventCalls.map(list => list.map(e => e.e))), [['pick'], ['collect']]);
+}));
+
+test('standing player resolves when a building appears and sends position', () => withClient(async c => {
+  await c.join();
+  const player = Object.values(c.state.players)[0];
+  player.x = 0;
+  player.z = -7;
+  // Rejoin positions the predicted player at the server position.
+  c.socket.close();
+  await wait(600);
+  const me = Object.values(c.state.players)[0];
+  // Move the client there using the welcome, then unlock a solid on top of it.
+  me.x = 0; me.z = -7;
+  c.socket.send(JSON.stringify({ t: 'welcome', v: 1, you: me.id, S: c.state, away: 0 }));
+  await wait(100);
+  c.state.unlocked.eggs = true;
+  c.snap();
+  await wait(150);
+  const pushed = c.messages.filter(m => m.t === 'move').at(-1);
+  assert.ok(pushed);
+  assert.ok(Math.hypot(pushed.x, pushed.z + 7) >= 1.14);
+  assert.equal(pushed.moving, false);
+}));
+
+test('visibility probes an open dead socket promptly and rejoins', () => withClient(async c => {
+  await c.join();
+  c.respondToPing = false;
+  await c.page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await wait(100);
+  assert.ok(c.messages.some(m => m.t === 'ping'));
+  await wait(1900);
+  assert.ok(c.messages.filter(m => m.t === 'join').length >= 2);
+}));
+
+test('guide advances on serve and collect events, not dropped items or existing wallet', () => withClient(async c => {
+  await c.join();
+  await pointer(c.page, 'pointerdown', 180, 350);
+  await pointer(c.page, 'pointermove', 180, 300);
+  await wait(100);
+  await pointer(c.page, 'pointerup', 180, 300);
+  await wait(100);
+  assert.match(await c.page.locator('#guideText').textContent(), /Bring/);
+  Object.values(c.state.players)[0].carry = [];
+  c.snap();
+  await wait(150);
+  assert.match(await c.page.locator('#guideText').textContent(), /Bring/);
+  c.snap([{ e: 'serve' }]);
+  await wait(100);
+  assert.match(await c.page.locator('#guideText').textContent(), /Collect/);
+  c.snap([{ e: 'collect' }]);
+  await wait(100);
+  assert.match(await c.page.locator('#guideText').textContent(), /pad/);
+  c.state.unlocked.tree2 = true;
+  c.snap();
+  await wait(100);
+  assert.equal(await c.page.locator('#guide').isHidden(), true);
+}));
+
+test('celebration is shown only for a done event and only once', () => withClient(async c => {
+  await c.join();
+  c.state.done = true;
+  c.snap();
+  await wait(100);
+  assert.equal(await c.page.locator('#celebration').isHidden(), true);
+  c.snap([{ e: 'done' }]);
+  await wait(100);
+  assert.equal(await c.page.locator('#celebration').isVisible(), true);
+  await c.page.locator('#keep').click();
+  c.snap([{ e: 'done' }]);
+  await wait(100);
+  assert.equal(await c.page.locator('#celebration').isHidden(), true);
+}));

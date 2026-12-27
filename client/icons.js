@@ -1,2 +1,19 @@
-const paths={sound:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c2 2 2 4 0 6m3-9c4 4 4 8 0 12"/>',mute:'<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6m0-6-5 6"/>',emote:'<circle cx="12" cy="12" r="9"/><path d="M8 14c2 3 6 3 8 0M8 9h.01M16 9h.01"/>',upgrade:'<path d="M12 3v18M5 10l7-7 7 7M5 21h14"/>',heart:'<path d="M12 20S3 15 3 9c0-5 6-6 9-2 3-4 9-3 9 2 0 6-9 11-9 11z"/>',wave:'<path d="M7 12V5a2 2 0 014 0v5-7a2 2 0 014 0v7-5a2 2 0 014 0v9c0 4-3 7-7 7-3 0-5-2-7-5L3 13c-1-2 1-3 3-1l2 2"/>',laugh:'<circle cx="12" cy="12" r="9"/><path d="M7 9l2-1 2 1m2 0 2-1 2 1M8 14h8c0 4-8 4-8 0z"/>'};
-export function icon(name){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.upgrade}</svg>`}
+const paths = {
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c2 2 2 4 0 6m3-9c4 4 4 8 0 12"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6m0-6-5 6"/>',
+  emote: '<circle cx="12" cy="12" r="9"/><path d="M8 14c2 3 6 3 8 0M8 9h.01M16 9h.01"/>',
+  upgrade: '<path d="M12 3v18M5 10l7-7 7 7M5 21h14"/>',
+  heart: '<path d="M12 20S3 15 3 9c0-5 6-6 9-2 3-4 9-3 9 2 0 6-9 11-9 11z"/>',
+  wave: '<path d="M7 12V5a2 2 0 014 0v5-7a2 2 0 014 0v7-5a2 2 0 014 0v9c0 4-3 7-7 7-3 0-5-2-7-5L3 13c-1-2 1-3 3-1l2 2"/>',
+  laugh: '<circle cx="12" cy="12" r="9"/><path d="M7 9l2-1 2 1m2 0 2-1 2 1M8 14h8c0 4-8 4-8 0z"/>',
+  shoes: '<path d="M4 8l5-2 3 6 7 2c2 1 2 4 0 4H5c-2 0-3-2-2-4zM8 10l3-1M4 18v2h16v-2"/>',
+  basket: '<path d="M3 10h18l-2 9H5zM7 10l5-6 5 6M8 13v3m4-3v3m4-3v3"/>',
+  soil: '<path d="M12 20V10m0 5C5 15 4 11 4 8c5 0 8 2 8 7zm0-3c0-5 3-7 8-7 0 4-2 7-8 7zM5 20h14"/>',
+  machines: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="7"/>',
+  service: '<path d="M12 20S3 15 3 9c0-5 6-6 9-2 3-4 9-3 9 2 0 6-9 11-9 11z"/><path d="M8 11h.01M16 11h.01M9 14c2 2 4 2 6 0"/>',
+  helpers: '<circle cx="12" cy="14" r="6"/><circle cx="6" cy="5" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="18" cy="5" r="2"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9h5a2 2 0 010 4h-4a2 2 0 000 4h5"/>',
+};
+export function icon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.upgrade}</svg>`;
+}

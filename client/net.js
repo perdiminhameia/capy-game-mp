@@ -1,2 +1,67 @@
-import {PROTOCOL} from '/shared/config.js';
-export class Net{constructor(join,onMessage,onStatus){this.join=join;this.onMessage=onMessage;this.onStatus=onStatus;this.delay=250;this.connect();this.ping=setInterval(()=>{if(document.hidden)return;if(this.ws?.readyState===1){if(this.lastPong&&Date.now()-this.lastPong>12000)this.ws.close();else this.send({t:'ping',n:Date.now()})}else if(!this.timer)this.connect()},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&this.ws?.readyState!==1&&!this.timer)this.connect()})}connect(){clearTimeout(this.timer);this.timer=null;const ws=this.ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);ws.onopen=()=>{this.lastPong=Date.now();this.send({t:'join',v:PROTOCOL,...this.join})};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.t==='pong')this.lastPong=Date.now();if(m.t==='welcome'){this.delay=250;this.onStatus(false)}if(m.t==='err'&&(m.code==='full'||m.code==='version'))this.stopped=true;this.onMessage(m)};ws.onclose=()=>{if(this.ws!==ws||this.stopped)return;this.onStatus(true);this.timer=setTimeout(()=>this.connect(),this.delay);this.delay=Math.min(3000,this.delay*2)}}send(m){if(this.ws?.readyState===1)this.ws.send(JSON.stringify(m))}}
+import { PROTOCOL } from '/shared/config.js';
+
+export class Net {
+  constructor(join, onMessage, onStatus) {
+    this.join = join;
+    this.onMessage = onMessage;
+    this.onStatus = onStatus;
+    this.delay = 250;
+    this.sequence = 0;
+    this.connect();
+    this.interval = setInterval(() => {
+      if (!document.hidden && this.ws?.readyState === 1 && !this.probeTimer) this.probe();
+      else if (!document.hidden && this.ws?.readyState !== 1 && !this.timer) this.connect();
+    }, 4000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearTimeout(this.probeTimer);
+        this.probeTimer = null;
+      } else if (this.ws?.readyState === 1) {
+        this.probe();
+      } else if (!this.timer) {
+        this.connect();
+      }
+    });
+  }
+  probe() {
+    clearTimeout(this.probeTimer);
+    const ws = this.ws;
+    const n = ++this.sequence;
+    this.pendingProbe = n;
+    this.send({ t: 'ping', n });
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      if (!document.hidden && this.ws === ws && this.pendingProbe === n) ws.close();
+    }, 1500);
+  }
+  connect() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    if (this.stopped || this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState === WebSocket.OPEN) return;
+    const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => this.send({ t: 'join', v: PROTOCOL, ...this.join });
+    ws.onmessage = e => {
+      let message;
+      try { message = JSON.parse(e.data); } catch { return; }
+      if (message.t === 'pong' && message.n === this.pendingProbe) {
+        this.pendingProbe = null;
+        clearTimeout(this.probeTimer);
+        this.probeTimer = null;
+      }
+      if (message.t === 'welcome') { this.delay = 250; this.onStatus(false); }
+      if (message.t === 'err' && (message.code === 'full' || message.code === 'version')) this.stopped = true;
+      this.onMessage(message);
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws || this.stopped) return;
+      clearTimeout(this.probeTimer);
+      this.probeTimer = null;
+      this.onStatus(true);
+      this.timer = setTimeout(() => this.connect(), this.delay);
+      this.delay = Math.min(3000, this.delay * 2);
+    };
+  }
+  send(message) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+  }
+}
