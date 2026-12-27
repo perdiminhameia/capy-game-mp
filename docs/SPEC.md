@@ -69,13 +69,44 @@ Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
+## Rooms
+Up to `MAX_ROOMS` (5) rooms; each is a spring of its own (coins, progress, save) for up to `MAX_PLAYERS` (4) players.
+A room is open, or locked with a code of exactly 4 digits. Rooms stay until somebody deletes them.
+- The first room (id `first`, name `FIRST_ROOM_NAME`) always exists, is open, counts as one of the five and cannot be
+  deleted. Its save stays at `data/save.json`, where it was before there were rooms.
+- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt}`, written
+  safely before the room exists for anybody, and its own `save.json` and `save.bak.json`, handled exactly like the first.
+  Ids are made by the server (8 characters a-z0-9). Folders whose `room.json` is missing or unusable are left alone, logged
+  and not counted.
+- Deleting needs an empty room (nobody connected) and, if it is locked, its code. The folder is moved to
+  `data/deleted/<id>-<time>/`, never erased.
+- Wrong codes: after 5 in a row for one room from one network address, every further try there (also a right one) is refused
+  for 30 s, doubling with each further wrong try up to 10 min. Joining and deleting count together; a right code resets it.
+  A missing code (none sent) is refused but not counted.
+- One phone plays in one room: the same player id joining anywhere replaces its old socket, also in another room.
+- Rooms simulate and save independently: trouble in one never reaches another.
+- An invitation is `<base>/?room=<id>` plus `&code=<code>` when locked: whoever has the link can enter. `<base>` is the page's own
+  origin, or `lan` from the welcome when the page was opened as localhost or 127.x.
+
+## HTTP API (JSON; everything else on HTTP is the client's files)
+`GET /api/rooms` → 200 `{max, rooms: [{id, name, locked, players, places, first}]}` the first room first, then by `madeAt`; never the codes
+`POST /api/rooms` `{name, code: null | '1234'}` → 201 `{id}` · 409 `{error:'max'}`
+`POST /api/rooms/<id>/delete` `{code?}` → 200 `{}` · 404 `{error:'room'}` · 403 `{error:'code'}` · 429 `{error:'wait', seconds}` · 409 `{error:'busy'}` somebody
+is inside · 403 `{error:'first'}`
+Names are trimmed, 1 to `ROOM_NAME_MAX` (20) characters, without control characters; two rooms may share a name. Anything malformed: 400 `{error:'bad'}`;
+a POST must be `application/json`, at most 1 KB, and its `Origin`, if sent, must match `Host` (403 `{error:'origin'}`). Failed writes: 500 `{error:'save'}` and no
+room left behind. All answers `Cache-Control: no-store`.
+
 ## Protocol (WebSocket `/ws`, JSON text; task SRV)
 Client → server
-`{t:'join', v, id, name, color}` id: random, kept in localStorage; the same id reconnecting replaces the old socket
+`{t:'join', v, id, name, color, room, code}` id: random, kept in localStorage; the same id reconnecting replaces the old socket;
+room: a room's id, left out: the first room; code: needed when locked, otherwise ignored
 `{t:'move', x, z, ry, moving}` up to 20/s · `{t:'buy', id}` · `{t:'drop'}` · `{t:'emote', k}` · `{t:'ping', n}`
 Server → client
-`{t:'welcome', v, you, S, away}` away: coins earned while nobody played (0 if none) · `{t:'snap', S, ev}` 12/s · `{t:'pong', n}`
-`{t:'err', code}` code: 'version' | 'full' | 'bad'
+`{t:'welcome', v, you, S, away, room: {id, name, code}, lan}` away: coins earned while nobody played (0 if none); code: null when open;
+lan: `http://<address>:<port>` for other phones, or null · `{t:'snap', S, ev}` 12/s · `{t:'pong', n}`
+`{t:'err', code}` code: 'version' | 'full' | 'bad' | 'room' (no such room) | 'code' (wrong or missing) | 'wait' (with `seconds`). After all but 'bad' the
+server closes the socket.
 The simulation steps at 24 Hz and pauses while nobody is connected.
 
 ## `client/world.js` (task 3D)
@@ -94,4 +125,7 @@ Everything placed in the world is drawn by World, including guests' order bubble
 coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are DOM (task UI).
 
 ## Client shell (task UI)
-index.html, style.css, main.js, net.js, input.js, hud.js, audio.js. `tests/fixtures.js` has ready-made views.
+index.html, style.css, main.js, net.js, rooms.js, input.js, hud.js, audio.js. `tests/fixtures.js` has ready-made views.
+- `rooms.js`: the room list of the start screen, making and deleting rooms, and the invitation. An invitation link offers its room first.
+- localStorage: `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
+- "Invite" opens `https://wa.me/?text=…`: the only address outside the game, and only when somebody taps it.

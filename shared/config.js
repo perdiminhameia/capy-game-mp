@@ -1,7 +1,10 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-export const PROTOCOL = 2;                    // raise it when pages opened before an update must reload
-export const MAX_PLAYERS = 4;
+export const PROTOCOL = 3;                    // raise it when pages opened before an update must reload
+export const MAX_PLAYERS = 4;                 // in one room
+export const MAX_ROOMS = 5;
+export const FIRST_ROOM_NAME = 'First spring';
+export const ROOM_NAME_MAX = 20;
 export const WORLD = { minX: -8, maxX: 8, minZ: -17, maxZ: 11.5 };
 export const GATE = { x: 0, z: 14 };          // guests appear and leave here, outside the walkable area
 export const SPAWN = { x: 0, z: -4 };         // players start here
