@@ -762,3 +762,31 @@ input:focus {
 @media (max-height: 500px) {
   .hero { display: none; }
 }
+
+.public-only { display: none; }
+html[data-mode="public"] .public-only { display: block; }
+html[data-mode="public"] .home-only, html[data-mode="public"] #roomsSection, html[data-mode="public"] #codePrompt, html[data-mode="public"] #newRoomPanel, html[data-mode="public"] #deleteConfirm { display: none !important; }
+.privacy-link { padding: 14px 0; text-align: center; color: #62432f; }
+#madeUpName { font-weight: bold; }
+.public-room-row { display: flex; gap: 8px; margin: 8px 0; }
+.public-room-row button { min-height: 44px; }
+.public-room-row button:first-child { flex: 1; }
+body:has(> main) { display: block; overflow: auto; background: #f5ead4; color: #493529; }
+body > main { max-width: 620px; margin: auto; padding: 28px 24px 60px; line-height: 1.6; }
+body > main h1 { font-size: 1.8rem; }
+body > main h2 { font-size: 1.25rem; margin-top: 1.5em; }
+body > main a { color: #62432f; display: inline-block; padding: 14px 0; }
+.public-room-row button:first-child { width: auto; min-width: 0; flex: 1 1 auto; }
+.public-room-row button:last-child { width: 48px; flex: 0 0 48px; }
+html[data-mode="public"] .color { width: 44px; height: 44px; }
+html:has(body > main) { height: auto; min-height: 100%; overflow: auto; touch-action: pan-y; }
+body:has(> main) { height: auto; min-height: 100vh; touch-action: pan-y; user-select: text; -webkit-user-select: text; }
+body > main p { color: #624d3e; font-size: 16px; }
+html[data-mode="public"] #colors { flex-wrap: wrap; justify-content: center; gap: 5px; }
+html[data-mode="public"] .color { flex: 0 0 44px; }
+@media (max-width: 340px) {
+  html[data-mode="public"] #start .card { padding: 14px; }
+  html[data-mode="public"] #start .hero { width: 64px; }
+  html[data-mode="public"] #start label { margin-top: 10px; }
+  html[data-mode="public"] #start .intro { margin: 6px 0; }
+}

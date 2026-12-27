@@ -35,8 +35,9 @@
 <em>Springs</em>
 </h1>
 <p class="intro">Cuidem juntos de uma fonte termal.</p>
-<label for="name">SEU NOME</label>
-<input id="name" maxlength="12" required autocomplete="nickname" placeholder="Seu nome">
+<label for="name" class="home-only">SEU NOME</label>
+<input class="home-only" id="name" maxlength="12" required autocomplete="nickname" placeholder="Seu nome">
+<div id="publicName" class="public-only"><label>SEU NOME DE BRINCADEIRA</label><p id="madeUpName"></p><button id="anotherName" class="secondary" type="button">Trocar nome</button></div>
 <label>ESCOLHA SUA CAPIVARA</label>
 <div id="colors">
 </div>
@@ -46,6 +47,8 @@
 </p>
 <button id="play" class="primary play-button" type="submit">Jogar
 </button>
+<div id="publicRooms" class="public-only"></div>
+<a class="public-only privacy-link" href="/privacidade">Para mães, pais e responsáveis</a>
 <div id="roomsSection">
 <label>SALAS</label>
 <div id="roomList">
@@ -180,7 +183,7 @@
 </h2>
 <p id="errorText">
 </p>
-<button class="primary" onclick="location.reload()">Recarregar</button>
+<button class="primary" id="reload">Recarregar</button>
 </div>
 </div>
 <script type="module" src="/main.js">

@@ -7,6 +7,16 @@ import { Interpolator } from "./interp.js";
 import { HUD } from "./hud.js";
 import { Audio } from "./audio.js";
 import { Rooms } from "./rooms.js";
+import { PublicRooms } from "./public-rooms.js";
+const publicMode = document.documentElement.dataset.mode === "public";
+if (publicMode) {
+  document.getElementById("name").required = false;
+  try { localStorage.getItem("id"); localStorage.setItem("storageCheck", "1"); localStorage.removeItem("storageCheck"); } catch {
+    const data = new Map();
+    Object.defineProperty(window, "localStorage", { value: { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) } });
+  }
+}
+document.getElementById("reload").onclick = () => location.reload();
 const $ = (id) => document.getElementById(id), audio = new Audio();
 let color = localStorage.getItem("color");
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -44,7 +54,7 @@ function resize() {
   world?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
 }
 window.addEventListener("resize", resize);
-const rooms = new Rooms({ onEnter: ({ id, code }) => startGame({ room: id, code }) });
+const rooms = new (publicMode ? PublicRooms : Rooms)({ onEnter: ({ id, code }) => startGame({ room: id, code }) });
 $("join").onsubmit = (e) => {
   e.preventDefault();
   rooms.enterFromForm();
@@ -65,7 +75,7 @@ function startGame({ room = null, code = null } = {}) {
   if (net) return; // already on the way in: a double tap opens one connection
   attemptedRoom = room || null;
   attemptedCode = code || null;
-  const name = $("name").value.trim().slice(0, 12);
+  const name = publicMode ? rooms.playerName() : $("name").value.trim().slice(0, 12);
   if (!name) {
     $("name").focus();
     return;
@@ -108,6 +118,7 @@ function startGame({ room = null, code = null } = {}) {
   if (code) join.code = code;
   net = new Net(join, (m) => {
     if (m.t === "err") {
+      if (m.code === "crowded") returnToStart({ code: "crowded", room });
       if (m.code === "full") returnToStart({ code: "full", room });
       if (m.code === "room") returnToStart({ code: "room", room });
       if (m.code === "code") returnToStart({ code: "code", room });
@@ -121,6 +132,7 @@ function startGame({ room = null, code = null } = {}) {
       latest = m.S;
       if (m.room) {
         currentRoom = m.room;
+        if (publicMode) rooms.remember(m.room);
         currentLan = m.lan ?? null;
         try { localStorage.setItem("room", JSON.stringify({ id: m.room.id, code: m.room.code ?? null })); } catch {}
       } else {
