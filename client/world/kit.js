@@ -6,6 +6,8 @@ import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 const cache = new Map();
 const memo = (key, make) => { let g = cache.get(key); if (!g) cache.set(key, (g = make())); return g; };
 export const clearKit = () => cache.clear();   // the primitives are only needed while modelling
+let fine = 1;
+export const setFineness = (k) => { fine = k; };   // more facets for close-up art (scripts/shot-art.mjs); the game stays at 1
 
 const weld = (g) => {
   g.deleteAttribute('uv'); g.deleteAttribute('normal');
@@ -14,6 +16,7 @@ const weld = (g) => {
 
 // Superellipsoid: n = 2 is a ball, 4 a soft box. `f(v)` may reshape the vertices (then nothing is shared).
 export function blob(rx, ry = rx, rz = rx, { n = 2, w = 12, h = 8, f } = {}) {
+  w = Math.round(w * fine); h = Math.round(h * fine);
   const make = () => {
     const g = new THREE.SphereGeometry(1, w, h), p = g.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
@@ -49,10 +52,10 @@ function softBox(hw, hh, hd, r) {
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri(id(0, x, y, z), id(1, y, z, x), id(2, z, x, y));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
-export const cyl = (rt, rb, h, seg = 10, open = false) => memo(`c${rt},${rb},${h},${seg},${open}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open));
+export const cyl = (rt, rb, h, seg = 10, open = false) => memo(`c${rt},${rb},${h},${seg},${open},${fine}`, () => new THREE.CylinderGeometry(rt, rb, h, seg * fine, 1, open));
 export const disc = (r, seg = 10) => memo(`d${r},${seg}`, () => new THREE.CircleGeometry(r, seg));
-export const torus = (r, t, seg = 14, tube = 5, arc = Math.PI * 2) => memo(`t${r},${t},${seg},${tube},${arc}`, () => new THREE.TorusGeometry(r, t, tube, seg, arc));
-export const lathe = (pts, seg = 12) => memo(`l${pts},${seg}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg));
+export const torus = (r, t, seg = 14, tube = 5, arc = Math.PI * 2) => memo(`t${r},${t},${seg},${tube},${arc},${fine}`, () => new THREE.TorusGeometry(r, t, tube * fine, seg * fine, arc));
+export const lathe = (pts, seg = 12) => memo(`l${pts},${seg},${fine}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg * fine));
 export const plane = (w, h) => memo(`p${w},${h}`, () => new THREE.PlaneGeometry(w, h));
 export const roundShape = (hw, hd, r) => {
   const s = new THREE.Shape();

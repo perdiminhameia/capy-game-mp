@@ -14,7 +14,7 @@ void rig(inout vec3 p, inout vec3 n) {
   else if (b < 4.5) { float d = b < 3.5 ? 1. : -1.; R = rigX(mix(-d * s * .6 * iAnim.y, -2.75, iAnim.z)) * rigZ(d * .12 * (1. - iAnim.z)); }
   else if (b < 5.5 || b > 11.5) {
     if (b > 12.5) p = v + (p - v) * step(.5, iMisc.x);
-    else if (b > 11.5) p.y = v.y + (p.y - v.y) * (iMisc.x > .5 ? 0. : 1. - iMisc.x * 1.9);
+    else if (b > 11.5) { if (iMisc.x > .5) p = v; else p.y = v.y + (p.y - v.y) * (1. - iMisc.x * 1.9); }
     v = vec3(0., .85, 0.); R = rigY(iMisc.y) * rigX(iAnim.w) * rigZ(s * .05 * iAnim.y);
   }
   else if (b < 6.5) R = rigY(sin(uTime * 3. + iAnim.x) * .35);
