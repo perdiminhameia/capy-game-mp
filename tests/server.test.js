@@ -1388,6 +1388,22 @@ test('real server/server.js child: SIGHUP saves and exits 0', async (t) => {
   }
 });
 
+test('real server/server.js child: the welcome names the first address printed for phones', async (t) => {
+  const root = await copyProject(t);
+  const entry = spawnServer(root, { PORT: '0' });
+  try {
+    const port = await waitForPort(entry);
+    await sleep(100); // the addresses are printed right after the port
+    const printed = entry.output().match(/phone \(same Wi-Fi\): (http:\/\/[\d.]+:\d+)\//);
+    const c = await joinClient(port, { id: 'player-one' });
+    assert.equal(c.msg.lan, printed ? printed[1] : null);
+    if (printed) assert.ok(printed[1].endsWith(`:${port}`));
+    await closeWs(c.ws);
+  } finally {
+    killChild(entry.child);
+  }
+});
+
 test('real server/server.js child: port already in use prints one friendly line, exits 1', async (t) => {
   const root = await copyProject(t);
   const first = spawnServer(root, { PORT: '0' });
