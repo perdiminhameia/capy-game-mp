@@ -56,9 +56,9 @@ test('server clamps invalid moves, accumulated speed, same-frame packets, world 
   const prev = pos(p);
   for (let i = 0; i < 500; i++) movePlayer(S, p.id, target);
   assert.deepEqual(pos(p), prev);
-  run(S, 1);
-  movePlayer(S, p.id, target);
-  assert.ok(distance(p, prev) <= playerSpeed(S) * 0.125 + 1e-8);
+  run(S, 30);
+  movePlayer(S, p.id, { ...target, x: 1000 });
+  assert.ok(distance(p, prev) <= playerSpeed(S) + 1e-8, 'standing still does not save up unlimited steps');
   for (let i = 0; i < 100; i++) { run(S, dt); movePlayer(S, p.id, target); }
   assert.ok(p.x < WORLD.maxX && p.x > WORLD.maxX - 1);
   run(S, 0.26);
@@ -226,7 +226,7 @@ test('two different pads hold, pour whole coins, keep partial payments, and a ne
   assert.equal(T.sources.tree3.n, STATIONS.tree3.max);
   assert.ok(distance(padPlayer, UNLOCKS.tree3.pad) > PAD_RADIUS);
   assert.ok(distance(padPlayer, resolve(T, padPlayer.x, padPlayer.z)) < 1e-8);
-  assert.ok(ev.filter(e => e.e === 'pour').length <= 14);
+  for (const id of pids) assert.ok(ev.filter(e => e.e === 'pour' && e.pid === id).length <= 14, id);
   assert.equal(sumCoins(T), T.earned);
   checkEvents(ev);
 });
@@ -475,4 +475,37 @@ test('guests find the shore in every reachable layout, including while a pool ap
   }
   assert.equal(S.unlocked.poolC, true);
   assert.equal(walker.st, 'wait');
+});
+
+test('a player walking through a 0.4 s network stall is not left behind and keeps walking', () => {
+  const S = createState(), p = player(S);
+  let x = SPAWN.x;
+  const late = [];
+  for (let i = 0; i < 24; i++) {
+    run(S, dt);
+    x += playerSpeed(S) * dt * 0.98;
+    late.push({ x, z: SPAWN.z, ry: 1.57, moving: true });
+    if (i >= 6 && i < 16) continue; // stalled: everything arrives at once afterwards
+    for (const m of late.splice(0)) movePlayer(S, p.id, m);
+    assert.equal(p.moving, true);
+  }
+  assert.ok(Math.abs(p.x - x) < 0.02, `server ${p.x}, client ${x}`);
+});
+
+test('three players: everyone who pours gets pour events', () => {
+  const S = createState({ wallet: 5000, unlocked: { tree2: true, poolB: true, juicer: true } });
+  player(S, 'p1', UNLOCKS.tree3.pad); player(S, 'p2', UNLOCKS.otter.pad); player(S, 'p3', { x: 0, z: 9 });
+  const ev = run(S, 1.2).filter(e => e.e === 'pour');
+  for (const id of ['p1', 'p2']) assert.ok(ev.filter(e => e.pid === id).length >= 3, id);
+});
+
+test('every helper of a team works, and their events say where things went', () => {
+  const S = createState({ wallet: 0, unlocked: allUnlocked });
+  const ev = run(S, 240, rngOf(5));
+  checkEvents(ev);
+  for (const h of S.helpers) {
+    const own = ev.filter(e => e.hid === h.id);
+    assert.ok(own.some(e => e.e === { cashier: 'collect', picker: 'put', waiter: 'serve' }[h.role]), h.id);
+  }
+  assert.ok(ev.filter(e => e.e === 'put').every(e => STATIONS[e.to]?.type === 'machine'));
 });

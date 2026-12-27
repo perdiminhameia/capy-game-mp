@@ -64,7 +64,7 @@ Rules
   products (and oranges) to guests. They never block or get stuck, and never idle when their job has work.
 Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
-`made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s) `done{}` `join{pid,name}` `leave{pid,name}`
+`made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
 ## Protocol (WebSocket `/ws`, JSON text; task SRV)
 Client → server
@@ -82,7 +82,8 @@ class World {
   setLocal(pid)                       // whom the camera follows
   resize(cssWidth, cssHeight, dpr)
   render(V, dt)                       // V: a view of S, already interpolated, the local player already predicted
-  events(list, V)                     // visual effects for simulation events
+  events(list, V)                     // visual effects for simulation events; just before render(V) of the same V
+  reset()                             // on every welcome: forget effects and smoothing of the previous view
   screenOf(x, y, z) → {x, y, visible} // CSS pixels
 }
 ```

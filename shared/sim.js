@@ -11,6 +11,7 @@ const MAX_STEP = 2 * 60 * 60;
 const MAX_SAVED_TIME = 1e9;
 const TOUCH = 0.18;
 const PAD_HOLD = 0.35;
+const MOVE_CREDIT = 1;         // seconds of walking a player may catch up after a network stall
 const MOOD_TIME = 45;
 const GUEST_SPEED = 6.4;
 const ARRIVAL_SPACING = 0.80;
@@ -48,7 +49,7 @@ export function createState(saved) {
     time: number(own(saved, 'time'), MAX_SAVED_TIME), wallet: count(own(saved, 'wallet')), earned: count(own(saved, 'earned')),
     unlocked: {}, pads: {}, upgrades: {}, players: Object.create(null), helpers: [], guests: [],
     sources: {}, machines: {}, piles: {}, done: false,
-    _events: [], _arrival: 0.1, _first: true, _guestId: 0, _lastPour: -Infinity, _nav: null, _padRotation: 0,
+    _events: [], _arrival: 0.1, _first: true, _guestId: 0, _nav: null, _padRotation: 0,
   };
   const unlocked = own(saved, 'unlocked'), pads = own(saved, 'pads');
   // Topological order in config. A complete visible payment also recovers an interrupted unlock.
@@ -93,7 +94,7 @@ export function addPlayer(S, player) {
   const color = COLORS.includes(player.color) ? player.color : COLORS[0];
   const { x, z } = resolve(S, SPAWN.x, SPAWN.z);
   const p = { id, name, color, x, z, ry: 0, moving: false, carry: [], emote: null,
-    _credit: 0, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null };
+    _credit: 0, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
   S.players[id] = p;
   event(S, 'join', p, { pid: id, name });
 }
@@ -112,14 +113,14 @@ export function movePlayer(S, id, input) {
   const z = Math.max(WORLD.minZ, Math.min(WORLD.maxZ, input.z));
   const dx = x - p.x, dz = z - p.z;
   const len = Math.hypot(dx, dz), speed = playerSpeed(S);
-  const credit = number(p._credit + (S.time - p._moveTime), 0.125);
+  const credit = number(p._credit + (S.time - p._moveTime), MOVE_CREDIT);
   const travel = Math.min(credit, len / speed);
   p._moveTime = p._lastMotion = S.time;
-  // Fractional unused time absorbs the 20Hz network / 24Hz simulation phase difference.
+  // Unused time stays available: packets arrive late and in bursts.
   p._credit = credit - travel;
   if (travel > 0 && len > EPS) Object.assign(p, walk(S, p, point(dx / len, dz / len), speed, travel));
   p.ry = input.ry % (2 * Math.PI);
-  p.moving = input.moving === true && travel > EPS;
+  p.moving = input.moving === true;
 }
 
 export function buyUpgrade(S, id) {
@@ -278,9 +279,9 @@ function payPad(S, p, dt) {
   if (!paid) return;
   S.wallet -= paid;
   S.pads[id] = (S.pads[id] || 0) + paid;
-  if (S.time - S._lastPour >= 1 / 8 - EPS) {
+  if (S.time - p._lastPour >= 1 / 8 - EPS) { // per player: everyone sees their own coins fly
     event(S, 'pour', u.pad, { id, pid: p.id });
-    S._lastPour = S.time;
+    p._lastPour = S.time;
   }
   if (paid === room) unlock(S, id);
 }
