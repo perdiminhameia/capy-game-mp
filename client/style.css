@@ -803,4 +803,4 @@ html[data-mode="public"] #start .eyebrow { margin: 3px 0; }
 html[data-mode="public"] #start h1 { margin: 3px 0; }
 html[data-mode="public"] #roomMessage, html[data-mode="public"] #inviteText { margin: 4px 0; }
 html[data-mode="public"] #play { margin-top: 8px; }
-html[data-mode="public"] .privacy-link { padding: 8px 0; }
+html[data-mode="public"] .privacy-link { padding: 12px 0; min-height: 44px; box-sizing: border-box; }

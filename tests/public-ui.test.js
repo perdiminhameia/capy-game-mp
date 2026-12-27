@@ -116,12 +116,54 @@ test('new room name is shown and can be changed; a refused new room is remembere
 test('tap on invitation does not wait for lookup and never creates another room', async () => {
   const t = await setup({ publicMode: true });
   try {
-    await t.page.route('**/api/rooms/find', async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue().catch(() => {}); });
+    await t.page.route('**/api/rooms/find', () => {});
     await t.page.goto(new URL(`/?room=${first.id}`, t.page.url()).href);
     await t.page.locator('#play').click();
     await t.page.waitForFunction(() => document.querySelector('#roomMessage').textContent.includes('não existe'));
     assert.equal(t.messages.find(m => m.t === 'join').room, first.id);
     assert.equal(t.httpLog.filter(x => x.url === '/api/rooms').length, 0);
+  } finally { await t.close(); }
+});
+
+test('what the server says stays: an update, a full room and a room that is gone, also while lookups fail', async () => {
+  const t = await setup({ publicMode: true });
+  try {
+    t.setRooms([first, second]);
+    await t.page.route('**/api/rooms/find', route => route.abort());
+    await t.page.evaluate(rooms => localStorage.setItem('myRooms', JSON.stringify(rooms)), [first, second]);
+    await t.page.reload();
+    await t.page.waitForFunction(() => document.querySelector('#roomMessage').textContent.includes('procurar'));
+    const tap = async (code, text) => {
+      t.joinError = { code };
+      await t.page.locator('#play').click();
+      await t.page.waitForFunction(x => document.querySelector('#roomMessage').textContent.includes(x), text);
+    };
+    await tap('full', 'está cheia');
+    await t.page.waitForTimeout(6000); // the next lookup has failed meanwhile
+    assert.match(await t.page.locator('#roomMessage').innerText(), /está cheia/);
+    await tap('room', 'não existe mais');
+    assert.deepEqual(await t.page.evaluate(() => JSON.parse(localStorage.getItem('myRooms')).map(r => r.id)), [second.id]);
+    t.joinError = { code: 'version' };
+    await t.page.locator('#play').click();
+    await t.page.waitForSelector('#error:visible');
+    await t.page.waitForTimeout(10500);
+    assert.match(await t.page.locator('#errorTitle').innerText(), /atualizado/);
+    assert.equal(await t.page.locator('#error').isVisible(), true);
+  } finally { await t.close(); }
+});
+
+test('from an invitation to another room and back', async () => {
+  const t = await setup({ publicMode: true });
+  try {
+    t.setRooms([first]);
+    await t.page.goto(new URL(`/?room=${first.id}`, t.page.url()).href);
+    await t.page.waitForFunction(() => document.querySelector('#play').textContent.includes('Lua'));
+    await t.page.getByRole('button', { name: 'Começar outra sala' }).click();
+    assert.equal(await t.page.locator('#inviteText').isVisible(), false);
+    assert.equal((await t.page.locator('#play').innerText()).trim(), 'Começar a jogar');
+    await t.page.getByRole('button', { name: 'Voltar' }).click();
+    assert.match(await t.page.locator('#inviteText').innerText(), /Lua/);
+    assert.match(await t.page.locator('#play').innerText(), /Lua/);
   } finally { await t.close(); }
 });
 
@@ -216,6 +258,7 @@ test('public screens fit and are photographed on both phone sizes', async () => 
       });
       assert.ok(geometry.play.top >= geometry.card.top && geometry.play.bottom <= geometry.card.bottom, JSON.stringify(geometry));
       assert.ok(geometry.colors.every(c => c.width >= 44 && c.height >= 44));
+      assert.ok((await t.page.locator('.privacy-link').boundingBox()).height >= 44);
       assert.deepEqual([...new Set(geometry.colors.map(c => Math.round(c.y)))].map(y => geometry.colors.filter(c => Math.round(c.y) === y).length), [3, 3]);
     };
     for (const [size, width, height] of [['320', 320, 568], ['375', 375, 667]]) {

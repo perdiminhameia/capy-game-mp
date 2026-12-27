@@ -2,6 +2,7 @@ import { PLAYER_NAMES, ROOM_NAMES } from '/shared/names.js';
 import { Rooms } from './rooms.js';
 
 const $ = id => document.getElementById(id);
+const LOOKUP_FAILED = 'Não consegui procurar as salas. Tentando de novo…';
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const validId = id => typeof id === 'string' && /^[a-z0-9]{16}$/.test(id);
 
@@ -58,8 +59,8 @@ export class PublicRooms {
   async fetchRooms(preserveMessage = false) {
     if (this.loading) return this.loading;
     const ids = [...new Set([...(this.invite ? [this.invite] : []), ...this.read().map(r => r.id)])].slice(0, 8);
-    if (!ids.length) { this.lookupFailed = false; this.render(); return; }
-    if (!preserveMessage) $('roomMessage').textContent = '';
+    if (!ids.length) { this.lookupWorked(); this.render(); return; }
+    if (!preserveMessage) this.clearLookupMessage();
     $('publicLookup').hidden = false;
     this.loading = (async () => {
       try {
@@ -77,17 +78,22 @@ export class PublicRooms {
           try { history.replaceState(null, '', location.pathname); } catch {}
         }
         this.found = found;
-        this.lookupFailed = false;
-        clearTimeout(this.retryTimer);
+        this.lookupWorked();
       } catch {
         this.lookupFailed = true;
-        $('roomMessage').textContent = 'Não consegui procurar as salas. Tente de novo daqui a pouco.';
+        if (!$('roomMessage').textContent.trim()) $('roomMessage').textContent = LOOKUP_FAILED; // what a tap came to matters more
         this.retryLookup();
       }
       $('publicLookup').hidden = true;
       this.render();
     })();
     try { await this.loading; } finally { this.loading = null; }
+  }
+  clearLookupMessage() { if ($('roomMessage').textContent === LOOKUP_FAILED) $('roomMessage').textContent = ''; }
+  lookupWorked() {
+    this.lookupFailed = false;
+    clearTimeout(this.retryTimer);
+    this.clearLookupMessage();
   }
   retryLookup() {
     clearTimeout(this.retryTimer);
@@ -99,7 +105,7 @@ export class PublicRooms {
   }
   render() {
     const target = this.creatingNew ? null : this.invite ? this.found?.find(r => r.id === this.invite) : this.list[0];
-    $('inviteText').hidden = !this.invite;
+    $('inviteText').hidden = !this.invite || !!this.creatingNew;
     $('inviteText').textContent = this.invite ? (target ? `Você recebeu um convite para ${target.name}` : 'Você recebeu um convite.') : '';
     $('play').disabled = !!this.creating;
     $('play').textContent = this.creating ? 'Só um instante…' : target ? `Jogar em ${target.name}` : this.invite && !this.creatingNew ? 'Entrar na sala' : 'Começar a jogar';
@@ -118,14 +124,16 @@ export class PublicRooms {
       remove.setAttribute('aria-label', `Tirar ${room.name} desta lista`);
       remove.onclick = () => {
         if (!confirm('Tirar da lista? Sem o convite, não dá para voltar.')) return;
-        this.list = this.read().filter(r => r.id !== room.id); this.save(); this.render();
+        this.forget(room.id);
+        if (!this.list.length && !this.invite) this.lookupWorked();
+        this.render();
       };
       row.append(enter, remove); box.append(row);
     }
     if (this.list.length || this.invite) {
       const create = document.createElement('button'); create.type = 'button'; create.className = 'secondary';
-      create.textContent = this.creating ? 'Só um instante…' : 'Começar outra sala'; create.disabled = !!this.creating;
-      create.onclick = () => { this.creatingNew = true; $('roomMessage').textContent = ''; this.render(); }; box.append(create);
+      create.textContent = this.creating ? 'Só um instante…' : this.creatingNew ? 'Voltar' : 'Começar outra sala'; create.disabled = !!this.creating;
+      create.onclick = () => { this.creatingNew = !this.creatingNew; $('roomMessage').textContent = ''; this.render(); }; box.append(create);
     }
   }
   enterFromForm() {
@@ -152,7 +160,15 @@ export class PublicRooms {
     } catch { $('roomMessage').textContent = 'Não deu para criar a sala. Tente de novo.'; }
     finally { this.creating = false; this.render(); }
   }
-  showJoinError({ code }) {
+  forget(id) { this.list = this.read().filter(r => r.id !== id); this.save(); }
+  showJoinError({ code, room }) {
+    if (code === 'room') { // the server knows: no need to look it up
+      this.forget(room);
+      if (this.invite === room) {
+        this.invite = null;
+        try { history.replaceState(null, '', location.pathname); } catch {}
+      }
+    }
     $('error').hidden = true;
     $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
     this.render();
