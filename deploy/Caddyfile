@@ -1,11 +1,22 @@
-# HTTPS in front of the game. Certificates come and renew by themselves. No access log on purpose: it would keep the addresses of
-# children's phones and the secret room ids of invitation links.
+# HTTPS in front of the game. Certificates come and renew by themselves. No access log on purpose, and no log of failed requests either: they
+# would keep the addresses of children's phones and the secret room ids of invitation links.
 # Caddy passes the original Host on and replaces whatever X-Forwarded-For a visitor sends by the visitor's real address.
+{
+	log default {
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
 {{HOST}} {
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8377 {
 		# while the game restarts for an update, requests wait a moment instead of failing
 		lb_try_duration 10s
 		lb_try_interval 250ms
+	}
+	handle_errors {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control "no-store"
+		respond `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="15"><title>Capybara Springs</title><body style="background:#f5ead4;color:#493529;font:18px/1.6 sans-serif;text-align:center;padding:20vh 24px"><h1>As capivaras já voltam</h1><p>O jogo está descansando um pouquinho. Esta página tenta de novo sozinha.</p>` {http.error.status_code}
 	}
 }
