@@ -58,4 +58,17 @@ test('a page that was hidden shows the present; the unseen events are only repor
   assert.deepEqual(shown.events, []);
   assert.equal(i.takeMissed().length, 100);
   assert.equal(i.takeMissed().length, 0);
+  assert.equal(shown.skipped, true);
+  assert.equal(i.view(100 * 1000 * STEP + 40).skipped, false);
+});
+
+test('hours behind a locked screen keep the news but not every event', () => {
+  const i = new Interpolator();
+  i.push(at(0), [], 0);
+  i.view(0);
+  for (let k = 1; k <= 5000; k++) i.push(at(k), [{ e: k === 10 ? 'unlock' : 'made' }], k * 1000 * STEP);
+  i.view(5000 * 1000 * STEP);
+  const missed = i.takeMissed();
+  assert.ok(missed.length <= 450, String(missed.length));
+  assert.equal(missed.filter((e) => e.e === 'unlock').length, 1);
 });

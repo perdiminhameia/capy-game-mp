@@ -98,7 +98,8 @@ function frame(now) {
   moved ||= moving;
   const shown = interp.view(now);
   if (!shown) return;
-  const { V, events } = shown;
+  const { V, events, skipped } = shown;
+  if (skipped) world.reset(); // effects from before the page was hidden are over
   // Unseen events get no effects or sound, but their messages still count (an unlock, the celebration).
   hud.events(interp.takeMissed(), pid);
   hud.events(events, pid);

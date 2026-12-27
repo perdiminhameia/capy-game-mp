@@ -43,11 +43,11 @@ export class Predictor {
       if (this.moving) {
         // Some distance is normal (the server hears of a step later); a lasting large one means it refused our steps.
         this.apart = gap > 1.5 + speed * 0.35 ? this.apart + dt : 0;
-        if (this.apart > 0.5) this.ease(S, dx, dz, dt);
+        if (this.apart > 0.5) this.ease(S, server, dt);
       } else if (gap > SETTLE && this.still > 0.25) {
         // First repeat where we stand, the server walks there; if it still disagrees, it is right.
         if (this.still < 1.2) settling = true;
-        else this.ease(S, dx, dz, dt);
+        else this.ease(S, server, dt);
       }
     }
     if ((this.moving && this.sinceSend >= SEND_EVERY) || this.moving !== was || pushed || (settling && this.sinceSend >= 0.1)) {
@@ -57,8 +57,12 @@ export class Predictor {
     return this.moving;
   }
 
-  ease(S, dx, dz, dt) {
-    const k = Math.min(1, dt * 8);
-    this.pos = resolve(S, this.pos.x + dx * k, this.pos.z + dz * k);
+  // Slides to where the server has us; if a building is in the way, goes there at once.
+  ease(S, server, dt) {
+    const dx = server.x - this.pos.x, dz = server.z - this.pos.z, k = Math.min(1, dt * 8);
+    const next = resolve(S, this.pos.x + dx * k, this.pos.z + dz * k);
+    const left = Math.hypot(server.x - next.x, server.z - next.z);
+    const progress = Math.hypot(dx, dz) - left;
+    this.pos = progress > left * k * 0.3 ? next : { x: server.x, z: server.z };
   }
 }

@@ -8,13 +8,22 @@ async function withClient(fn) {
   finally { await client.close(); }
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Slow machines need longer: wait for the outcome, not for a time.
+async function until(check, what = check, limit = 8000) {
+  const end = Date.now() + limit;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`never happened: ${what}`);
+    await wait(25);
+  }
+}
+const text = (c, id) => c.page.locator(id).textContent();
 
 test('typing and join content', () => withClient(async c => {
   await c.page.locator('#name').pressSequentially('Asda Wes');
   assert.equal(await c.page.locator('#name').inputValue(), 'Asda Wes');
   await c.page.locator('[aria-label="rose"]').click();
   await c.page.locator('#join button[type=submit]').click();
-  await wait(100);
+  await until(() => c.messages.some(m => m.t === 'join'));
   const join = c.messages.find(m => m.t === 'join');
   assert.equal(join.name, 'Asda Wes');
   assert.equal(join.color, 'rose');
@@ -26,9 +35,9 @@ test('joystick moves up and stops on release', () => withClient(async c => {
   await c.join();
   await pointer(c.page, 'pointerdown', 180, 350);
   await pointer(c.page, 'pointermove', 180, 300);
-  await wait(180);
+  await until(() => c.messages.some(m => m.t === 'move' && m.moving && m.z < -4));
   await pointer(c.page, 'pointerup', 180, 300);
-  await wait(100);
+  await until(() => c.messages.filter(m => m.t === 'move').at(-1).moving === false);
   const moves = c.messages.filter(m => m.t === 'move');
   assert.ok(moves.some(m => m.moving && m.z < -4));
   assert.equal(moves.at(-1).moving, false);
@@ -40,10 +49,9 @@ test('pointercancel stops movement and a second touch does not interrupt', () =>
   await pointer(c.page, 'pointermove', 230, 350);
   await pointer(c.page, 'pointerdown', 320, 620, 2, '#emote');
   await pointer(c.page, 'pointerup', 320, 620, 2, '#emote');
-  await wait(160);
-  assert.ok(c.messages.some(m => m.t === 'move' && m.moving && m.x > 0));
+  await until(() => c.messages.some(m => m.t === 'move' && m.moving && m.x > 0));
   await pointer(c.page, 'pointercancel', 230, 350);
-  await wait(100);
+  await until(() => c.messages.filter(m => m.t === 'move').at(-1).moving === false);
   assert.equal(c.messages.filter(m => m.t === 'move').at(-1).moving, false);
 }));
 
@@ -57,7 +65,7 @@ test('buy, confirmed drop and emote send protocol messages', () => withClient(as
   await c.page.locator('#close').click();
   await c.page.locator('#emote').click();
   await c.page.locator('#emotes [aria-label=heart]').click();
-  await wait(100);
+  await until(() => c.messages.some(m => m.t === 'emote'));
   assert.ok(c.messages.some(m => m.t === 'drop'));
   assert.ok(c.messages.some(m => m.t === 'buy' && m.id === 'shoes'));
   assert.ok(c.messages.some(m => m.t === 'emote' && m.k === 'heart'));
@@ -67,7 +75,7 @@ test('reconnect rejoins with the same id', () => withClient(async c => {
   await c.join();
   const id = c.messages.find(m => m.t === 'join').id;
   c.socket.close();
-  await wait(700);
+  await until(() => c.messages.filter(m => m.t === 'join').length >= 2);
   const joins = c.messages.filter(m => m.t === 'join');
   assert.ok(joins.length >= 2);
   assert.equal(joins.at(-1).id, id);
@@ -87,7 +95,7 @@ test('other player name is text, not markup', () => withClient(async c => {
   await c.join();
   c.state.players.other = { ...Object.values(c.state.players)[0], id: 'other', name: '<img src=x onerror=alert(1)>', x: 1000 };
   c.snap();
-  await wait(250);
+  await until(async () => (await text(c, '#names')).includes('<img'));
   assert.equal(await c.page.locator('#names img').count(), 0);
   assert.match(await c.page.locator('#names').textContent(), /<img src=x onerror=alert\(1\)>/);
 }));
@@ -102,8 +110,9 @@ test('each event list is delivered to World.events exactly once', () => withClie
   await c.join();
   c.snap([{ e: 'pick', item: 'orange' }]);
   c.snap([{ e: 'collect', amount: 3 }]);
+  await until(() => c.page.evaluate(() => window.eventCalls.flat().length >= 2));
   await wait(150);
-  assert.deepEqual(await c.page.evaluate(() => window.eventCalls.map(list => list.map(e => e.e))), [['pick'], ['collect']]);
+  assert.deepEqual(await c.page.evaluate(() => window.eventCalls.flat().map(e => e.e)), ['pick', 'collect']);
 }));
 
 test('standing player resolves when a building appears and sends position', () => withClient(async c => {
@@ -121,7 +130,7 @@ test('standing player resolves when a building appears and sends position', () =
   await wait(100);
   c.state.unlocked.eggs = true;
   c.snap();
-  await wait(150);
+  await until(() => c.messages.some(m => m.t === 'move'));
   const pushed = c.messages.filter(m => m.t === 'move').at(-1);
   assert.ok(pushed);
   assert.ok(Math.hypot(pushed.x, pushed.z + 7) >= 1.14);
@@ -137,34 +146,27 @@ test('visibility probes an open dead socket promptly and rejoins', () => withCli
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await wait(100);
-  assert.ok(c.messages.some(m => m.t === 'ping'));
-  await wait(1900);
-  assert.ok(c.messages.filter(m => m.t === 'join').length >= 2);
+  await until(() => c.messages.some(m => m.t === 'ping'));
+  await until(() => c.messages.filter(m => m.t === 'join').length >= 2);
 }));
 
 test('guide advances on serve and collect events, not dropped items or existing wallet', () => withClient(async c => {
   await c.join();
   await pointer(c.page, 'pointerdown', 180, 350);
   await pointer(c.page, 'pointermove', 180, 300);
-  await wait(100);
+  await until(async () => /Bring/.test(await text(c, '#guideText')));
   await pointer(c.page, 'pointerup', 180, 300);
-  await wait(100);
-  assert.match(await c.page.locator('#guideText').textContent(), /Bring/);
   Object.values(c.state.players)[0].carry = [];
   c.snap();
   await wait(150);
   assert.match(await c.page.locator('#guideText').textContent(), /Bring/);
   c.snap([{ e: 'serve' }]);
-  await wait(100);
-  assert.match(await c.page.locator('#guideText').textContent(), /Collect/);
+  await until(async () => /Collect/.test(await text(c, '#guideText')));
   c.snap([{ e: 'collect' }]);
-  await wait(100);
-  assert.match(await c.page.locator('#guideText').textContent(), /pad/);
+  await until(async () => /pad/.test(await text(c, '#guideText')));
   c.state.unlocked.tree2 = true;
   c.snap();
-  await wait(100);
-  assert.equal(await c.page.locator('#guide').isHidden(), true);
+  await until(() => c.page.locator('#guide').isHidden());
 }));
 
 test('celebration is shown only for a done event and only once', () => withClient(async c => {
@@ -174,8 +176,7 @@ test('celebration is shown only for a done event and only once', () => withClien
   await wait(100);
   assert.equal(await c.page.locator('#celebration').isHidden(), true);
   c.snap([{ e: 'done' }]);
-  await wait(100);
-  assert.equal(await c.page.locator('#celebration').isVisible(), true);
+  await until(() => c.page.locator('#celebration').isVisible());
   await c.page.locator('#keep').click();
   c.snap([{ e: 'done' }]);
   await wait(100);

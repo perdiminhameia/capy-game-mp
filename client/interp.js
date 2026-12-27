@@ -2,7 +2,9 @@
 // (S.time) and played a little in the past. Everything shown at one moment (positions, counts, events) belongs together.
 const TICK = 24;            // simulation steps per second; S.time is rounded, whole steps are not
 const LOST = 0.6;           // seconds of difference beyond which playback jumps instead of catching up
+const PAUSED = 1.5;         // seconds without a drawn frame: the page was hidden
 const MAX_FRAMES = 40;
+const MAX_MISSED = 200;
 
 export function angle(a, b, t) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -45,18 +47,27 @@ export class Interpolator {
     const offset = at - now;
     if (this.offset === null || Math.abs(offset - this.offset) > LOST) this.offset = offset;
     else this.offset += (offset - this.offset) * (offset > this.offset ? 0.25 : 0.02);
-    while (this.frames.length > MAX_FRAMES) this.missed.push(...this.frames.shift().events);
+    while (this.frames.length > MAX_FRAMES) this.miss(this.frames.shift().events);
   }
 
   // Everything before the newest snapshot is history nobody saw (the page was hidden): show the present.
   skipToLatest() {
-    while (this.frames.length > 1) this.missed.push(...this.frames.shift().events);
+    while (this.frames.length > 1) this.miss(this.frames.shift().events);
     const last = this.frames[0];
     if (!last) return;
-    this.missed.push(...last.events);
+    this.miss(last.events);
     last.events = [];
+    this.skipped = true;
     this.play = last.at;
     this.offset = null;
+  }
+
+  // A phone may stay locked for hours: keep the newest, and always the news of an unlock or the ending.
+  miss(events) {
+    this.missed.push(...events);
+    if (this.missed.length <= 2 * MAX_MISSED) return;
+    const old = this.missed.length - MAX_MISSED;
+    this.missed = this.missed.filter((event, i) => i >= old || event.e === 'unlock' || event.e === 'done');
   }
 
   takeMissed() {
@@ -66,7 +77,8 @@ export class Interpolator {
     return events;
   }
 
-  // Moves playback to `now`. Returns {V, events}: the view to show and the events that happened up to it.
+  // Moves playback to `now`. Returns {V, events, skipped}: the view to show, the events that happened
+  // up to it, and whether history was skipped to get here.
   view(now = performance.now()) {
     now /= 1000;
     const { frames } = this;
@@ -74,7 +86,8 @@ export class Interpolator {
     const newest = frames.at(-1).at;
     const dt = this.lastView === null ? 0 : now - this.lastView;
     this.lastView = now;
-    if (dt > LOST) this.skipToLatest();
+    this.skipped = false;
+    if (dt > PAUSED) this.skipToLatest();
     if (this.play === null) this.play = frames[0].at;
     else if (this.offset !== null) {
       const behind = now + this.offset - this.delay - this.play;
@@ -90,7 +103,7 @@ export class Interpolator {
       events.push(...frames[0].events.splice(0));
     }
     const a = frames[0], b = frames[1];
-    if (!b) return { V: { ...a.S, players: { ...a.S.players } }, events };
+    if (!b) return { V: { ...a.S, players: { ...a.S.players } }, events, skipped: this.skipped };
     const t = Math.max(0, Math.min(1, (this.play - a.at) / (b.at - a.at)));
     const V = { ...a.S, players: {} };
     for (const id in a.S.players) V.players[id] = between(a.S.players[id], b.S.players[id], t);
@@ -98,6 +111,6 @@ export class Interpolator {
       const next = new Map(b.S[key].map((entity) => [entity.id, entity]));
       V[key] = a.S[key].map((entity) => between(entity, next.get(entity.id), t));
     }
-    return { V, events };
+    return { V, events, skipped: this.skipped };
   }
 }
