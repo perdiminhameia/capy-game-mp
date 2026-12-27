@@ -6,7 +6,7 @@ import * as sim from '../shared/sim.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const parsedPort = Number.parseInt(process.env.PORT || '8377', 10);
-const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 8377;
+const port = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 8377;
 const host = '0.0.0.0';
 
 function lanAddresses() {
@@ -24,7 +24,6 @@ function lanAddresses() {
       lower.startsWith('lo') ||
       lower.startsWith('docker') ||
       lower.startsWith('br-') ||
-      lower.startsWith('br') && lower.includes('docker') ||
       lower.startsWith('veth') ||
       lower.startsWith('tailscale') ||
       lower.includes('docker') ||
@@ -43,14 +42,26 @@ function lanAddresses() {
   return out;
 }
 
-const server = await createGameServer({
-  port,
-  host,
-  dataDir: path.resolve(here, '..', 'data'),
-  clientDir: path.resolve(here, '..', 'client'),
-  sharedDir: path.resolve(here, '..', 'shared'),
-  sim,
-});
+let server;
+try {
+  server = await createGameServer({
+    port,
+    host,
+    dataDir: path.resolve(here, '..', 'data'),
+    clientDir: path.resolve(here, '..', 'client'),
+    sharedDir: path.resolve(here, '..', 'shared'),
+    sim,
+  });
+} catch (err) {
+  if (err && err.code === 'EADDRINUSE') {
+    process.stdout.write(
+      `Capybara Springs could not start: port ${port} is already in use. Stop the other server or set PORT to a different port.\n`,
+    );
+    process.exit(1);
+  }
+  console.error(err);
+  process.exit(1);
+}
 
 console.log(`Capybara Springs is running.`);
 console.log(`Open it on this computer: http://127.0.0.1:${server.port}/`);
@@ -62,14 +73,15 @@ console.log(`Save file: ${path.resolve(here, '..', 'data', 'save.json')}`);
 
 let shuttingDown = false;
 async function shutdown() {
-  if (shuttingDown) return;
+  if (shuttingDown) return; // a second signal must not disturb shutdown
   shuttingDown = true;
   try {
     await server.close();
   } catch {
-    // exit anyway
+    process.exit(1);
   }
   process.exit(0);
 }
 process.on('SIGINT', () => { void shutdown(); });
 process.on('SIGTERM', () => { void shutdown(); });
+process.on('SIGHUP', () => { void shutdown(); });

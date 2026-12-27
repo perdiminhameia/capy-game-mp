@@ -2,15 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import * as realFs from 'node:fs/promises';
 import { createGameServer } from '../server/app.js';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 // ---------------------------------------------------------------------------
-// Small fake sim, implementing exactly the API in docs/SPEC.md.
+// Fake sim (SPEC API), with test controls via sim.__control / sim.__state.
 // ---------------------------------------------------------------------------
 
 function viewOf(S) {
@@ -26,10 +31,17 @@ function viewOf(S) {
   return S;
 }
 
-function createFakeSim() {
-  return {
+function createFakeSim(opts = {}) {
+  const buyCost = opts.buyCost ?? 50;
+  const unlockAt = opts.unlockAt ?? 0.5; // null disables the auto-unlock
+  const queueJoin = opts.queueJoin ?? true;
+  const throwOnWallet = opts.throwOnWallet ?? null;
+  const sim = {
+    __control: { throwView: false, throwStep: false },
+    __state: { steps: 0 },
     createState(saved) {
-      const S = {
+      if (throwOnWallet !== null && saved?.wallet === throwOnWallet) throw new Error('bad saved state');
+      return {
         time: saved?.time ?? 0,
         wallet: saved?.wallet ?? 100,
         earned: saved?.earned ?? 100,
@@ -46,11 +58,10 @@ function createFakeSim() {
         _secret: 'hidden',
         _pending: [],
       };
-      return S;
     },
     addPlayer(S, { id, name, color }) {
       S.players[id] = { id, name, color, x: 0, z: -4, ry: 0, moving: false, carry: [], emote: null };
-      S._pending.push({ e: 'join', pid: id, name, x: 0, z: -4 });
+      if (queueJoin) S._pending.push({ e: 'join', pid: id, name, x: 0, z: -4 });
     },
     removePlayer(S, id) {
       const p = S.players[id];
@@ -63,8 +74,8 @@ function createFakeSim() {
     },
     buyUpgrade(S, upgradeId) {
       if (!['shoes', 'basket', 'soil', 'machines', 'service', 'helpers'].includes(upgradeId)) return false;
-      if (S.wallet < 50) return false;
-      S.wallet -= 50;
+      if (S.wallet < buyCost) return false;
+      S.wallet -= buyCost;
       const level = (S.upgrades[upgradeId] || 0) + 1;
       S.upgrades[upgradeId] = level;
       S._pending.push({ e: 'upgrade', id: upgradeId, level });
@@ -80,9 +91,12 @@ function createFakeSim() {
       S._pending.push({ e: 'emote', pid: id, k });
     },
     step(S, dt) {
+      if (sim.__control.throwStep) throw new Error('boom step');
+      sim.__state.steps += 1;
       S.time += dt;
       const evs = S._pending.splice(0, S._pending.length);
-      if (!S.unlocked.tree2 && S.time >= 0.5) {
+      if (opts.stepEvents) evs.push({ e: 'tick', n: sim.__state.steps });
+      if (unlockAt !== null && !S.unlocked.tree2 && S.time >= unlockAt) {
         S.unlocked.tree2 = true;
         evs.push({ e: 'unlock', id: 'tree2', x: -5.5, z: -12.4 });
       }
@@ -94,11 +108,25 @@ function createFakeSim() {
         upgrades: S.upgrades, machines: S.machines, piles: S.piles, time: S.time, done: S.done,
       };
     },
-    view(S) { return viewOf(S); },
+    view(S) {
+      if (sim.__control.throwView) throw new Error('boom view');
+      return viewOf(S);
+    },
     awayCoins(S, seconds) {
       return seconds >= 60 ? 7 : 0;
     },
   };
+  return sim;
+}
+
+function makeLogger() {
+  const logs = [];
+  return { logs, logger: { error: (...args) => logs.push(args.join(' ')) } };
+}
+
+async function writeEnvelope(dataDir, envelope) {
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.writeFile(path.join(dataDir, 'save.json'), JSON.stringify(envelope));
 }
 
 // ---------------------------------------------------------------------------
@@ -135,8 +163,6 @@ function makeCollector(ws) {
       });
     },
     async waitFor(pred, timeout = 3000, label = 'message') {
-      // Consume snaps until one matches; discard non-matching ones of
-      // the same general kind by waiting for a matching message.
       const deadline = Date.now() + timeout;
       while (Date.now() < deadline) {
         const msg = await this.next((m) => m.t === 'snap', Math.max(1, deadline - Date.now()), label);
@@ -187,20 +213,38 @@ function httpRequest(port, { method = 'GET', path: p, headers = {} } = {}) {
   });
 }
 
-async function startServer(t, { dataDir, clientDir, sharedDir, sim } = {}) {
+async function startServer(t, { dataDir, clientDir, sharedDir, sim, now, mono, fs: injectedFs, logger } = {}) {
   const dir = dataDir ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'capy-data-')));
   const opts = { port: 0, host: '127.0.0.1', dataDir: dir, sim: sim ?? createFakeSim() };
   if (clientDir) opts.clientDir = clientDir;
   if (sharedDir) opts.sharedDir = sharedDir;
+  if (now) opts.now = now;
+  if (mono) opts.mono = mono;
+  if (injectedFs) opts.fs = injectedFs;
+  if (logger) opts.logger = logger;
   const srv = await createGameServer(opts);
   t.after(async () => { try { await srv.close(); } catch {} });
   return { srv, dataDir: dir, port: srv.port };
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitForSave(dataDir, pred, timeout = 3000, label = 'save condition') {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'));
+      if (pred(parsed)) return parsed;
+    } catch {}
+    await sleep(20);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+async function readSave(dataDir) {
+  return JSON.parse(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'));
+}
 
 // ---------------------------------------------------------------------------
-// Tests
+// Original behaviour
 // ---------------------------------------------------------------------------
 
 test('join / welcome / snap, ping, move, buy', async (t) => {
@@ -239,7 +283,6 @@ test('version mismatch gets err version and closes', async (t) => {
   send(ws, { t: 'join', v: 999, id: 'player-one', name: 'Ana', color: 'caramel' });
   assert.deepEqual(await coll.next((m) => m.t === 'err'), { t: 'err', code: 'version' });
   await new Promise((resolve) => ws.once('close', resolve));
-  // Server is still alive.
   const { ws: ws2, msg } = await joinClient(port, { id: 'player-two' });
   assert.equal(msg.t, 'welcome');
   await closeWs(ws2);
@@ -294,20 +337,19 @@ test('garbage and oversized messages do not crash the server', async (t) => {
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
     send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: 'Ana', color: 'purple' });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-    send(ws, { t: 'move', x: 1, z: 2, ry: 0, moving: true }); // before join
+    send(ws, { t: 'move', x: 1, z: 2, ry: 0, moving: true });
     assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
-
-    const ok = await (async () => {
-      send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: '  Ana  ', color: 'mint' });
-      return coll.next((m) => m.t === 'welcome', 2000, 'welcome after garbage');
-    })();
+    send(ws, { t: 'join', v: 1, id: 'valid-id-1', name: '  Ana  ', color: 'mint' });
+    const ok = await coll.next((m) => m.t === 'welcome', 2000, 'welcome after garbage');
     assert.equal(ok.t, 'welcome');
     assert.equal(ok.S.players['valid-id-1'].name, 'Ana', 'name is trimmed');
+    // Prototype-pollution style ids must be rejected for buy.
+    send(ws, { t: 'buy', id: '__proto__' });
+    assert.equal((await coll.next((m) => m.t === 'err')).code, 'bad');
   } finally {
     await closeWs(ws);
   }
 
-  // Oversized (> 4 KB) message: ws closes the socket, server survives.
   const big = await connect(port);
   const closed = new Promise((resolve) => big.once('close', resolve));
   big.send('x'.repeat(5000));
@@ -327,15 +369,16 @@ test('wrong origin is rejected', async (t) => {
   await closeWs(ws);
 });
 
-test('static files: mime, gzip, etag, HEAD, methods, traversal, dotfiles', async (t) => {
+test('static files: mime, gzip, etag, HEAD, methods, traversal, dotfiles, .webmanifest', async (t) => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-web-'));
   const clientDir = path.join(base, 'client');
   const sharedDir = path.join(base, 'shared');
-  await fs.mkdir(path.join(clientDir), { recursive: true });
+  await fs.mkdir(clientDir, { recursive: true });
   await fs.mkdir(sharedDir, { recursive: true });
   await fs.writeFile(path.join(clientDir, 'index.html'), '<h1>hi</h1>\n');
   await fs.writeFile(path.join(clientDir, 'app.js'), 'console.log("hello");\n');
   await fs.writeFile(path.join(clientDir, 'style.css'), 'body { color: red; }\n');
+  await fs.writeFile(path.join(clientDir, 'manifest.webmanifest'), '{"name":"Capybara Springs"}\n');
   await fs.writeFile(path.join(clientDir, '.hidden'), 'secret-client');
   await fs.writeFile(path.join(sharedDir, 'config.js'), 'export const answer = 42;\n');
   await fs.writeFile(path.join(sharedDir, '.secret'), 'secret-shared');
@@ -354,6 +397,12 @@ test('static files: mime, gzip, etag, HEAD, methods, traversal, dotfiles', async
   assert.ok(gz.headers.etag);
   assert.equal(gz.headers['cache-control'], 'no-cache');
 
+  const manifest = await httpRequest(port, { path: '/manifest.webmanifest', headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.headers['content-type'], 'application/manifest+json');
+  assert.equal(manifest.headers['content-encoding'], 'gzip');
+  assert.equal(zlib.gunzipSync(manifest.body).toString(), '{"name":"Capybara Springs"}\n');
+
   const plain = await httpRequest(port, { path: '/app.js' });
   assert.equal(plain.status, 200);
   assert.equal(plain.headers['content-encoding'], undefined);
@@ -371,16 +420,9 @@ test('static files: mime, gzip, etag, HEAD, methods, traversal, dotfiles', async
   assert.equal(post.status, 405);
 
   for (const p of [
-    '/../shared/config.js',
-    '/%2e%2e/shared/config.js',
-    '/%252e%252e%252fshared%252fconfig.js',
-    '/..%2fshared%2fconfig.js',
-    '/shared/../client/app.js',
-    '/shared/%2e%2e/%2e%2e/client/app.js',
-    '/.hidden',
-    '/shared/.secret',
-    '/.git/config',
-    '/nope.js',
+    '/../shared/config.js', '/%2e%2e/shared/config.js', '/%252e%252e%252fshared%252fconfig.js',
+    '/..%2fshared%2fconfig.js', '/shared/../client/app.js', '/shared/%2e%2e/%2e%2e/client/app.js',
+    '/.hidden', '/shared/.secret', '/.git/config', '/nope.js',
   ]) {
     const r = await httpRequest(port, { path: p });
     assert.equal(r.status, 404, p);
@@ -421,11 +463,9 @@ test('corrupt save falls back to backup and is kept aside', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-corrupt-'));
   await fs.writeFile(path.join(dataDir, 'save.json'), 'not json {{{');
   await fs.writeFile(path.join(dataDir, 'save.bak.json'), JSON.stringify({
-    version: 1,
-    savedAt: Date.now() - 1000,
+    version: 1, savedAt: Date.now() - 1000, emptySince: null,
     state: { wallet: 777, earned: 777, unlocked: { tree2: true }, pads: {}, upgrades: { shoes: 2 }, machines: {}, piles: {}, time: 42, done: false },
   }));
-
   const { port } = await startServer(t, { dataDir });
   const c = await joinClient(port, { id: 'player-one' });
   try {
@@ -442,7 +482,73 @@ test('corrupt save falls back to backup and is kept aside', async (t) => {
   assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'not json {{{');
 });
 
-test('interrupted write (partial temp file) leaves the old save intact', async (t) => {
+test('both save files unreadable: new game, both kept aside', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-both-bad-'));
+  const { logs, logger } = makeLogger();
+  await fs.writeFile(path.join(dataDir, 'save.json'), 'garbage primary');
+  await fs.writeFile(path.join(dataDir, 'save.bak.json'), 'garbage backup');
+  const { port } = await startServer(t, { dataDir, logger });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    assert.equal(c.msg.t, 'welcome');
+    assert.equal(c.msg.S.wallet, 100, 'fresh game');
+    assert.equal(c.msg.S.time, 0);
+  } finally {
+    await closeWs(c.ws);
+  }
+  const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
+  assert.equal(aside.length, 2, `both bad files kept aside: ${aside.join(',')}`);
+  const contents = await Promise.all(aside.map((f) => fs.readFile(path.join(dataDir, f), 'utf8')));
+  assert.deepEqual(contents.sort(), ['garbage backup', 'garbage primary']);
+  assert.ok(logs.some((l) => l.includes('save-unusable')), `expected unusable log: ${logs.join(' | ')}`);
+});
+
+test('createState throwing on saved state falls back to backup, then to new game', async (t) => {
+  // Primary rejected by createState, backup loads.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-cs-'));
+    const { logs, logger } = makeLogger();
+    await writeEnvelope(dataDir, {
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 777, earned: 777, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 1, done: false },
+    });
+    await fs.writeFile(path.join(dataDir, 'save.bak.json'), JSON.stringify({
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 888, earned: 888, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 2, done: false },
+    }));
+    const { port } = await startServer(t, { dataDir, sim: createFakeSim({ throwOnWallet: 777 }), logger });
+    const c = await joinClient(port, { id: 'player-one' });
+    try {
+      assert.equal(c.msg.S.wallet, 888, 'backup used after createState threw for primary');
+    } finally {
+      await closeWs(c.ws);
+    }
+    const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
+    assert.equal(aside.length, 1);
+    assert.equal(JSON.parse(await fs.readFile(path.join(dataDir, aside[0]), 'utf8')).state.wallet, 777);
+    assert.ok(logs.some((l) => l.includes('sim-createState')), `expected createState log: ${logs.join(' | ')}`);
+  }
+  // Both rejected by createState -> fresh game, no file overwritten silently.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-cs2-'));
+    await writeEnvelope(dataDir, {
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 777, earned: 777, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 1, done: false },
+    });
+    const { port } = await startServer(t, { dataDir, sim: createFakeSim({ throwOnWallet: 777 }) });
+    const c = await joinClient(port, { id: 'player-one' });
+    try {
+      assert.equal(c.msg.S.wallet, 100, 'fresh game after createState threw');
+      await assert.rejects(fs.access(path.join(dataDir, 'save.json')), 'no new save written over the rejected file yet');
+    } finally {
+      await closeWs(c.ws);
+    }
+    const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
+    assert.equal(aside.length, 1);
+  }
+});
+
+test('interrupted write (partial temp file) leaves the old save intact and is cleaned up', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-interrupt-'));
   const first = await startServer(t, { dataDir });
   let client;
@@ -456,52 +562,88 @@ test('interrupted write (partial temp file) leaves the old save intact', async (
   }
   const savedBefore = await fs.readFile(path.join(dataDir, 'save.json'), 'utf8');
   assert.equal(JSON.parse(savedBefore).state.wallet, 50);
-
-  // Simulate a crash mid-write: a half-written temp file, never renamed.
   await fs.writeFile(path.join(dataDir, 'save.json.tmp-999-1'), '{"version":1,"saved');
 
   const second = await startServer(t, { dataDir });
   const c2 = await joinClient(second.port, { id: 'player-two' });
   try {
-    assert.equal(c2.msg.t, 'welcome');
     assert.equal(c2.msg.S.wallet, 50, 'old save still loads');
     assert.equal(c2.msg.S.upgrades.shoes, 1);
   } finally {
     await closeWs(c2.ws);
   }
   assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), savedBefore);
+  assert.ok(!(await fs.readdir(dataDir)).some((f) => f.startsWith('save.json.tmp-')), 'stale temp file removed at startup');
 });
 
-test('away coins are given once after 60s empty', async (t) => {
+test('away coins are given once after 60s empty (no swallowed assertions)', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-away-'));
-  await fs.writeFile(path.join(dataDir, 'save.json'), JSON.stringify({
-    version: 1,
-    savedAt: Date.now() - 120_000,
+  await writeEnvelope(dataDir, {
+    version: 1, savedAt: Date.now() - 120_000, emptySince: Date.now() - 120_000,
     state: { wallet: 100, earned: 100, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
-  }));
+  });
   const { port } = await startServer(t, { dataDir });
 
   const p1 = await joinClient(port, { id: 'player-one' });
-  try {
-    assert.equal(p1.msg.away, 7);
-    assert.equal(p1.msg.S.wallet, 107);
-    assert.equal(p1.msg.S.earned, 107);
-    const p2 = await joinClient(port, { id: 'player-two' });
-    try {
-      assert.equal(p2.msg.away, 0, 'second player while someone is playing gets none');
-      await closeWs(p2.ws);
-    } catch { /* closed below */ }
-  } finally {
-    await closeWs(p1.ws);
-  }
-  // Nobody connected for a moment only (< 60s): no away coins again.
+  assert.equal(p1.msg.away, 7);
+  assert.equal(p1.msg.S.wallet, 107);
+  assert.equal(p1.msg.S.earned, 107);
+  const p2 = await joinClient(port, { id: 'player-two' });
+  assert.equal(p2.msg.away, 0, 'second player while someone is playing gets none');
+  await closeWs(p2.ws);
+  await closeWs(p1.ws);
   const p3 = await joinClient(port, { id: 'player-three' });
-  try {
-    assert.equal(p3.msg.away, 0);
-    assert.equal(p3.msg.S.wallet, 107);
-  } finally {
-    await closeWs(p3.ws);
+  assert.equal(p3.msg.away, 0);
+  assert.equal(p3.msg.S.wallet, 107);
+  await closeWs(p3.ws);
+});
+
+test('away threshold: 59s -> 0, 61s -> coins; emptySince wins over savedAt; backwards clock -> 0', async (t) => {
+  const T = 1_700_000_000_000;
+  const cases = [
+    { label: '59s', savedAt: T - 59_000, emptySince: T - 59_000, away: 0, wallet: 100 },
+    { label: '61s', savedAt: T - 61_000, emptySince: T - 61_000, away: 7, wallet: 107 },
+    { label: 'emptySince old, savedAt recent', savedAt: T - 1_000, emptySince: T - 120_000, away: 7, wallet: 107 },
+    { label: 'emptySince null, savedAt old', savedAt: T - 120_000, emptySince: null, away: 0, wallet: 100 },
+    { label: 'backwards clock', savedAt: T + 60_000, emptySince: T + 60_000, away: 0, wallet: 100 },
+  ];
+  for (const c of cases) {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-away-th-'));
+    await writeEnvelope(dataDir, {
+      version: 1, savedAt: c.savedAt, emptySince: c.emptySince,
+      state: { wallet: 100, earned: 100, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
+    });
+    const { port } = await startServer(t, { dataDir, now: () => T });
+    const p = await joinClient(port, { id: 'player-one' });
+    assert.equal(p.msg.away, c.away, c.label);
+    assert.equal(p.msg.S.wallet, c.wallet, c.label);
+    await closeWs(p.ws);
   }
+});
+
+test('absence across restart is preserved through shutdown (emptySince)', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-away-restart-'));
+  let nowMs = 1_700_000_000_000;
+  const first = await startServer(t, { dataDir, now: () => nowMs });
+  const c1 = await joinClient(first.port, { id: 'player-one' });
+  await closeWs(c1.ws);
+  // Wait for the leave save.
+  const leaveSave = await waitForSave(dataDir, (p) => p.emptySince === nowMs && p.savedAt === nowMs, 3000, 'leave save with emptySince');
+  // Shut down much later, with nothing changed: the file must not be rewritten.
+  nowMs += 7_200_000; // 2 hours later
+  await first.srv.close();
+  const afterClose = await readSave(dataDir);
+  assert.equal(afterClose.savedAt, leaveSave.savedAt, 'close with no changes must not rewrite savedAt');
+  assert.equal(afterClose.emptySince, leaveSave.emptySince, 'close with no changes must not lose emptySince');
+
+  const second = await startServer(t, { dataDir, now: () => nowMs });
+  const c2 = await joinClient(second.port, { id: 'player-two' });
+  assert.equal(c2.msg.away, 7, '2h absence across restart pays out');
+  assert.equal(c2.msg.S.wallet, 107);
+  // Consumed coins are persisted at once, without leaving.
+  const persisted = await waitForSave(dataDir, (p) => p.state.wallet === 107 && p.emptySince === null, 3000, 'away coins persisted immediately');
+  assert.equal(persisted.state.earned, 107);
+  await closeWs(c2.ws);
 });
 
 test('simulation pauses while nobody is connected', async (t) => {
@@ -526,71 +668,464 @@ test('simulation pauses while nobody is connected', async (t) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Saving behaviour (each must fail if the behaviour is removed)
+// ---------------------------------------------------------------------------
+
+test('save on upgrade: file appears on disk without leaving or closing', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-save-upg-'));
+  const { port } = await startServer(t, { dataDir });
+  const c = await joinClient(port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  const saved = await waitForSave(dataDir, (p) => p.state.upgrades?.shoes === 1 && p.state.wallet === 50, 3000, 'upgrade save');
+  assert.equal(saved.version, 1);
+  assert.ok(Number.isFinite(saved.savedAt));
+  assert.equal(saved.emptySince, null, 'playing: emptySince null');
+  await closeWs(c.ws);
+});
+
+test('save on unlock: file appears on disk without leaving or closing', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-save-unlock-'));
+  const { port } = await startServer(t, { dataDir });
+  const c = await joinClient(port, { id: 'player-one' });
+  const saved = await waitForSave(dataDir, (p) => p.state.unlocked?.tree2 === true, 3000, 'unlock save');
+  assert.equal(saved.version, 1);
+  await closeWs(c.ws);
+});
+
+test('save when the last player leaves (without closing the server)', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-save-leave-'));
+  const { port } = await startServer(t, { dataDir });
+  const c = await joinClient(port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await c.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap');
+  await closeWs(c.ws);
+  const saved = await waitForSave(dataDir, (p) => p.state.wallet === 50 && Number.isFinite(p.emptySince), 3000, 'leave save');
+  assert.ok(Number.isFinite(saved.emptySince), 'leave records emptySince');
+});
+
+test('backup rotation: second save keeps the first save as save.bak.json', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-rotate-'));
+  const { port } = await startServer(t, { dataDir, sim: createFakeSim({ buyCost: 10, unlockAt: null }) });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await waitForSave(dataDir, (p) => p.state.wallet === 90, 3000, 'first save');
+    send(c.ws, { t: 'buy', id: 'basket' });
+    await waitForSave(dataDir, (p) => p.state.wallet === 80, 3000, 'second save');
+    const bak = JSON.parse(await fs.readFile(path.join(dataDir, 'save.bak.json'), 'utf8'));
+    assert.equal(bak.state.wallet, 90, 'backup holds the previous save');
+    assert.equal((await readSave(dataDir)).state.wallet, 80);
+  } finally {
+    await closeWs(c.ws);
+  }
+});
+
+test('periodic save: no file before 10s of mono time, file after', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-periodic-'));
+  let monoMs = 0;
+  const { port } = await startServer(t, { dataDir, sim: createFakeSim({ unlockAt: null }), mono: () => monoMs });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    monoMs += 5_000;
+    await sleep(100);
+    await assert.rejects(fs.access(path.join(dataDir, 'save.json')), 'no periodic save before 10s');
+    monoMs += 6_000;
+    await waitForSave(dataDir, (p) => p.version === 1, 3000, 'periodic save at 11s');
+  } finally {
+    await closeWs(c.ws);
+  }
+});
+
+test('atomic write: a failed write leaves the old save intact and removes the temp file', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-atomic-'));
+  const { logs, logger } = makeLogger();
+  await writeEnvelope(dataDir, {
+    version: 1, savedAt: Date.now() - 1000, emptySince: null,
+    state: { wallet: 999, earned: 999, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
+  });
+  let tmpWrites = 0;
+  const wrapped = { ...realFs };
+  wrapped.open = async (...args) => {
+    const h = await realFs.open(...args);
+    if (typeof args[0] === 'string' && args[0].includes('save.json.tmp-')) {
+      const orig = h.writeFile.bind(h);
+      h.writeFile = async (...a) => {
+        tmpWrites += 1;
+        if (tmpWrites === 1) throw new Error('disk boom');
+        return orig(...a);
+      };
+    }
+    return h;
+  };
+  const started = await startServer(t, { dataDir, fs: wrapped, logger });
+  const c = await joinClient(started.port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await c.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap (save attempt runs in tick)');
+  await sleep(100);
+  assert.equal((await readSave(dataDir)).state.wallet, 999, 'old save untouched by failed write');
+  assert.ok(!(await fs.readdir(dataDir)).some((f) => f.startsWith('save.json.tmp-')), 'temp file removed after failed write');
+  assert.ok(logs.some((l) => l.startsWith('save:')), `failed save logged: ${logs.join(' | ')}`);
+  await closeWs(c.ws);
+  await started.srv.close(); // retries and succeeds
+  assert.equal((await readSave(dataDir)).state.wallet, 949, '999 - 50 purchase, failed write never landed');
+});
+
+test('non-overlapping writes: delayed sync, close during a save stays serial', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-serial-'));
+  const state = { active: 0, maxActive: 0 };
+  const wrapped = { ...realFs };
+  wrapped.open = async (...args) => {
+    const h = await realFs.open(...args);
+    if (typeof args[0] === 'string' && args[0].includes('save.json.tmp-')) {
+      state.active += 1;
+      state.maxActive = Math.max(state.maxActive, state.active);
+      const origSync = h.sync.bind(h);
+      const origClose = h.close.bind(h);
+      let closed = false;
+      h.sync = async () => { await sleep(100); return origSync(); };
+      h.close = async () => { if (!closed) { closed = true; state.active -= 1; } return origClose(); };
+    }
+    return h;
+  };
+  const started = await startServer(t, { dataDir, fs: wrapped });
+  const c = await joinClient(started.port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await c.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap (save in flight)');
+  const closing = started.srv.close(); // save first, while first write is delayed
+  await sleep(20);
+  assert.equal(state.maxActive, 1, 'no two temp writes at once');
+  await closing;
+  assert.equal(state.maxActive, 1);
+  assert.equal((await readSave(dataDir)).state.wallet, 50);
+});
+
+test('shutdown retries a failing save, then succeeds; always-failing save makes close reject', async (t) => {
+  // Fails twice, then succeeds: close must retry.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-retry-'));
+    const { logs, logger } = makeLogger();
+    let writes = 0;
+    const wrapped = { ...realFs };
+    wrapped.open = async (...args) => {
+      const h = await realFs.open(...args);
+      if (typeof args[0] === 'string' && args[0].includes('save.json.tmp-')) {
+        const orig = h.writeFile.bind(h);
+        h.writeFile = async (...a) => {
+          writes += 1;
+          if (writes <= 2) throw new Error('transient');
+          return orig(...a);
+        };
+      }
+      return h;
+    };
+    const started = await startServer(t, { dataDir, fs: wrapped, logger });
+    const c = await joinClient(started.port, { id: 'player-one' });
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await closeWs(c.ws);
+    await started.srv.close();
+    assert.equal((await readSave(dataDir)).state.wallet, 50, 'retried save eventually written');
+    assert.ok(logs.some((l) => l.includes('save failed')), `retry logged: ${logs.join(' | ')}`);
+  }
+  // Always fails: close rejects (server.js exits 1), old save untouched.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-retry2-'));
+    await writeEnvelope(dataDir, {
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 321, earned: 321, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
+    });
+    const wrapped = { ...realFs };
+    wrapped.open = async (...args) => {
+      const h = await realFs.open(...args);
+      if (typeof args[0] === 'string' && args[0].includes('save.json.tmp-')) {
+        h.writeFile = async () => { throw new Error('always broken'); };
+      }
+      return h;
+    };
+    const started = await startServer(t, { dataDir, fs: wrapped });
+    const c = await joinClient(started.port, { id: 'player-one' });
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await closeWs(c.ws);
+    await assert.rejects(started.srv.close(), 'close rejects when the final save fails');
+    assert.equal((await readSave(dataDir)).state.wallet, 321, 'old save preserved');
+  }
+});
+
+test('move-aside rename failure falls back to a copy; total failure saves under a different name', async (t) => {
+  // Rename fails for aside files only: copy preserves the bad file.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-aside-copy-'));
+    const { logs, logger } = makeLogger();
+    await fs.writeFile(path.join(dataDir, 'save.json'), 'bad primary');
+    await fs.writeFile(path.join(dataDir, 'save.bak.json'), JSON.stringify({
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 555, earned: 555, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 3, done: false },
+    }));
+    const wrapped = { ...realFs };
+    wrapped.rename = async (from, to) => {
+      if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('rename blocked');
+      return realFs.rename(from, to);
+    };
+    const started = await startServer(t, { dataDir, fs: wrapped, logger });
+    const c = await joinClient(started.port, { id: 'player-one' });
+    assert.equal(c.msg.S.wallet, 555, 'good backup still used');
+    await closeWs(c.ws);
+    const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
+    assert.equal(aside.length, 1);
+    assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'bad primary');
+    assert.ok(logs.some((l) => l.includes('save-aside')), `copy fallback logged: ${logs.join(' | ')}`);
+    await started.srv.close();
+  }
+  // Rename and copy both fail: bad file and good backup are never overwritten.
+  {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-aside-fail-'));
+    const { logs, logger } = makeLogger();
+    const backupText = JSON.stringify({
+      version: 1, savedAt: Date.now() - 1000, emptySince: null,
+      state: { wallet: 555, earned: 555, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 3, done: false },
+    });
+    await fs.writeFile(path.join(dataDir, 'save.json'), 'bad primary');
+    await fs.writeFile(path.join(dataDir, 'save.bak.json'), backupText);
+    const wrapped = { ...realFs };
+    wrapped.rename = async (from, to) => {
+      if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('rename blocked');
+      return realFs.rename(from, to);
+    };
+    wrapped.copyFile = async (from, to) => {
+      if (typeof to === 'string' && to.includes('save.corrupt-')) throw new Error('copy blocked');
+      return realFs.copyFile(from, to);
+    };
+    const started = await startServer(t, { dataDir, fs: wrapped, logger });
+    const c = await joinClient(started.port, { id: 'player-one' });
+    assert.equal(c.msg.S.wallet, 555);
+    send(c.ws, { t: 'buy', id: 'shoes' });
+    await closeWs(c.ws);
+    await started.srv.close();
+    assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), 'bad primary', 'unreadable file never overwritten');
+    assert.equal(await fs.readFile(path.join(dataDir, 'save.bak.json'), 'utf8'), backupText, 'good backup never overwritten');
+    const fallback = (await fs.readdir(dataDir)).filter((f) => f.startsWith('save.fallback-'));
+    assert.ok(fallback.length >= 1, `fallback save under a different name: ${fallback.join(',')}`);
+    const fallbackStates = await Promise.all(fallback.map((f) => fs.readFile(path.join(dataDir, f), 'utf8').then((t) => JSON.parse(t))));
+    assert.ok(fallbackStates.some((f) => f.state.wallet === 505), 'a fallback save holds the purchase (555 - 50)');
+    assert.ok(logs.some((l) => l.includes('save-aside')), `aside failure logged: ${logs.join(' | ')}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Snapshots, steps, events
+// ---------------------------------------------------------------------------
+
+test('snapshot after every 2 steps, no event loss', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-snap2-'));
+  let monoMs = 0;
+  const sim = createFakeSim({ unlockAt: null, stepEvents: true, queueJoin: false });
+  const { port } = await startServer(t, { dataDir, sim, mono: () => monoMs });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    const seen = [];
+    for (let cycle = 0; cycle < 3; cycle++) {
+      monoMs += 2 * (1000 / 24);
+      const snap = await c.coll.next((m) => m.t === 'snap', 3000, `snap ${cycle}`);
+      assert.equal(snap.ev.length, 2, `snap ${cycle} has exactly 2 events`);
+      for (const e of snap.ev) seen.push(e.n);
+    }
+    assert.deepEqual(seen, [1, 2, 3, 4, 5, 6], 'every step event delivered exactly once, in order');
+  } finally {
+    await closeWs(c.ws);
+  }
+});
+
+test('catch-up limit: a huge mono jump runs at most 5 steps', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-catchup-'));
+  let monoMs = 0;
+  const sim = createFakeSim({ unlockAt: null });
+  const { port } = await startServer(t, { dataDir, sim, mono: () => monoMs });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    monoMs += 10_000; // 240 steps worth
+    await sleep(80);
+    assert.equal(sim.__state.steps, 5, `at most 5 catch-up steps, got ${sim.__state.steps}`);
+  } finally {
+    await closeWs(c.ws);
+  }
+});
+
+test('view/step exceptions are logged, skip that snapshot, never send raw S', async (t) => {
+  const { logs, logger } = makeLogger();
+  const sim = createFakeSim();
+  const { port } = await startServer(t, { sim, logger });
+  const c = await joinClient(port, { id: 'player-one' });
+  try {
+    await c.coll.next((m) => m.t === 'snap', 3000, 'initial snap');
+    c.coll.buffer.length = 0;
+    sim.__control.throwView = true;
+    await sleep(350);
+    assert.equal(c.coll.buffer.filter((m) => m.t === 'snap').length, 0, 'no snapshot while view throws');
+    assert.ok(logs.some((l) => l.includes('sim-view')), `view failure logged: ${logs.join(' | ')}`);
+    sim.__control.throwView = false;
+    const snap = await c.coll.next((m) => m.t === 'snap', 3000, 'snap after view recovers');
+    assert.equal(snap.S._secret, undefined, 'never raw S');
+    sim.__control.throwStep = true;
+    await sleep(100);
+    send(c.ws, { t: 'ping', n: 99 });
+    assert.deepEqual(await c.coll.next((m) => m.t === 'pong', 2000, 'pong while step throws'), { t: 'pong', n: 99 });
+    assert.ok(logs.some((l) => l.includes('sim-step')), `step failure logged: ${logs.join(' | ')}`);
+    sim.__control.throwStep = false;
+  } finally {
+    await closeWs(c.ws);
+  }
+});
+
+test('dead socket is terminated when it never answers ping', async (t) => {
+  const { port } = await startServer(t);
+  const socket = net.connect(port, '127.0.0.1');
+  const key = Buffer.alloc(16).toString('base64');
+  socket.write(
+    `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+    `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nOrigin: http://127.0.0.1:${port}\r\n\r\n`,
+  );
+  await new Promise((resolve) => socket.once('data', resolve));
+  // Never answer ping frames; the server must drop the socket (~10s).
+  await Promise.race([
+    new Promise((resolve) => socket.once('close', resolve)),
+    sleep(15_000).then(() => { throw new Error('dead socket not terminated within 15s'); }),
+  ]);
+  const c = await joinClient(port, { id: 'player-one' });
+  assert.equal(c.msg.t, 'welcome', 'server still alive after dropping dead socket');
+  await closeWs(c.ws);
+});
+
+test('stalled HTTP request does not hang close()', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-stalled-'));
+  const started = await startServer(t, { dataDir });
+  const c = await joinClient(started.port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await c.coll.waitFor((m) => m.ev.some((e) => e.e === 'upgrade'), 3000, 'upgrade snap');
+  // Partial request: headers never completed, connection held open.
+  const stalled = net.connect(started.port, '127.0.0.1');
+  stalled.write(`GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:${started.port}\r\n`);
+  await sleep(100);
+  await Promise.race([
+    started.srv.close(),
+    sleep(2_000).then(() => { throw new Error('close() hung on a stalled HTTP request'); }),
+  ]);
+  assert.equal((await readSave(dataDir)).state.wallet, 50, 'save completed before shutdown finished');
+  stalled.destroy();
+});
+
+// ---------------------------------------------------------------------------
+// Real server/server.js as a child process
+// ---------------------------------------------------------------------------
+
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+async function copyProject(t) {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-proj-'));
+  const root = path.join(base, 'proj');
+  await fs.mkdir(root, { recursive: true });
+  for (const dir of ['server', 'shared', 'vendor', 'client']) {
+    await fs.cp(path.join(PROJECT_ROOT, dir), path.join(root, dir), { recursive: true });
+  }
+  await fs.writeFile(path.join(root, 'shared', 'sim.js'), `
+export function createState(saved) {
+  return { time: saved?.time ?? 0, wallet: saved?.wallet ?? 100, earned: saved?.earned ?? 100,
+    unlocked: { ...(saved?.unlocked || {}) }, pads: {}, upgrades: { ...(saved?.upgrades || {}) },
+    players: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, done: false };
+}
+export function addPlayer(S, p) { S.players[p.id] = { id: p.id, name: p.name, color: p.color, x: 0, z: -4, ry: 0, moving: false, carry: [], emote: null }; }
+export function removePlayer(S, id) { delete S.players[id]; }
+export function movePlayer(S, id, m) { Object.assign(S.players[id] || {}, m); }
+export function buyUpgrade(S, id) { if (S.wallet < 50) return false; S.wallet -= 50; S.upgrades[id] = (S.upgrades[id] || 0) + 1; return true; }
+export function dropCarry(S, id) { if (S.players[id]) S.players[id].carry = []; }
+export function emote() {}
+export function step(S, dt) { S.time += dt; return []; }
+export function serialize(S) { return { wallet: S.wallet, earned: S.earned, unlocked: S.unlocked, pads: S.pads, upgrades: S.upgrades, machines: S.machines, piles: S.piles, time: S.time, done: S.done }; }
+export function view(S) { return S; }
+export function awayCoins() { return 0; }
+`);
+  t.after(async () => { try { await fs.rm(base, { recursive: true, force: true }); } catch {} });
+  return root;
+}
+
+function spawnServer(root, env) {
+  const child = spawn(process.execPath, [path.join(root, 'server', 'server.js')], {
+    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  return { child, output: () => out };
+}
+
+async function waitForPort(entry, timeout = 8000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const m = entry.output().match(/http:\/\/127\.0\.0\.1:(\d+)\//);
+    if (m) return Number(m[1]);
+    await sleep(30);
+  }
+  throw new Error(`child did not print a port: ${entry.output()}`);
+}
+
+function waitExit(child, timeout = 8000) {
+  return Promise.race([
+    new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal }))),
+    sleep(timeout).then(() => { throw new Error('child did not exit in time'); }),
+  ]);
+}
+
+test('real server/server.js child: SIGTERM (sent twice) actually saves', async (t) => {
+  const root = await copyProject(t);
+  const entry = spawnServer(root, { PORT: '0' });
+  const port = await waitForPort(entry);
+  const c = await joinClient(port, { id: 'player-one' });
+  assert.equal(c.msg.t, 'welcome');
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await sleep(200);
+  entry.child.kill('SIGTERM');
+  entry.child.kill('SIGTERM'); // second signal during shutdown
+  const exit = await waitExit(entry.child);
+  assert.equal(exit.code, 0, `clean exit: ${exit}; output: ${entry.output()}`);
+  const saved = JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8'));
+  assert.equal(saved.version, 1);
+  assert.equal(saved.state.wallet, 50, 'SIGTERM saved the purchase');
+  assert.equal(saved.state.upgrades.shoes, 1);
+  await closeWs(c.ws).catch(() => {});
+});
+
+test('real server/server.js child: SIGHUP saves and exits 0', async (t) => {
+  const root = await copyProject(t);
+  const entry = spawnServer(root, { PORT: '0' });
+  const port = await waitForPort(entry);
+  const c = await joinClient(port, { id: 'player-one' });
+  send(c.ws, { t: 'buy', id: 'shoes' });
+  await sleep(200);
+  entry.child.kill('SIGHUP');
+  const exit = await waitExit(entry.child);
+  assert.equal(exit.code, 0, `SIGHUP exit: ${exit}; output: ${entry.output()}`);
+  assert.equal(JSON.parse(await fs.readFile(path.join(root, 'data', 'save.json'), 'utf8')).state.wallet, 50);
+  await closeWs(c.ws).catch(() => {});
+});
+
+test('real server/server.js child: port already in use prints one friendly line, exits 1', async (t) => {
+  const root = await copyProject(t);
+  const first = spawnServer(root, { PORT: '0' });
+  const port = await waitForPort(first);
+  const second = spawnServer(root, { PORT: String(port) });
+  const exit = await waitExit(second.child);
+  assert.equal(exit.code, 1, `exit 1 on EADDRINUSE: ${exit}`);
+  assert.match(second.output(), /already in use/);
+  assert.doesNotMatch(second.output(), /at\s+\S+\s+\(/, 'no stack trace');
+  first.child.kill('SIGTERM');
+  assert.equal((await waitExit(first.child)).code, 0);
+});
+
 test('server.js entry wires sim, signals, default port and host', async () => {
   const src = await fs.readFile(new URL('../server/server.js', import.meta.url), 'utf8');
   assert.match(src, /from '\.\.\/shared\/sim\.js'/);
   assert.match(src, /SIGINT/);
   assert.match(src, /SIGTERM/);
+  assert.match(src, /SIGHUP/);
   assert.match(src, /8377/);
   assert.match(src, /0\.0\.0\.0/);
-});
-
-test('SIGTERM saves (child process)', async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-sigterm-'));
-  const childPath = path.join(dir, 'child.mjs');
-  const appUrl = new URL('../server/app.js', import.meta.url).href;
-  // Compact fake sim for the child process (same API, fewer details).
-  const childSource = `
-import { createGameServer } from ${JSON.stringify(appUrl)};
-const sim = {
-  createState(saved) {
-    return { time: saved?.time ?? 0, wallet: saved?.wallet ?? 100, earned: saved?.earned ?? 100,
-      unlocked: { ...(saved?.unlocked || {}) }, pads: {}, upgrades: { ...(saved?.upgrades || {}) },
-      players: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, done: false };
-  },
-  addPlayer(S, p) { S.players[p.id] = { id: p.id, name: p.name, color: p.color, x: 0, z: -4, ry: 0, moving: false, carry: [], emote: null }; },
-  removePlayer(S, id) { delete S.players[id]; },
-  movePlayer(S, id, m) { Object.assign(S.players[id] || {}, m); },
-  buyUpgrade(S, id) { if (S.wallet < 50) return false; S.wallet -= 50; S.upgrades[id] = (S.upgrades[id] || 0) + 1; return true; },
-  dropCarry(S, id) { if (S.players[id]) S.players[id].carry = []; },
-  emote() {},
-  step(S, dt) { S.time += dt; return []; },
-  serialize(S) { return { wallet: S.wallet, earned: S.earned, unlocked: S.unlocked, pads: S.pads, upgrades: S.upgrades, machines: S.machines, piles: S.piles, time: S.time, done: S.done }; },
-  view(S) { return S; },
-  awayCoins() { return 0; },
-};
-const srv = await createGameServer({ port: 0, host: '127.0.0.1', dataDir: ${JSON.stringify(dir)}, sim });
-console.log('PORT=' + srv.port);
-process.on('SIGTERM', async () => { await srv.close(); process.exit(0); });
-process.on('SIGINT', async () => { await srv.close(); process.exit(0); });
-`;
-  await fs.writeFile(childPath, childSource);
-
-  const child = spawn(process.execPath, [childPath], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let stderr = '';
-  child.stderr.on('data', (d) => { stderr += d; });
-  const port = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('child did not print PORT; stderr: ' + stderr)), 5000);
-    let buf = '';
-    child.stdout.on('data', (d) => {
-      buf += d;
-      const m = buf.match(/PORT=(\d+)/);
-      if (m) { clearTimeout(timer); resolve(Number(m[1])); }
-    });
-    child.once('exit', (code) => reject(new Error(`child exited early ${code}; stderr: ${stderr}`)));
-  });
-
-  const client = await joinClient(port, { id: 'player-one' });
-  assert.equal(client.msg.t, 'welcome');
-  send(client.ws, { t: 'buy', id: 'shoes' });
-  await sleep(200);
-  child.kill('SIGTERM');
-  const exit = await new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
-  assert.equal(exit.code, 0, `child should exit 0 on SIGTERM, got ${exit}; stderr: ${stderr}`);
-  await closeWs(client.ws).catch(() => {});
-
-  const saved = JSON.parse(await fs.readFile(path.join(dir, 'save.json'), 'utf8'));
-  assert.equal(saved.version, 1);
-  assert.equal(saved.state.wallet, 50, 'SIGTERM save kept the purchase');
-  assert.equal(saved.state.upgrades.shoes, 1);
 });
