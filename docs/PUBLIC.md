@@ -1,0 +1,71 @@
+# The public server: specification and contracts
+
+The same game on the internet, for anybody, many of them children. It is a second way to start the server (`server/public.js`);
+the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. What is not said here is as in `docs/SPEC.md`.
+
+## Principles
+- **Nobody meets strangers.** There is no list of rooms. A room's id is its secret: 16 random characters a-z0-9 (`crypto.randomInt`). Who has
+  the invitation link (`<origin>/?room=<id>`) can enter; there are no 4-digit codes. Nothing reveals or hints at ids of others.
+- **Nobody types text.** Player names come from `PLAYER_NAMES`, room names from `ROOM_NAMES` (`shared/names.js`); the server refuses others.
+- **As little data as possible.** No accounts, cookies or analytics. On disk only rooms (made-up name, progress, times): no player ids, names or network
+  addresses, neither in files nor in logs. Addresses are used in memory for the limits only.
+- There is no first room and no `data/save.json`. The public server refuses to start on a data folder that contains a `save.json` (somebody's home spring).
+
+## Start: `node server/public.js`
+Environment: `DATA_DIR` (required, absolute), `PUBLIC_ORIGIN` (required, `https://host`), `CONTACT` (required, e-mail shown on the privacy page), `PORT` (8377),
+`HOST` (127.0.0.1), `MAX_ONLINE` (100 players), `ADMIN_SHA256` (hex SHA-256 of the admin password; missing: no admin page), `TRAFFIC_LIMIT_GB` (2000),
+`ALERT_URL` (optional: warnings are sent there as a plain-text POST). A missing or invalid value: a message in Portuguese and exit code 1.
+SIGTERM saves everything and exits, as at home.
+
+## HTTP
+- `GET /healthz` → 200 `ok`.
+- `/` is `client/index.html` with `<html lang="pt-BR">` replaced by `<html lang="pt-BR" data-mode="public">`; `/privacidade` is `client/privacidade.html` with every
+  `{{CONTACT}}` replaced by the HTML-escaped contact.
+- `POST /api/rooms` `{name}` → 201 `{id}` · 400 `{error:'bad'}` · 409 `{error:'max'}` · 429 `{error:'wait', seconds}` · 500 `{error:'save'}`
+- `POST /api/rooms/find` `{ids: [1 to 8 ids]}` → 200 `{rooms: [{id, name, players, places}]}`: those that exist, in the order asked. For rooms a phone remembers and invitations.
+- `GET /api/rooms` and `/api/rooms/<id>/delete` → 404. Players cannot delete rooms.
+- Same checks for POSTs as at home (JSON, 1 KB, Origin). Any request over the limit: 429 `{error:'wait', seconds}`.
+- Every answer has: `Content-Security-Policy` (only own content, no framing; the import map allowed by its hash, computed from the served page), `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, `Permissions-Policy` without camera, microphone and location.
+
+## WebSocket
+- `join` needs `room`; `name` must be in `PLAYER_NAMES`. New error codes: `crowded` (`MAX_ONLINE` players are playing), and `wait` for too many tries. After both the server closes the socket.
+- `welcome.you` is not the `id` the phone sent but a hash of it: the others in a room see only the hash, so they cannot take over somebody's seat with it. `code` and `lan` are null.
+- A room removed by the owner while people play: they get `{t:'err', code:'room'}` and are disconnected.
+- Snapshots are compressed (permessage-deflate, level 1, windows of 13 bits, memLevel 7, threshold 512, context kept).
+
+## Rooms on disk and in memory
+- `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home.
+- At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played); the state is loaded when somebody joins and let go after the last player left **and** it is safely
+  saved. A state that cannot be saved stays in memory and is tried again. A join while a room is being let go, two joins at once, a socket closing while its room loads: never two states of one room, never lost progress.
+- A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
+- Nobody played for 30 days: the room is removed (moved to `deleted/`). A room in which nobody ever played: after 1 day. Never a room with players, never one whose times cannot be read.
+  Checked at the start and every hour. What is in `deleted/` for 7 days is erased.
+
+## Limits (all in memory; every number in one table in `server/limits.js`)
+- Address: the socket's; only when the socket comes from loopback (our proxy) the **last** entry of `X-Forwarded-For`. IPv6 counts by /64. People in one restaurant share an address, so limits
+  per address are generous and a limit reached by one address never affects another.
+- Per address: 40 open sockets; 20 new rooms per hour and 60 per day; HTTP 400 at once, refilled 20/s; joins 60 at once, refilled 1/s. All addresses together: 300 new rooms per hour.
+- Sockets: 200 open in total; one that has not joined after 10 s is closed; more than 60 messages/s (120 at once) are dropped, after 600 dropped the socket is closed.
+- The tables of addresses are bounded and forget the ones not seen for a day.
+
+## Admin
+`server/admin.js`: `createAdmin({ sha256, game, usage, now, mono })` → `{ handle(req, res, { address }) → Promise<boolean> }` (true: answered). It owns every path that is `/admin` or starts with `/admin/`.
+- HTTP Basic authentication, any user name, password checked by SHA-256 with a constant-time comparison. After 10 wrong passwords from one address in 10 minutes: 429 there for 10 minutes. No password header is not a wrong one.
+- `GET /admin` the page (`server/admin.html` + inline script allowed by CSP hash, or `/admin/admin.js`), Portuguese, works on a phone, refreshes every 5 s.
+- `GET /admin/api/status` → `{game: game.status(), usage: usage.read(), rooms: game.list()}`
+- `POST /admin/api/remove` `{ref}` → `game.remove(ref)`: 200 `{}` · 404 `{error:'room'}` · 500 `{error:'save'}`. JSON only, `Origin` must match `Host` and must be present.
+- `game` (made by the server core): `status()` → `{players, maxPlayers, rooms, maxRooms, activeRooms, sockets, startedAt}`; `list()` → `[{ref, name, players, madeAt, lastPlayedAt|null}]`, rooms with players first,
+  then the most recently played; `remove(ref)` → Promise of `{}` or `{error}`. `ref` is a short hash of the id, never the id: the owner cannot enter families' rooms with it.
+- `server/usage.js`: `createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, fsp, readText })` → `{ read(), close() }`; samples every 10 s.
+  `read()` → `{cpu: 0..1 of one core used by this process (last minute), memory: {process, used, total} bytes, disk: {used, total} bytes, traffic: {month:'2027-01', bytes, limit}, warnings: [Portuguese text], history: [{at, players, cpu}] one per 5 min, 24 h}`.
+  Traffic: bytes received and sent of all interfaces but `lo` in `/proc/net/dev`, summed over the calendar month (America/Sao_Paulo), kept in `<dataDir>/usage.json` (a damaged file: start again from zero, log it) and surviving restarts and counter resets.
+  Warnings at 70 %: players, processor (for 5 minutes), memory, disk, traffic, rooms. `alert(text)` is called once when a warning begins, again at the earliest 6 h later. Failures here never disturb the game.
+
+## Client (`data-mode="public"`)
+`client/public-rooms.js` exports `PublicRooms` with the methods `main.js` uses of `Rooms`. `main.js` picks one by `document.documentElement.dataset.mode`. At home nothing changes.
+- Name: a made-up name with a button for another one, kept in localStorage; no text field anywhere. The rooms' names likewise.
+- Start screen: an invitation (`?room=`) first; else "continue" in the last room; else begin a new one: from opening the page to playing it takes one tap. Rooms this phone was in are remembered
+  (localStorage `myRooms`, newest first, at most 8, ids and names) and can be taken off this phone's list; that deletes nothing.
+- `crowded`, `wait`, `full`, `room` are friendly sentences and lead back to the start screen. A room that no longer exists leaves the list.
+- Privacy page `client/privacidade.html` linked from the start screen: for parents, short and true to "As little data as possible"; how to report a problem (`{{CONTACT}}`).

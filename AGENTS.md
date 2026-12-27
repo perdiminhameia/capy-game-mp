@@ -1,7 +1,7 @@
 # Capybara Springs
 
 A cosy 3D co-op browser game for two phones (Safari/Chrome, portrait) on the same Wi-Fi: one shared hot spring, run by
-capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`: read it first and keep it true.
+capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`, those of the public server in `docs/PUBLIC.md`: read them first and keep them true.
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
