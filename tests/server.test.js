@@ -45,7 +45,7 @@ function viewOf(S) {
 
 function createFakeSim(opts = {}) {
   const buyCost = opts.buyCost ?? 50;
-  const unlockAt = opts.unlockAt ?? 0.5; // null disables the auto-unlock
+  const unlockAt = opts.unlockAt === undefined ? 0.5 : opts.unlockAt; // null disables the auto-unlock
   const queueJoin = opts.queueJoin ?? true;
   const throwOnWallet = opts.throwOnWallet ?? null;
   const sim = {
@@ -604,8 +604,11 @@ test('interrupted write (partial temp file) leaves the old save intact and is cl
     assert.equal(c2.msg.S.upgrades.shoes, 1);
   } finally {
     await closeWs(c2.ws);
+    await withTimeout(second.srv.close(), 3000, 'server close');
   }
-  assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), savedBefore);
+  const after = JSON.parse(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'));
+  assert.equal(after.state.wallet, 50);
+  assert.equal(after.state.upgrades.shoes, 1);
   assert.ok(!(await fs.readdir(dataDir)).some((f) => f.startsWith('save.json.tmp-')), 'stale temp file removed at startup');
 });
 

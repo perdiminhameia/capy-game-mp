@@ -122,7 +122,8 @@ test('standing player resolves when a building appears and sends position', () =
   player.z = -7;
   // Rejoin positions the predicted player at the server position.
   c.socket.close();
-  await wait(600);
+  await until(() => c.messages.filter(m => m.t === 'join').length >= 2);
+  await wait(100);
   const me = Object.values(c.state.players)[0];
   // Move the client there using the welcome, then unlock a solid on top of it.
   me.x = 0; me.z = -7;

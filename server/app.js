@@ -811,6 +811,7 @@ export async function createGameServer(options = {}) {
       players.delete(pid);
       socket._playerId = null;
       if (away === 0) emptySince = previousEmptySince;
+      if (players.size === 0 && emptySince === null) emptySince = now();
       try {
         const ret = typeof sim.removePlayer === 'function' ? sim.removePlayer(S, pid) : undefined;
         collectEvents(ret);
