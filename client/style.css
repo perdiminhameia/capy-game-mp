@@ -345,7 +345,9 @@ small {
   border-radius: 16px;
   padding: 0;
   font-size: 13px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  text-align: center;
 }
 #toast:not(:empty) {
   padding: 10px 16px;
@@ -560,9 +562,8 @@ input:focus {
   font-weight: 700;
 }
 .primary.play-button {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
 }
 #join.panel-open .hero,
 #join.panel-open .eyebrow,
@@ -628,8 +629,9 @@ input:focus {
   background: #fffefa;
   border: 1px solid #dfc9aa;
   display: flex;
+  flex-wrap: wrap; /* a long name keeps its whole line, the marks go below */
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   text-align: left;
   font-weight: 700;
 }
@@ -641,11 +643,9 @@ input:focus {
   opacity: .55;
 }
 .room-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .room-lock {
   display: grid;

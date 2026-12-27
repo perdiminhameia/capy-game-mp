@@ -67,7 +67,7 @@ try {
     process.stdout.write(`O Capybara Springs não abriu: ${err.message}\n`);
     process.exit(1);
   }
-  console.error(err);
+  console.error('O Capybara Springs não abriu por um erro inesperado:', err);
   process.exit(1);
 }
 

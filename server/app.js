@@ -131,7 +131,7 @@ export async function createGameServer(options = {}) {
   async function handleStatic(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Method Not Allowed');
+      res.end('Não permitido');
       return;
     }
     const rawPath = String(req.url || '').split('?')[0].split('#')[0] || '/';
@@ -145,18 +145,18 @@ export async function createGameServer(options = {}) {
       }
     } catch {
       res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Bad Request');
+      res.end('Endereço inválido');
       return;
     }
     if (decoded.includes('\0') || decoded.includes('\\')) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('Página não encontrada');
       return;
     }
     const segments = decoded.split('/');
     if (segments.some((seg) => seg === '..' || seg === '.' || (seg.length > 0 && seg.startsWith('.')))) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('Página não encontrada');
       return;
     }
 
@@ -170,7 +170,7 @@ export async function createGameServer(options = {}) {
       rel = decoded.slice('/shared'.length);
       if (!rel || rel.endsWith('/')) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Not Found');
+        res.end('Página não encontrada');
         return;
       }
     } else {
@@ -178,7 +178,7 @@ export async function createGameServer(options = {}) {
       rel = decoded;
       if (rel.endsWith('/')) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Not Found');
+        res.end('Página não encontrada');
         return;
       }
     }
@@ -186,7 +186,7 @@ export async function createGameServer(options = {}) {
     const abs = path.resolve(root, '.' + rel);
     if (abs !== root && !abs.startsWith(root + path.sep)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('Página não encontrada');
       return;
     }
 
@@ -195,12 +195,12 @@ export async function createGameServer(options = {}) {
       stat = await fsp.stat(abs);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('Página não encontrada');
       return;
     }
     if (!stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      res.end('Página não encontrada');
       return;
     }
 
@@ -330,7 +330,7 @@ export async function createGameServer(options = {}) {
     handleRequest(req, res).catch(() => {
       try {
         if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Internal Server Error');
+        res.end('Algo deu errado. Tente de novo.');
       } catch {}
     });
   });

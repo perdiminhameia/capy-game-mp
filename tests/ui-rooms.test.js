@@ -107,7 +107,7 @@ test('an invitation link enters its room and cleans the address bar', () => with
   const origin = await c.page.evaluate(() => location.origin);
   await c.page.goto(`${origin}/?room=ab12cd34&code=1234`);
   await c.page.locator('#name').fill('Ana');
-  await until(async () => (await text(c, '#inviteText')).includes("Você foi convidado para Spring do Leo"), 'invitation shown');
+  await until(async () => (await text(c, '#inviteText')).includes("Você recebeu um convite para Spring do Leo"), 'invitation shown');
   assert.equal(await c.page.evaluate(() => location.search), '');
   assert.equal(await text(c, '#play'), 'Jogar em Spring do Leo');
   await c.page.locator('#play').click();
@@ -459,6 +459,8 @@ test('long room names never push the counts, marks or the delete button out of t
       return [...document.querySelectorAll('#play, #roomList *')].filter((e) => { const b = e.getBoundingClientRect(); return b.left < card.left || b.right > Math.min(card.right, row.right + 1); }).map((e) => e.className);
     });
     assert.deepEqual(bad, [], `${width} wide`);
+    const cut = await c.page.evaluate(() => [...document.querySelectorAll('#play, .room-name')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent));
+    assert.deepEqual(cut, [], `names cut at ${width}`);
   }
 }));
 
@@ -474,6 +476,7 @@ test('without the list, Play enters no room and says why', () => withClient(asyn
   assert.match(await c.page.evaluate(() => localStorage.getItem('room')), /ab12cd34/, 'the last room is still remembered');
   await c.page.unroute('**/api/rooms');
   await until(async () => (await text(c, '#play')) === 'Jogar em Spring do Leo', 'recovers by itself');
+  assert.equal(await text(c, '#roomMessage'), '', 'the message goes when the trouble is over');
   c.errors.length = 0;
 }));
 

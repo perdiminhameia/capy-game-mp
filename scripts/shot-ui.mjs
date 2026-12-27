@@ -10,6 +10,7 @@ const shotRooms = [
   { id: 'first', name: 'Spring Principal', locked: false, players: 1, places: 4, first: true },
   { id: 'ab12cd34', name: 'Spring do Leo', locked: true, players: 2, places: 4 },
   { id: 'full1', name: 'Spring lotada', locked: false, players: 4, places: 4 },
+  { id: 'long1', name: 'Spring de Maria Eduarda', locked: true, players: 1, places: 4 },
   { id: 'empty1', name: 'Spring vazia', locked: false, players: 0, places: 4 },
 ];
 const server = http.createServer(async (req, res) => {

@@ -121,6 +121,7 @@ export class Rooms {
       return;
     }
     this.list = Array.isArray(data.rooms) ? data.rooms : [];
+    if (!this.loaded) $('roomMessage').textContent = ''; // the trouble is over
     this.loaded = true;
     if (this.invite && !this.inviteHandled) {
       this.inviteHandled = true;
@@ -177,7 +178,7 @@ export class Rooms {
     if (!this.invite || !this.inviteHandled) return;
     const room = this.list.find((r) => r.id === this.invite.id);
     $('inviteText').textContent = room
-      ? `Você foi convidado para ${room.name}`
+      ? `Você recebeu um convite para ${room.name}`
       : 'Essa sala não existe mais. Escolha outra abaixo.';
     $('inviteText').hidden = this.openPanelId !== null;
   }
@@ -464,7 +465,7 @@ export class Rooms {
       const whatsapp = document.createElement('a');
       whatsapp.id = 'roomWhatsApp';
       whatsapp.className = 'primary invite-button';
-      whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`Vem relaxar comigo em ${room?.name || 'nossa sala'}, no Capybara Springs! ${link}`)}`;
+      whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`Vem relaxar comigo no Capybara Springs! Sala: ${room?.name || 'a nossa'}. ${link}`)}`;
       whatsapp.target = '_blank';
       whatsapp.rel = 'noopener';
       whatsapp.textContent = 'Convidar pelo WhatsApp';
