@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily copy of the Capybara Springs rooms
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/capybara-backup
+Nice=10
+IOSchedulingClass=idle

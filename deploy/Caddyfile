@@ -1,0 +1,11 @@
+# HTTPS in front of the game. Certificates come and renew by themselves. No access log on purpose: it would keep the addresses of
+# children's phones and the secret room ids of invitation links.
+# Caddy passes the original Host on and replaces whatever X-Forwarded-For a visitor sends by the visitor's real address.
+{{HOST}} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8377 {
+		# while the game restarts for an update, requests wait a moment instead of failing
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}
