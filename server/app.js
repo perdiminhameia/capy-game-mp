@@ -61,11 +61,11 @@ export async function createGameServer(options = {}) {
 
   // Throttled logging: at most one line per kind per 10 s (mono clock).
   const lastLogAt = new Map();
-  function log(kind, message) {
+  function log(kind, message, opts = {}) {
     try {
       const t = mono();
       const last = lastLogAt.get(kind);
-      if (last !== undefined && t - last < LOG_THROTTLE_MS) return;
+      if (!opts.force && last !== undefined && t - last < LOG_THROTTLE_MS) return;
       lastLogAt.set(kind, t);
       const text = `${kind}: ${message}`;
       if (typeof injectedLogger === 'function') injectedLogger(text);
@@ -80,8 +80,6 @@ export async function createGameServer(options = {}) {
 
   const savePath = path.join(dataDir, 'save.json');
   const bakPath = path.join(dataDir, 'save.bak.json');
-  const protectedSaveFiles = new Set();
-  let saveFallbackNeeded = false;
 
   async function uniqueCorruptPath() {
     const stamp = now();
@@ -116,40 +114,55 @@ export async function createGameServer(options = {}) {
       !isPlainObject(parsed) ||
       parsed.version !== 1 ||
       !isFiniteNumber(parsed.savedAt) ||
-      !isPlainObject(parsed.state) ||
-      ('emptySince' in parsed && parsed.emptySince !== null && !isFiniteNumber(parsed.emptySince))
+      !isPlainObject(parsed.state)
     ) {
       return { status: 'corrupt' };
     }
     return { status: 'ok', envelope: parsed };
   }
 
-  // Move an unusable file aside. Returns 'moved' | 'copied' | 'failed'.
-  // Never overwrites the destination (unique name). If rename fails, copy
-  // instead and try to remove the original; if the original cannot be
-  // removed, protect it so later saves never rotate/write over it.
+  function saveUnusableError(file) {
+    const err = new Error(
+      `Capybara Springs cannot start: ${path.basename(file)} is unusable and could not be set aside; ` +
+      'leaving all save files untouched',
+    );
+    err.code = 'SAVE_UNUSABLE';
+    return err;
+  }
+
+  // Set an unusable file aside. Returns true only if it is safely set aside:
+  // renamed away, or copied away and the original removed, or copied away
+  // and writing over the original is still possible. Returns false when
+  // neither move nor copy (with a writable original) is possible.
   async function moveAside(file) {
     const dest = await uniqueCorruptPath();
     try {
       await fsp.rename(file, dest);
-      return 'moved';
+      log('load', `moved unusable ${path.basename(file)} aside as ${path.basename(dest)}`, { force: true });
+      return true;
     } catch {}
     try {
       await fsp.copyFile(file, dest);
-      log('save-aside', `copied ${path.basename(file)} aside as ${path.basename(dest)} (rename failed)`);
-      try {
-        await fsp.unlink(file);
-        return 'copied';
-      } catch {
-        protectedSaveFiles.add(path.resolve(file));
-        log('save-aside', `copied aside but could not remove original ${path.basename(file)}; it will be protected`);
-        return 'copied';
-      }
     } catch (err) {
-      log('save-aside', `could not move ${path.basename(file)} aside: ${err?.message || err}`);
-      protectedSaveFiles.add(path.resolve(file));
-      saveFallbackNeeded = true;
-      return 'failed';
+      log('load', `could not move unusable ${path.basename(file)} aside: ${err?.message || err}`, { force: true });
+      return false;
+    }
+    log('load', `copied unusable ${path.basename(file)} aside as ${path.basename(dest)}`, { force: true });
+    try {
+      await fsp.unlink(file);
+      return true;
+    } catch {}
+    // Copied but not removable: only counts as set aside if writing over
+    // the original is still possible (probe with 'r+', no truncation).
+    try {
+      const handle = await fsp.open(file, 'r+');
+      try { await handle.close(); } catch {}
+      log('load', `copied aside but could not remove ${path.basename(file)}; writing over it is possible`, { force: true });
+      return true;
+    } catch {
+      try { await fsp.unlink(dest); } catch {} // leave all files untouched
+      log('load', `copied aside but could not remove ${path.basename(file)} and writing over it is not possible`, { force: true });
+      return false;
     }
   }
 
@@ -185,31 +198,34 @@ export async function createGameServer(options = {}) {
     const res = await readSaveFile(file);
     if (res.status === 'missing') continue;
     if (res.status === 'corrupt') {
-      log('save-unusable', `${path.basename(file)} is unusable`);
-      await moveAside(file);
+      log('load', `${path.basename(file)} is unusable`, { force: true });
+      if (!(await moveAside(file))) throw saveUnusableError(file);
       continue;
     }
     try {
       S = sim.createState(res.envelope.state);
       envelope = res.envelope;
+      if (file === bakPath) log('load', 'using backup save (save.bak.json)', { force: true });
       break;
     } catch (err) {
-      log('sim-createState', `createState threw for ${path.basename(file)}: ${err?.message || err}`);
-      log('save-unusable', `${path.basename(file)} could not be loaded`);
-      await moveAside(file);
+      log('load', `createState threw for ${path.basename(file)}: ${err?.message || err}`, { force: true });
+      log('load', `${path.basename(file)} is unusable`, { force: true });
+      if (!(await moveAside(file))) throw saveUnusableError(file);
       S = null;
       envelope = null;
     }
   }
   if (!S) {
+    log('load', 'no usable save found; starting a new game', { force: true });
     S = sim.createState();
   }
   if (envelope) {
-    if (Object.hasOwn(envelope, 'emptySince')) {
-      emptySince = envelope.emptySince === null ? null : envelope.emptySince;
-    } else if (isFiniteNumber(envelope.savedAt)) {
-      emptySince = envelope.savedAt;
-    }
+    // A null/invalid/missing emptySince means "unknown": fall back to
+    // savedAt, so a crash or shutdown while someone was playing does
+    // not erase the absence that follows it.
+    emptySince = isFiniteNumber(envelope.emptySince)
+      ? envelope.emptySince
+      : (isFiniteNumber(envelope.savedAt) ? envelope.savedAt : null);
   }
 
   // ---- Save queue (writes never overlap) ----------------------------------
@@ -240,11 +256,6 @@ export async function createGameServer(options = {}) {
     };
     const data = JSON.stringify(envelopeOut);
     await fsp.mkdir(dataDir, { recursive: true });
-    const useFallback =
-      saveFallbackNeeded || protectedSaveFiles.has(path.resolve(savePath)) || protectedSaveFiles.has(path.resolve(bakPath));
-    const targetPath = useFallback
-      ? path.join(dataDir, `save.fallback-${now()}-${++saveCounter}.json`)
-      : savePath;
     const tmpPath = path.join(dataDir, `save.json.tmp-${process.pid}-${++saveCounter}`);
     let handle = null;
     try {
@@ -253,19 +264,17 @@ export async function createGameServer(options = {}) {
       await handle.sync();
       await handle.close();
       handle = null;
-      if (!useFallback) {
-        // Make the backup first (hard link, falling back to copy) so the
-        // last good save.json stays in place until the rename below.
-        try {
-          await fsp.stat(savePath);
-          try { await fsp.unlink(bakPath); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
-          try { await fsp.link(savePath, bakPath); }
-          catch { await fsp.copyFile(savePath, bakPath); }
-        } catch (err) {
-          if (err?.code !== 'ENOENT') log('save-backup', `backup failed: ${err?.message || err}`);
-        }
+      // Make the backup first (hard link, falling back to copy) so the
+      // last good save.json stays in place until the rename below.
+      try {
+        await fsp.stat(savePath);
+        try { await fsp.unlink(bakPath); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+        try { await fsp.link(savePath, bakPath); }
+        catch { await fsp.copyFile(savePath, bakPath); }
+      } catch (err) {
+        if (err?.code !== 'ENOENT') log('save-backup', `backup failed: ${err?.message || err}`);
       }
-      await fsp.rename(tmpPath, targetPath);
+      await fsp.rename(tmpPath, savePath);
       await fsyncDir();
       if (stateVersion === versionAtStart) dirty = false;
       else dirty = true;
@@ -499,11 +508,18 @@ export async function createGameServer(options = {}) {
     const viewed = tryView();
     if (!viewed.ok) return; // skip this snapshot; keep pendingEvents for the next one
     const ev = pendingEvents.splice(0, pendingEvents.length);
-    const payload = JSON.stringify({ t: 'snap', S: viewed.view, ev });
-    for (const { socket } of players.values()) {
-      if (socket.readyState !== WebSocket.OPEN) continue;
-      if (socket.bufferedAmount > MAX_BUFFERED_AMOUNT) continue;
-      try { socket.send(payload); } catch {}
+    for (const entry of players.values()) {
+      if (entry.socket.readyState !== WebSocket.OPEN) continue;
+      const eventsForSocket = [...(entry.pending || []), ...ev];
+      if (entry.socket.bufferedAmount > MAX_BUFFERED_AMOUNT) {
+        // Slow client: keep its events (newest win, at most 200) for its next snapshot.
+        entry.pending = eventsForSocket.slice(-200);
+        continue;
+      }
+      entry.pending = [];
+      try {
+        entry.socket.send(JSON.stringify({ t: 'snap', S: viewed.view, ev: eventsForSocket }));
+      } catch {}
     }
   }
 
@@ -712,7 +728,7 @@ export async function createGameServer(options = {}) {
       try { socket.close(1008, 'version'); } catch {}
       return;
     }
-    if (typeof msg.id !== 'string' || !ID_RE.test(msg.id)) {
+    if (typeof msg.id !== 'string' || !ID_RE.test(msg.id) || Object.hasOwn(Object.prototype, msg.id)) {
       sendErr(socket, 'bad');
       return;
     }
@@ -741,6 +757,7 @@ export async function createGameServer(options = {}) {
     }
 
     let away = 0;
+    const previousEmptySince = emptySince;
     if (players.size === 0 && emptySince != null) {
       const seconds = (now() - emptySince) / 1000;
       if (seconds >= 60) {
@@ -785,12 +802,21 @@ export async function createGameServer(options = {}) {
       } catch {}
     }
 
-    players.set(pid, { socket });
+    players.set(pid, { socket, pending: [] });
     socket._playerId = pid;
     startLoop();
     const viewed = tryView();
     if (!viewed.ok) {
-      sendErr(socket, 'bad');
+      // Undo the join so the client can retry cleanly on a fresh join.
+      players.delete(pid);
+      socket._playerId = null;
+      if (away === 0) emptySince = previousEmptySince;
+      try {
+        const ret = typeof sim.removePlayer === 'function' ? sim.removePlayer(S, pid) : undefined;
+        collectEvents(ret);
+      } catch {}
+      if (players.size === 0) stopLoop();
+      try { socket.close(1011, 'view'); } catch {}
       return;
     }
     sendJson(socket, { t: 'welcome', v: PROTOCOL, you: pid, S: viewed.view, away });
@@ -878,7 +904,10 @@ export async function createGameServer(options = {}) {
           try { httpServer.closeAllConnections?.(); } catch {}
         });
       }
-      if (!saveOk) throw new Error('save failed during shutdown');
+      if (!saveOk) {
+        log('shutdown-save', 'final save failed during shutdown', { force: true });
+        throw new Error('save failed during shutdown');
+      }
     })();
     return closePromise;
   }

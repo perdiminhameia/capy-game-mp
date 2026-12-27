@@ -59,6 +59,10 @@ try {
     );
     process.exit(1);
   }
+  if (err && err.code === 'SAVE_UNUSABLE') {
+    process.stdout.write(`Capybara Springs could not start: ${err.message}\n`);
+    process.exit(1);
+  }
   console.error(err);
   process.exit(1);
 }
@@ -78,6 +82,7 @@ async function shutdown() {
   try {
     await server.close();
   } catch {
+    console.error('Capybara Springs could not save before shutdown; exiting with code 1.');
     process.exit(1);
   }
   process.exit(0);
