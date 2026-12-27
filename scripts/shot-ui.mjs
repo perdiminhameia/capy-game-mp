@@ -6,9 +6,25 @@ import { early } from "../tests/fixtures.js";
 import { PROTOCOL } from "../shared/config.js";
 import { launch, devices } from "./pw.mjs";
 const root = process.cwd(), types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+const shotRooms = [
+  { id: 'first', name: 'First spring', locked: false, players: 1, places: 4, first: true },
+  { id: 'ab12cd34', name: 'Leo spring', locked: true, players: 2, places: 4 },
+  { id: 'full1', name: 'Crowded spring', locked: false, players: 4, places: 4 },
+  { id: 'empty1', name: 'Empty spring', locked: false, players: 0, places: 4 },
+];
 const server = http.createServer(async (req, res) => {
   try {
     let p = decodeURIComponent(req.url.split("?")[0]);
+    if (p === "/api/rooms" && req.method === "GET") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ max: 5, rooms: shotRooms }));
+      return;
+    }
+    if (p === "/api/rooms" && req.method === "POST") {
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: 'newroom1' }));
+      return;
+    }
     let file = p === "/" ? "client/index.html" : p.startsWith("/shared/") ? p.slice(1) : "client" + p;
     let data = await readFile(join(root, file));
     res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
@@ -25,7 +41,7 @@ ws.on("connection", (socket) => {
     if (m.t === "join") {
       let S = early();
       S.players = { [m.id]: { ...S.players.p1, id: m.id, name: m.name, color: m.color } };
-      socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0 }));
+      socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0, room: { id: m.room || 'first', name: m.room === 'ab12cd34' ? 'Leo spring' : 'First spring', code: m.room === 'ab12cd34' ? '1234' : null }, lan: 'http://192.168.1.20:8377' }));
       socket.tick = setInterval(() => {
         if (socket.readyState === 1) socket.send(JSON.stringify({ t: "snap", S, ev: [] }));
       }, 83);
@@ -44,9 +60,19 @@ try {
     const page = await ctx.newPage();
     page.on("pageerror", (e) => console.error("PAGE ERROR", e));
     await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => document.querySelectorAll('#roomList .room-row').length >= 4);
     await page.screenshot({ path: `tests/out/${name}-start.png` });
+    await page.locator('#newRoom').click();
+    await page.locator('#newRoomLocked').click();
+    await page.screenshot({ path: `tests/out/${name}-new-room.png` });
+    await page.locator('#newRoomCancel').click();
+    await page.locator('#name').fill('Ana');
+    await page.locator('#roomList .room-row', { hasText: 'Leo spring' }).click();
+    await page.waitForFunction(() => !document.querySelector('#codePrompt').hidden);
+    await page.screenshot({ path: `tests/out/${name}-code.png` });
+    await page.locator('#codeCancel').click();
     await page.locator("#name").fill("Ana");
-    await page.locator(".primary").first().click();
+    await page.locator("#join button[type=submit]").click();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `tests/out/${name}-game.png` });
     await page.evaluate(() => {
@@ -58,6 +84,9 @@ try {
     await page.waitForTimeout(100);
     await page.screenshot({ path: `tests/out/${name}-guide.png` });
     await page.evaluate(() => document.querySelector("#world").dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "touch", bubbles: true })));
+    await page.locator("#room").click();
+    await page.screenshot({ path: `tests/out/${name}-room-sheet.png` });
+    await page.locator("#roomClose").click();
     await page.locator("#upgrades").click();
     await page.screenshot({ path: `tests/out/${name}-upgrades.png` });
     await page.locator("#close").click();

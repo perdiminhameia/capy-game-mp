@@ -17,6 +17,8 @@ export class HUD {
     this.collected = false;
     this.names = new Map();
     this.upgradeRows = new Map();
+    this.roomId = 'first';
+    $('room').innerHTML = icon('room');
     $('mute').innerHTML = icon(audio.muted ? 'mute' : 'sound');
     $('mute').onclick = () => { $('mute').innerHTML = icon(audio.toggle() ? 'mute' : 'sound'); };
     $('upgrades').innerHTML = icon('upgrade') + '<i id="badge" hidden></i>';
@@ -60,6 +62,7 @@ export class HUD {
       this.upgradeRows.set(id, { button, dots, level: -1, price: null });
     }
   }
+  setRoom(id) { if (id) this.roomId = id; }
   toast(text) {
     $('toast').textContent = text;
     clearTimeout(this.toastTimer);
@@ -69,8 +72,9 @@ export class HUD {
     for (const event of events) {
       if (event.e === 'serve') this.served = true;
       if (event.e === 'collect') this.collected = true;
-      if (event.e === 'done' && localStorage.getItem('celebrated') !== '1') {
-        localStorage.setItem('celebrated', '1');
+      const celebratedKey = this.roomId && this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
+      if (event.e === 'done' && localStorage.getItem(celebratedKey) !== '1') {
+        localStorage.setItem(celebratedKey, '1');
         $('celebration').hidden = false;
       }
       const message = {

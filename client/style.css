@@ -538,6 +538,156 @@ small {
 #start .card {
   position: relative;
 }
+input:focus {
+  scroll-margin-top: 20px;
+}
+#roomMessage,
+#codeMessage,
+#newRoomMessage,
+#deleteMessage {
+  min-height: 1em;
+  margin: 10px 0 0;
+}
+#roomMessage:empty,
+#codeMessage:empty,
+#newRoomMessage:empty,
+#deleteMessage:empty {
+  margin-top: 0;
+}
+.secondary {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 15px;
+  background: #f3e4c8;
+  color: #7a5a3c;
+  font-weight: 800;
+  margin-top: 10px;
+}
+.danger {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 15px;
+  background: #c65d4a;
+  color: white;
+  font-weight: 800;
+  margin-top: 10px;
+}
+#roomList {
+  display: grid;
+  gap: 8px;
+}
+.room-wrap {
+  position: relative;
+}
+.room-row {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 46px 10px 14px;
+  border-radius: 14px;
+  background: #fffefa;
+  border: 1px solid #dfc9aa;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-weight: 700;
+}
+.room-row.last {
+  border-color: #d77e36;
+  background: #fff2dd;
+}
+.room-row.full {
+  opacity: .55;
+}
+.room-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-lock {
+  display: grid;
+  place-items: center;
+  color: #a5693f;
+}
+.room-lock svg {
+  width: 18px;
+  height: 18px;
+}
+.room-count,
+.room-full,
+.room-last {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.room-full {
+  color: #a34d3d;
+}
+.room-last {
+  color: #d07835;
+}
+.room-delete {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: transparent;
+  color: #b58a65;
+  font-size: 22px;
+}
+#codePrompt,
+#newRoomPanel,
+#deleteConfirm {
+  border-top: 1px solid #efdfc8;
+  margin-top: 16px;
+  padding-top: 4px;
+}
+.kind-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.kind {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 12px;
+  background: #f3e4c8;
+  color: #7a5a3c;
+  font-weight: 800;
+}
+.kind.selected {
+  background: #d77e36;
+  color: white;
+}
+.invite-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  margin-top: 14px;
+}
+.invite-link {
+  margin-top: 12px;
+}
+.room-people {
+  margin: 8px 0 4px;
+  padding-left: 20px;
+  text-align: left;
+}
+#roomSheetBody h3 {
+  margin: 8px 0 4px;
+  font-size: 20px;
+}
+@media (max-height: 500px) {
+  .room-row {
+    min-height: 44px;
+  }
+}
 #start.overlay {
   background: none;
 }

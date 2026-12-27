@@ -13,6 +13,8 @@ const paths = {
   service: '<path d="M12 20S3 15 3 9c0-5 6-6 9-2 3-4 9-3 9 2 0 6-9 11-9 11z"/><path d="M8 11h.01M16 11h.01M9 14c2 2 4 2 6 0"/>',
   helpers: '<circle cx="12" cy="14" r="6"/><circle cx="6" cy="5" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="18" cy="5" r="2"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9h5a2 2 0 010 4h-4a2 2 0 000 4h5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  room: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
 };
 export function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.upgrade}</svg>`;

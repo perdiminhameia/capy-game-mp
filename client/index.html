@@ -40,6 +40,65 @@
 <label>CHOOSE YOUR CAPYBARA</label>
 <div id="colors">
 </div>
+<p id="roomMessage" aria-live="polite">
+</p>
+<div id="invite" hidden>
+<p id="inviteText">
+</p>
+<button id="inviteEnter" class="primary" type="button">Enter
+</button>
+</div>
+<label>ROOMS</label>
+<div id="roomList">
+</div>
+<div id="codePrompt" hidden>
+<p id="codePromptText">
+</p>
+<label for="roomCode">ROOM CODE</label>
+<input id="roomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+<p id="codeMessage" aria-live="polite">
+</p>
+<button id="codeEnter" class="primary" type="button">Enter
+</button>
+<button id="codeCancel" class="secondary" type="button">Cancel
+</button>
+</div>
+<div id="newRoomPanel" hidden>
+<label for="newRoomName">NEW ROOM NAME</label>
+<input id="newRoomName" maxlength="20" autocomplete="off" placeholder="Room name">
+<div class="kind-row" role="radiogroup" aria-label="Room type">
+<button id="newRoomOpen" class="kind selected" type="button" aria-pressed="true">Open
+</button>
+<button id="newRoomLocked" class="kind" type="button" aria-pressed="false">Locked
+</button>
+</div>
+<div id="newRoomCodeWrap" hidden>
+<label for="newRoomCode">ROOM CODE</label>
+<input id="newRoomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+</div>
+<p id="newRoomMessage" aria-live="polite">
+</p>
+<button id="createRoom" class="primary" type="button">Make room
+</button>
+<button id="newRoomCancel" class="secondary" type="button">Cancel
+</button>
+</div>
+<div id="deleteConfirm" hidden>
+<p id="deleteText">
+</p>
+<div id="deleteCodeWrap" hidden>
+<label for="deleteCode">ROOM CODE</label>
+<input id="deleteCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+</div>
+<p id="deleteMessage" aria-live="polite">
+</p>
+<button id="deleteConfirmBtn" class="danger" type="button">Delete room
+</button>
+<button id="deleteCancel" class="secondary" type="button">Cancel
+</button>
+</div>
+<button id="newRoom" class="secondary" type="button">New room
+</button>
 <button class="primary" type="submit">Play <span>→</span>
 </button>
 </form>
@@ -49,6 +108,8 @@
 <div class="wallet">
 <span class="coin">●</span> <b id="wallet">0</b>
 </div>
+<button id="room" class="round" aria-label="Room">
+</button>
 <div id="reconnecting" hidden>Reconnecting…</div>
 <button id="mute" class="round" aria-label="Mute">
 </button>
@@ -93,6 +154,19 @@
 <button id="close" class="round" aria-label="Close">×</button>
 </div>
 <div id="upgradeList">
+</div>
+</section>
+</div>
+<div id="roomSheet" class="overlay sheet-overlay" hidden>
+<section class="sheet">
+<div class="sheet-head">
+<div>
+<p class="eyebrow">YOUR HOT SPRING</p>
+<h2>Room</h2>
+</div>
+<button id="roomClose" class="round" aria-label="Close">×</button>
+</div>
+<div id="roomSheetBody">
 </div>
 </section>
 </div>

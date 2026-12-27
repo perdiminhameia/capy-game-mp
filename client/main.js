@@ -1,4 +1,4 @@
-import { COLORS } from "/shared/config.js";
+import { COLORS, FIRST_ROOM_NAME } from "/shared/config.js";
 import { Predictor } from "./predict.js";
 import { World } from "./world.js";
 import { Input } from "./input.js";
@@ -6,10 +6,12 @@ import { Net } from "./net.js";
 import { Interpolator } from "./interp.js";
 import { HUD } from "./hud.js";
 import { Audio } from "./audio.js";
+import { Rooms } from "./rooms.js";
 const $ = (id) => document.getElementById(id), audio = new Audio();
 let color = localStorage.getItem("color");
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
-let world, net, hud, pid, latest, lastFrame = 0, moved = false;
+let world, net, hud, pid, latest, lastFrame = 0, moved = false, frameStarted = false;
+let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode = null;
 const predictor = new Predictor((m) => net.send(m));
 const interp = new Interpolator(), canvas = $("world"), input = new Input(canvas, $("stick"), $("knob"));
 $("name").value = localStorage.getItem("name") || "";
@@ -40,10 +42,30 @@ function resize() {
   world?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
 }
 window.addEventListener("resize", resize);
+const rooms = new Rooms({ onEnter: ({ id, code }) => startGame({ room: id, code }) });
 $("join").onsubmit = (e) => {
   e.preventDefault();
+  rooms.enterFromForm();
+};
+function returnToStart(err) {
+  net?.stop();
+  net = null;
+  pid = null;
+  latest = null;
+  input.enabled = false;
+  $("reconnecting").hidden = true;
+  $("game").hidden = true;
+  $("start").hidden = false;
+  rooms.showJoinError(err);
+}
+function startGame({ room = null, code = null } = {}) {
+  attemptedRoom = room || null;
+  attemptedCode = code || null;
   const name = $("name").value.trim().slice(0, 12);
-  if (!name) return;
+  if (!name) {
+    $("name").focus();
+    return;
+  }
   audio.unlock();
   localStorage.setItem("name", name);
   localStorage.setItem("color", color);
@@ -61,13 +83,23 @@ $("join").onsubmit = (e) => {
     return;
   }
   resize();
+  $("error").hidden = true;
   $("start").hidden = true;
   $("game").hidden = false;
   input.enabled = true;
   hud = new HUD((m) => net?.send(m), audio);
-  net = new Net({ id, name, color }, (m) => {
+  $("room").onclick = () => {
+    if (currentRoom && latest) rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players || {}), onLeave: () => location.reload() });
+  };
+  const join = { id, name, color };
+  if (room) join.room = room;
+  if (code) join.code = code;
+  net = new Net(join, (m) => {
     if (m.t === "err") {
-      if (m.code === "full") error("Springs are full", "Please try again when a spot opens.");
+      if (m.code === "full") returnToStart({ code: "full", room });
+      if (m.code === "room") returnToStart({ code: "room", room });
+      if (m.code === "code") returnToStart({ code: "code", room });
+      if (m.code === "wait") returnToStart({ code: "wait", seconds: m.seconds, room });
       if (m.code === "version") error("Update available", "Reload to get the latest version.");
       if (m.code === "replaced") error("Playing somewhere else", "The game was opened in another tab. Reload to play here instead.");
       return;
@@ -75,11 +107,20 @@ $("join").onsubmit = (e) => {
     if (m.t === "welcome") {
       pid = m.you;
       latest = m.S;
+      if (m.room) {
+        currentRoom = m.room;
+        currentLan = m.lan ?? null;
+        try { localStorage.setItem("room", JSON.stringify({ id: m.room.id, code: m.room.code ?? null })); } catch {}
+      } else {
+        currentRoom = { id: attemptedRoom || "first", name: attemptedRoom ? "" : FIRST_ROOM_NAME, code: attemptedCode ?? null };
+        currentLan = m.lan ?? null;
+      }
       interp.reset();
       interp.push(m.S);
       world.setLocal(pid);
       world.reset();
       predictor.place(m.S.players[pid]);
+      hud.setRoom(currentRoom.id);
       if (m.away) hud.toast(`While you were away: +${m.away}`);
     }
     if (m.t === "snap") {
@@ -87,8 +128,11 @@ $("join").onsubmit = (e) => {
       interp.push(m.S, m.ev);
     }
   }, (status) => $("reconnecting").hidden = !status);
-  requestAnimationFrame(frame);
-};
+  if (!frameStarted) {
+    frameStarted = true;
+    requestAnimationFrame(frame);
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (!world || !latest || !pid) return;

@@ -25,6 +25,15 @@ export class Net {
       }
     });
   }
+  stop() {
+    this.stopped = true;
+    clearInterval(this.interval);
+    clearTimeout(this.timer);
+    clearTimeout(this.probeTimer);
+    this.timer = null;
+    this.probeTimer = null;
+    try { this.ws?.close(); } catch {}
+  }
   probe() {
     clearTimeout(this.probeTimer);
     const ws = this.ws;
@@ -51,7 +60,7 @@ export class Net {
         this.probeTimer = null;
       }
       if (message.t === 'welcome') { this.delay = 250; this.onStatus(false); }
-      if (message.t === 'err' && (message.code === 'full' || message.code === 'version')) this.stopped = true;
+      if (message.t === 'err' && (message.code === 'full' || message.code === 'version' || message.code === 'room' || message.code === 'code' || message.code === 'wait')) this.stopped = true;
       this.onMessage(message);
     };
     ws.onclose = e => {
