@@ -7,7 +7,7 @@ import { ITEMS, UNLOCKS, UPGRADES, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../sha
 const read = (file) => readFile(new URL('../' + file, import.meta.url), 'utf8');
 const ENGLISH = /\b(the|is|are|was|your|you|to|of|and|with|this|that|it|its|again|please|wait|try|enter|play|keep|make|new|delete|cancel|close|open|locked|full|leave|copy|copied|invite|reload|loading|unlocked|upgraded|upgrades?|throw|away|items|orange|juice|egg|tree|pool|hens?|monkey|waiter|cashier|picker|more|golden|bigger|faster|carry|everyone|everything|helpers?|joined|left|here|couldn't|didn't|can't|isn't|coins?|name|rooms?|guest|drag|pick|bring|collect|stand|server|save|file|start(ed|ing)?|stopped|running|failed|could|not)\b/i;
 const NAMES = /Capybara Springs|\bSprings?\b/g;
-const english = (texts) => texts.map((t) => t.replace(NAMES, '').trim()).filter((t) => ENGLISH.test(t));
+const english = (texts) => texts.map((t) => t.replace(NAMES, '').replace(/[\w.]+\.json/g, '').trim()).filter((t) => ENGLISH.test(t));
 
 // Literals that people read: with a capital first letter, or words after a value (`${name} saiu`).
 export function sentences(source) {
@@ -42,4 +42,15 @@ test('the page is Portuguese, also for screen readers', async () => {
 test('messages in the client code are Portuguese', async () => {
   for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
   assert.ok(sentences(await read('client/rooms.js')).length > 25);
+});
+
+test('terminal messages and the README are Portuguese', async () => {
+  for (const file of ['server/server.js', 'server/app.js', 'server/room.js', 'server/rooms.js', 'server/files.js']) {
+    // what log(), print and why say, whatever their first letter; developers' errors about the code itself may stay English
+    const said = [...(await read(file)).matchAll(/(?:log\('[\w-]+', |leaveAlone\([\w.]+, |console\.\w+\(|stdout\.write\(\s*|why: |SAVE_\w+: |why \?\? |basename\(file\)\} )(['"`]?)((?:\\.|(?!\1)[^\\\n])+)\1/g)]
+      .map((m) => m[2].replace(/\$\{[^}]*\}/g, '…'));
+    assert.deepEqual(english(said.filter((t) => / \p{L}/u.test(t) && !/^[\w.]+\(/.test(t))), [], file);
+  }
+  const readme = (await read('README.md')).replace(/```[\s\S]*?```|`[^`]*`|\]\([^)]*\)/g, '');
+  assert.deepEqual(english(readme.split('\n')).filter((l) => !/Playwright|Code/.test(l)), []);
 });

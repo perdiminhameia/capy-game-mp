@@ -12,6 +12,11 @@ import { createRooms, isRoomCode, roomName } from './rooms.js';
 
 const PING_INTERVAL_MS = 5_000;
 const LOG_THROTTLE_MS = 10_000;
+// The terminal is read by the person who runs the game: kinds of messages as they see them.
+const LOG_LABELS = {
+  load: 'dados', save: 'dados', 'save-backup': 'dados', 'shutdown-save': 'dados', sync: 'dados',
+  rooms: 'salas', http: 'rede', 'sim-step': 'jogo', 'sim-view': 'jogo',
+};
 const MAX_BODY_BYTES = 1024;
 const BODY_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 1_000;
@@ -98,14 +103,14 @@ export async function createGameServer(options = {}) {
   // Throttled logging: at most one line per kind per 10 s (mono clock), for every room by itself.
   function createLog(roomId) {
     const lastLogAt = new Map();
-    const where = roomId === null ? '' : `room ${roomId}: `;
+    const where = roomId === null ? '' : `sala ${roomId}: `;
     return function log(kind, message, opts = {}) {
       try {
         const t = mono();
         const last = lastLogAt.get(kind);
         if (!opts.force && last !== undefined && t - last < LOG_THROTTLE_MS) return;
         lastLogAt.set(kind, t);
-        const text = `${kind}: ${where}${message}`;
+        const text = `${LOG_LABELS[kind] ?? kind}: ${where}${message}`;
         if (typeof injectedLogger === 'function') injectedLogger(text);
         else if (injectedLogger && typeof injectedLogger.error === 'function') injectedLogger.error(text);
         else console.error(text);
@@ -498,7 +503,7 @@ export async function createGameServer(options = {}) {
     httpServer.once('error', onError);
     httpServer.listen(port, host, () => {
       httpServer.removeListener('error', onError);
-      httpServer.on('error', (err) => log('http', `server error: ${err?.message || err}`));
+      httpServer.on('error', (err) => log('http', `erro no servidor: ${err?.message || err}`));
       resolve();
     });
   });
@@ -534,7 +539,7 @@ export async function createGameServer(options = {}) {
         });
       }
       if (!saveOk) {
-        log('shutdown-save', 'final save failed during shutdown', { force: true });
+        log('shutdown-save', 'não consegui salvar ao desligar', { force: true });
         throw new Error('save failed during shutdown');
       }
     })();

@@ -70,8 +70,8 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
 
   function saveUnusableError(file) {
     const err = new Error(
-      `Capybara Springs cannot start: ${path.basename(file)} is unusable and could not be set aside; ` +
-      'leaving all save files untouched',
+      `${path.basename(file)} está estragado e não consegui guardar uma cópia dele; ` +
+      'não mexi em nenhum arquivo salvo',
     );
     err.code = 'SAVE_UNUSABLE';
     return err;
@@ -80,8 +80,8 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
   // Not being able to read a file says nothing about what is in it.
   function saveUnreadableError(file, cause) {
     const err = new Error(
-      `Capybara Springs cannot start: ${path.basename(file)} is there but could not be read ` +
-      `(${cause?.message || cause}); leaving all save files untouched. Try again, or check the disk and the file's permissions`,
+      `${path.basename(file)} existe, mas não consegui ler ` +
+      `(${cause?.message || cause}); não mexi em nenhum arquivo salvo. Tente de novo ou confira o disco e as permissões do arquivo`,
     );
     err.code = 'SAVE_UNREADABLE';
     return err;
@@ -95,16 +95,16 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     const dest = await uniqueCorruptPath();
     try {
       await fsp.rename(file, dest);
-      log('load', `moved unusable ${path.basename(file)} aside as ${path.basename(dest)}`, { force: true });
+      log('load', `guardei o arquivo estragado ${path.basename(file)} como ${path.basename(dest)}`, { force: true });
       return true;
     } catch {}
     try {
       await fsp.copyFile(file, dest);
     } catch (err) {
-      log('load', `could not move unusable ${path.basename(file)} aside: ${err?.message || err}`, { force: true });
+      log('load', `não consegui guardar o arquivo estragado ${path.basename(file)}: ${err?.message || err}`, { force: true });
       return false;
     }
-    log('load', `copied unusable ${path.basename(file)} aside as ${path.basename(dest)}`, { force: true });
+    log('load', `copiei o arquivo estragado ${path.basename(file)} para ${path.basename(dest)}`, { force: true });
     try {
       await fsp.unlink(file);
       return true;
@@ -114,11 +114,11 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     try {
       const handle = await fsp.open(file, 'r+');
       try { await handle.close(); } catch {}
-      log('load', `copied aside but could not remove ${path.basename(file)}; writing over it is possible`, { force: true });
+      log('load', `copiei ${path.basename(file)}, mas não consegui apagar o original; dá para gravar por cima`, { force: true });
       return true;
     } catch {
       try { await fsp.unlink(dest); } catch {} // leave all files untouched
-      log('load', `copied aside but could not remove ${path.basename(file)} and writing over it is not possible`, { force: true });
+      log('load', `copiei ${path.basename(file)}, mas não consigo apagar o original nem gravar por cima`, { force: true });
       return false;
     }
   }
@@ -133,7 +133,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     try {
       await fsp.mkdir(dataDir, { recursive: true });
     } catch (err) {
-      log('save', `could not create data dir: ${err?.message || err}`);
+      log('save', `não consegui criar a pasta do progresso: ${err?.message || err}`);
     }
 
     // Read first and touch nothing: when a file cannot be read now, all of them must still be there next time.
@@ -145,14 +145,14 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
         try {
           S = sim.createState(res.envelope.state);
           envelope = res.envelope;
-          if (file === bakPath) log('load', 'using backup save (save.bak.json)', { force: true });
+          if (file === bakPath) log('load', 'usando a cópia de segurança (save.bak.json)', { force: true });
           break;
         } catch (err) {
           S = null;
-          log('load', `createState threw for ${path.basename(file)}: ${err?.message || err}`, { force: true });
+          log('load', `não consegui abrir o progresso de ${path.basename(file)}: ${err?.message || err}`, { force: true });
         }
       }
-      log('load', `${path.basename(file)} is unusable`, { force: true });
+      log('load', `${path.basename(file)} está estragado`, { force: true });
       unusable.push(file);
     }
     for (const file of unusable) if (!(await moveAside(file))) throw saveUnusableError(file);
@@ -168,7 +168,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     } catch {}
 
     if (!S) {
-      log('load', 'no usable save found; starting a new game', { force: true });
+      log('load', 'nenhum progresso salvo; começando um jogo novo', { force: true });
       S = sim.createState();
     }
     if (envelope) {
@@ -226,7 +226,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
         try { await fsp.link(savePath, bakPath); }
         catch { await fsp.copyFile(savePath, bakPath); }
       } catch (err) {
-        if (err?.code !== 'ENOENT') log('save-backup', `backup failed: ${err?.message || err}`);
+        if (err?.code !== 'ENOENT') log('save-backup', `não consegui fazer a cópia de segurança: ${err?.message || err}`);
       }
       await fsp.rename(tmpPath, savePath);
       await fsyncDir(fsp, dataDir, log);
@@ -254,7 +254,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
               ok = true;
               break;
             } catch (err) {
-              log('save', `save failed (attempt ${attempt}/3): ${err?.message || err}`);
+              log('save', `não consegui salvar (tentativa ${attempt} de 3): ${err?.message || err}`);
               dirty = true;
               if (attempt < 3) await sleepReal(50);
             }
@@ -264,7 +264,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
             await writeSaveOnce();
             ok = true;
           } catch (err) {
-            log('save', `save failed: ${err?.message || err}`);
+            log('save', `não consegui salvar: ${err?.message || err}`);
             dirty = true;
           }
         }
@@ -274,7 +274,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
         // instead of dropping it.
       }
     } catch (err) {
-      log('save', `save failed: ${err?.message || err}`);
+      log('save', `não consegui salvar: ${err?.message || err}`);
       dirty = true;
       lastOk = false;
     } finally {
@@ -310,7 +310,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       if (typeof sim.view !== 'function') throw new Error('sim.view is not a function');
       return { ok: true, view: sim.view(S) };
     } catch (err) {
-      log('sim-view', `view threw: ${err?.message || err}`);
+      log('sim-view', `erro ao mostrar o jogo: ${err?.message || err}`);
       return { ok: false };
     }
   }
@@ -361,7 +361,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
           const ret = typeof sim.step === 'function' ? sim.step(S, STEP_DT) : [];
           if (Array.isArray(ret)) evs = ret;
         } catch (err) {
-          log('sim-step', `step threw: ${err?.message || err}`);
+          log('sim-step', `erro no jogo: ${err?.message || err}`);
           evs = [];
         }
         for (const ev of evs) if (isPlainObject(ev)) pendingEvents.push(ev);
@@ -382,7 +382,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
         void requestSave();
       }
     } catch (err) {
-      log('sim-step', `tick failed: ${err?.message || err}`);
+      log('sim-step', `erro no jogo: ${err?.message || err}`);
     }
   }
 

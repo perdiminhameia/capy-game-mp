@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 280 .runtime/node --test tests/` (expected: 157 tests, 0 skipped, about 60 s)
+- Tests: `timeout 280 .runtime/node --test tests/` (expected: 174 tests, 0 skipped, about 60 s)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
 - `.runtime/` (git-ignored) holds Node, esbuild and Playwright with WebKit and Chromium. Without it, plain Node runs the
@@ -14,7 +14,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 ## Structure
 - `shared/`: `config.js` layout and balance, `move.js` walking and collisions, `sim.js` the simulation (server only)
 - `server/`: `app.js` HTTP files, the rooms API and WebSocket; `rooms.js` the list of rooms, making, deleting and codes; `room.js` one
-  room: its loop, players and saving; `server.js` the command line entry
+  room: its loop, players and saving; `files.js` patient reads and folder syncs; `server.js` the command line entry
 - `client/`: `main.js` ties it together; `net.js` connection; `interp.js` playback of snapshots on the simulation's
   clock, 150 ms in the past; `predict.js` the local player; `rooms.js` the start screen's rooms and invitations; `hud.js`, `input.js`, `audio.js`, `icons.js`; `world.js` and
   `world/` the 3D garden

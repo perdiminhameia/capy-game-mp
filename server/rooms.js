@@ -74,13 +74,13 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
   // ---- Loading -------------------------------------------------------------
   // {info} from a room.json, or {why} it is unusable. A parser's message is not told: it may quote the code.
   async function readRoomInfo(id) {
-    const unusable = { why: 'not a room, or its room.json is missing or unusable' };
+    const unusable = { why: 'não é uma sala, ou o room.json não existe ou está estragado' };
     if (!ROOM_ID_RE.test(id)) return unusable;
     let text;
     try {
       text = await readPatiently(() => fsp.readFile(path.join(roomsDir, id, 'room.json'), 'utf8'));
     } catch (err) {
-      return { why: `its room.json could not be read: ${err?.message || err}` };
+      return { why: `não consegui ler o room.json: ${err?.message || err}` };
     }
     let info;
     try {
@@ -97,16 +97,16 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     try {
       await fsp.rm(makingDir, { recursive: true, force: true });
     } catch (err) {
-      log('rooms', `could not remove half made rooms: ${err?.message || err}`, { force: true });
+      log('rooms', `não consegui apagar restos de salas incompletas: ${err?.message || err}`, { force: true });
     }
     let entries;
     try {
       entries = await readPatiently(() => fsp.readdir(roomsDir)) ?? [];
     } catch (err) {
-      log('rooms', `could not read the rooms folder: ${err?.message || err}`, { force: true });
+      log('rooms', `não consegui ler a pasta das salas: ${err?.message || err}`, { force: true });
       return;
     }
-    const leaveAlone = (entry, why) => log('rooms', `left the folder ${JSON.stringify(entry.slice(0, 60))} in rooms alone: ${why}`, { force: true });
+    const leaveAlone = (entry, why) => log('rooms', `não mexi na pasta ${JSON.stringify(entry.slice(0, 60))} das salas: ${why}`, { force: true });
     const infos = [];
     for (const entry of entries) {
       const { info, why } = await readRoomInfo(entry);
@@ -115,17 +115,17 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     }
     for (const info of infos.sort(byAge)) {
       if (rooms.size >= MAX_ROOMS) {
-        leaveAlone(info.id, `there are already ${MAX_ROOMS} rooms`);
+        leaveAlone(info.id, `já existem ${MAX_ROOMS} salas`);
         continue;
       }
       try {
         rooms.set(info.id, await openRoom(info, path.join(roomsDir, info.id), false));
       } catch (err) {
         const why = {
-          SAVE_UNUSABLE: 'its save is unusable and could not be set aside',
-          SAVE_UNREADABLE: 'its save is there but could not be read',
+          SAVE_UNUSABLE: 'o progresso está estragado e não consegui guardar uma cópia',
+          SAVE_UNREADABLE: 'o progresso existe, mas não consegui ler',
         }[err?.code];
-        leaveAlone(info.id, why ?? `it could not be loaded: ${err?.message || err}`);
+        leaveAlone(info.id, why ?? `não consegui abrir: ${err?.message || err}`);
       }
     }
   }
@@ -180,7 +180,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     try {
       await fsp.rm(aside, { recursive: true, force: true });
     } catch (err) {
-      log('rooms', `could not remove a half made room, the next start will: ${err?.message || err}`);
+      log('rooms', `não consegui apagar uma sala incompleta; o próximo início apaga: ${err?.message || err}`);
     }
   }
 
@@ -192,7 +192,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
       const room = await buildRoom(info);
       if (room) return room;
     }
-    throw new Error('found no free id');
+    throw new Error('nenhum identificador livre');
   }
 
   // close() waits for what is tracked.
@@ -213,7 +213,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
       rooms.set(room.id, room);
       return { id: room.id };
     } catch (err) {
-      log('rooms', `could not make a room: ${err?.message || err}`, { force: true });
+      log('rooms', `não consegui criar uma sala: ${err?.message || err}`, { force: true });
       return { error: 'save' };
     } finally {
       making -= 1;
@@ -223,14 +223,14 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
   // ---- Deleting ------------------------------------------------------------
   async function moveAway(room) {
     if (!(await room.seal())) {
-      log('rooms', `did not delete room ${room.id}: its last progress could not be saved`, { force: true });
+      log('rooms', `não apaguei a sala ${room.id}: não consegui salvar o progresso mais recente`, { force: true });
       return false;
     }
     try {
       await fsp.mkdir(deletedDir, { recursive: true });
       await fsp.rename(room.dataDir, path.join(deletedDir, `${room.id}-${now()}`));
     } catch (err) {
-      log('rooms', `could not delete room ${room.id}: ${err?.message || err}`, { force: true });
+      log('rooms', `não consegui apagar a sala ${room.id}: ${err?.message || err}`, { force: true });
       room.unseal();
       return false;
     }
@@ -277,7 +277,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
         if (room.deletion && await room.deletion) return true;
         return await room.shutdown();
       } catch (err) {
-        log('save', `room ${room.id}: ${err?.message || err}`, { force: true });
+        log('save', `sala ${room.id}: ${err?.message || err}`, { force: true });
         return false;
       }
     }));

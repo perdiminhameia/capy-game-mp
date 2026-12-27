@@ -35,6 +35,6 @@ export async function fsyncDir(fsp, dir, log, platform = process.platform) {
       await handle.close();
     }
   } catch (err) {
-    if (!refusals.includes(err?.code)) log('sync', `could not sync a folder: ${err?.message || err}`);
+    if (!refusals.includes(err?.code)) log('sync', `não consegui confirmar a gravação de uma pasta: ${err?.message || err}`);
   }
 }

@@ -59,25 +59,25 @@ try {
 } catch (err) {
   if (err && err.code === 'EADDRINUSE') {
     process.stdout.write(
-      `Capybara Springs could not start: port ${port} is already in use. Stop the other server or set PORT to a different port.\n`,
+      `O Capybara Springs não abriu: a porta ${port} já está em uso. Talvez o jogo já esteja aberto em outro terminal.\n`,
     );
     process.exit(1);
   }
   if (err && (err.code === 'SAVE_UNUSABLE' || err.code === 'SAVE_UNREADABLE')) {
-    process.stdout.write(`Capybara Springs could not start: ${err.message}\n`);
+    process.stdout.write(`O Capybara Springs não abriu: ${err.message}\n`);
     process.exit(1);
   }
   console.error(err);
   process.exit(1);
 }
 
-console.log(`Capybara Springs is running.`);
-console.log(`Open it on this computer: http://127.0.0.1:${server.port}/`);
-console.log(`Open it on this computer: http://localhost:${server.port}/`);
+console.log(`O Capybara Springs está pronto!`);
+console.log(`Abra neste computador: http://127.0.0.1:${server.port}/`);
 for (const ip of lanAddresses()) {
-  console.log(`Open it on your phone (same Wi-Fi): http://${ip}:${server.port}/`);
+  console.log(`Abra no celular (mesmo Wi-Fi): http://${ip}:${server.port}/`);
 }
-console.log(`Save file: ${path.resolve(here, '..', 'data', 'save.json')}`);
+console.log(`O progresso fica salvo em: ${path.resolve(here, '..', 'data')}`);
+console.log('Deixe esta janela aberta enquanto jogam. Para parar, aperte Ctrl + C.');
 
 let shuttingDown = false;
 async function shutdown() {
@@ -86,7 +86,7 @@ async function shutdown() {
   try {
     await server.close();
   } catch {
-    console.error('Capybara Springs could not save before shutdown; exiting with code 1.');
+    console.error('O Capybara Springs não conseguiu salvar antes de fechar. Confira o espaço no disco.');
     process.exit(1);
   }
   process.exit(0);

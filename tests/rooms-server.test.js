@@ -315,7 +315,7 @@ test('never more than five rooms, also with many requests at once', async (t) =>
   assert.equal(ids.length, MAX_ROOMS);
   assert.equal(ids[1], 'zzzzzzzz');
   assert.equal((await fs.readdir(path.join(dataDir, 'rooms'))).length, MAX_ROOMS);
-  assert.ok(next.logs.some((l) => l.includes('already 5 rooms')), next.logs.join(' | '));
+  assert.ok(next.logs.some((l) => l.includes('já existem 5 salas')), next.logs.join(' | '));
 });
 
 test('a failed write leaves no half room, whichever step fails', async (t) => {
@@ -498,7 +498,7 @@ test('a room whose last save fails is not deleted, and loses nothing', async (t)
     const res = await remove(port, id);
     assert.deepEqual([res.status, res.json], [500, { error: 'save' }]);
   }
-  assert.ok(logs.some((l) => l.includes(id) && l.includes('did not delete')), logs.join(' | '));
+  assert.ok(logs.some((l) => l.includes(id) && l.includes('não apaguei')), logs.join(' | '));
   assert.equal(await exists(dataDir, 'deleted'), false);
   assert.equal((await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet, 90, 'the last good save is still there');
   await play('basket', 70); // still there, with the newest coins, and playable
@@ -577,7 +577,7 @@ test('half made rooms of a crash are cleared away at the start; the first room\'
   const { port, logs } = await start(t, { dataDir });
   assert.deepEqual((await list(port)).map((r) => r.id), ['first', 'goodroom']);
   assert.deepEqual(await fs.readdir(dataDir), ['rooms']);
-  assert.ok(!logs.some((l) => l.includes('half')), logs.join(' | '));
+  assert.ok(!logs.some((l) => l.includes('incomplet')), logs.join(' | '));
   await make(port);
   assert.deepEqual(await fs.readdir(path.join(dataDir, 'making')), []);
 });
@@ -623,7 +623,7 @@ test('a folder that cannot be synced is logged, unless the system has no such th
   let broken = '';
   const hooked = hookedFs(async (name, [dir]) => { if (name === 'sync' && broken && path.basename(dir) === broken) throw failure('EIO'); });
   const { port, dataDir, logs } = await start(t, { fs: hooked, mono: () => 0 });
-  const failures = () => logs.filter((l) => l.startsWith('sync: ')).length;
+  const failures = () => logs.filter((l) => l.includes('confirmar a gravação')).length;
   broken = 'rooms';
   const id = await make(port);
   await make(port);
@@ -633,7 +633,7 @@ test('a folder that cannot be synced is logged, unless the system has no such th
   const c = await join(port2, 'player-one', { room: id });
   c.send({ t: 'buy', id: 'shoes' });
   await until(async () => (await readJson(dataDir, 'rooms', id, 'save.json')).state.wallet === 90, 'saved all the same');
-  await until(() => logs2.some((l) => l.startsWith(`sync: room ${id}: `) && l.includes('EIO')), 'its own log line');
+  await until(() => logs2.some((l) => l.startsWith(`dados: sala ${id}: não consegui confirmar`) && l.includes('EIO')), 'its own log line');
 });
 
 // ---------------------------------------------------------------------------
@@ -796,7 +796,7 @@ test('a room whose save cannot be read or set aside is left out; the others star
   assert.equal((await join(port, 'player-one', { room: 'goodroom' })).msg.S.wallet, 55);
   assert.equal(await fs.readFile(path.join(dir, 'save.json'), 'utf8'), 'garbage', 'untouched');
   assert.ok((await fs.readdir(lost)).some((f) => f.startsWith('save.corrupt-')), 'the usual rescue where it is possible');
-  assert.ok(logs.some((l) => l.includes('stuckone') && l.includes('set aside')), logs.join(' | '));
+  assert.ok(logs.some((l) => l.includes('stuckone') && l.includes('guardar uma cópia')), logs.join(' | '));
 });
 
 test('a passing read error loses no save and no room', async (t) => {
@@ -827,7 +827,7 @@ test('files that cannot be read stay untouched: the first room refuses to start,
     const hooked = hookedFs((name, [file]) => { if (name === 'readFile' && path.basename(file) === unreadable) throw failure('EIO'); });
     await assert.rejects(start(t, { dataDir, fs: hooked }), (err) => {
       assert.equal(err.code, 'SAVE_UNREADABLE');
-      assert.ok(err.message.includes(`${unreadable} is there but could not be read (EIO`), err.message);
+      assert.ok(err.message.includes(`${unreadable} existe, mas não consegui ler (EIO`), err.message);
       return true;
     });
     assert.deepEqual(await fs.readdir(dataDir), before);
@@ -842,7 +842,7 @@ test('files that cannot be read stay untouched: the first room refuses to start,
   });
   const { port, logs } = await start(t, { dataDir, fs: hooked });
   assert.deepEqual((await list(port)).map((r) => r.id), ['first', 'goodroom']);
-  for (const id of ['badsaves', 'badrooms']) assert.ok(logs.some((l) => l.includes(id) && l.includes('could not be read')), logs.join(' | '));
+  for (const id of ['badsaves', 'badrooms']) assert.ok(logs.some((l) => l.includes(id) && l.includes('não consegui ler')), logs.join(' | '));
   assert.deepEqual((await fs.readdir(dir)).sort(), ['room.json', 'save.json']);
   assert.equal((await readJson(dir, 'save.json')).state.wallet, 66);
 });
@@ -862,7 +862,7 @@ test('a failing save disturbs no other room; close() saves all it can and then f
     clients.push(c);
   }
   await until(async () => (await readJson(dataDir, 'rooms', good, 'save.json')).state.wallet === 90, 'the good one saves');
-  assert.ok(logs.some((l) => l.startsWith('save:') && l.includes(bad) && l.includes('disk full')), logs.join(' | '));
+  assert.ok(logs.some((l) => l.startsWith('dados:') && l.includes(bad) && l.includes('disk full')), logs.join(' | '));
   for (const c of clients) c.send({ t: 'buy', id: 'soil' });
   for (const c of clients) await c.until((m) => m.S?.wallet === 80);
   const late = new WebSocket(`ws://127.0.0.1:${port}/ws`);

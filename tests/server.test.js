@@ -534,7 +534,7 @@ test('both save files unreadable: new game, both kept aside', async (t) => {
   assert.equal(aside.length, 2, `both bad files kept aside: ${aside.join(',')}`);
   const contents = await Promise.all(aside.map((f) => fs.readFile(path.join(dataDir, f), 'utf8')));
   assert.deepEqual(contents.sort(), ['garbage backup', 'garbage primary']);
-  assert.ok(logs.some((l) => l.includes('unusable')), `expected unusable log: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('está estragado')), `expected unusable log: ${logs.join(' | ')}`);
 });
 
 test('createState throwing on saved state falls back to backup, then to new game', async (t) => {
@@ -560,7 +560,7 @@ test('createState throwing on saved state falls back to backup, then to new game
     const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
     assert.equal(aside.length, 1);
     assert.equal(JSON.parse(await fs.readFile(path.join(dataDir, aside[0]), 'utf8')).state.wallet, 777);
-    assert.ok(logs.some((l) => l.includes('createState threw')), `expected createState log: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('não consegui abrir o progresso')), `expected createState log: ${logs.join(' | ')}`);
   }
   // Both rejected by createState -> fresh game, no file overwritten silently.
   {
@@ -859,7 +859,7 @@ test('atomic write: a failed write leaves the old save intact and removes the te
   await sleep(100);
   assert.equal((await readSave(dataDir)).state.wallet, 999, 'old save untouched by failed write');
   assert.ok(!(await fs.readdir(dataDir)).some((f) => f.startsWith('save.json.tmp-')), 'temp file removed after failed write');
-  assert.ok(logs.some((l) => l.startsWith('save:')), `failed save logged: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('não consegui salvar')), `failed save logged: ${logs.join(' | ')}`);
   await closeWs(c.ws);
   await withTimeout(started.srv.close(), 3000, 'server close'); // retries and succeeds
   assert.equal((await readSave(dataDir)).state.wallet, 949, '999 - 50 purchase, failed write never landed');
@@ -919,7 +919,7 @@ test('shutdown retries a failing save, then succeeds; always-failing save makes 
     await closeWs(c.ws);
     await withTimeout(started.srv.close(), 3000, 'server close');
     assert.equal((await readSave(dataDir)).state.wallet, 50, 'retried save eventually written');
-    assert.ok(logs.some((l) => l.includes('save failed')), `retry logged: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('não consegui salvar')), `retry logged: ${logs.join(' | ')}`);
   }
   // Always fails: close rejects (server.js exits 1), old save untouched.
   {
@@ -967,7 +967,7 @@ test('move-aside rename failure falls back to a copy; total failure saves under 
     const aside = (await fs.readdir(dataDir)).filter((f) => /^save\.corrupt-.*\.json$/.test(f));
     assert.equal(aside.length, 1);
     assert.equal(await fs.readFile(path.join(dataDir, aside[0]), 'utf8'), 'bad primary');
-    assert.ok(logs.some((l) => l.includes('aside')), `copy fallback logged: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('copiei o arquivo estragado')), `copy fallback logged: ${logs.join(' | ')}`);
     await withTimeout(started.srv.close(), 3000, 'server close');
   }
   // Rename and copy both fail: refuse to start, leaving all files untouched.
@@ -993,7 +993,7 @@ test('move-aside rename failure falls back to a copy; total failure saves under 
     assert.equal(await fs.readFile(path.join(dataDir, 'save.json'), 'utf8'), 'bad primary', 'unreadable file untouched');
     assert.equal(await fs.readFile(path.join(dataDir, 'save.bak.json'), 'utf8'), backupText, 'good backup untouched');
     assert.deepEqual((await fs.readdir(dataDir)).sort(), ['save.bak.json', 'save.json'], 'no fallback/aside files created');
-    assert.ok(logs.some((l) => l.includes('unusable')), `unusable logged: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('está estragado')), `unusable logged: ${logs.join(' | ')}`);
   }
   // Copied but not removable and not writable over: refuse too.
   {
@@ -1102,7 +1102,7 @@ test('view/step exceptions are logged, skip that snapshot, never send raw S', as
     sim.__control.throwView = true;
     await sleep(350);
     assert.equal(c.coll.buffer.filter((m) => m.t === 'snap').length, 0, 'no snapshot while view throws');
-    assert.ok(logs.some((l) => l.includes('sim-view')), `view failure logged: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('erro ao mostrar o jogo')), `view failure logged: ${logs.join(' | ')}`);
     sim.__control.throwView = false;
     const snap = await c.coll.next((m) => m.t === 'snap', 3000, 'snap after view recovers');
     assert.equal(snap.S._secret, undefined, 'never raw S');
@@ -1110,7 +1110,7 @@ test('view/step exceptions are logged, skip that snapshot, never send raw S', as
     await sleep(100);
     send(c.ws, { t: 'ping', n: 99 });
     assert.deepEqual(await c.coll.next((m) => m.t === 'pong', 2000, 'pong while step throws'), { t: 'pong', n: 99 });
-    assert.ok(logs.some((l) => l.includes('sim-step')), `step failure logged: ${logs.join(' | ')}`);
+    assert.ok(logs.some((l) => l.includes('erro no jogo')), `step failure logged: ${logs.join(' | ')}`);
     sim.__control.throwStep = false;
   } finally {
     await closeWs(c.ws);
@@ -1188,9 +1188,9 @@ test('load and shutdown messages are not throttled', async (t) => {
   await fs.writeFile(path.join(dataDir, 'save.json'), 'bad one');
   await fs.writeFile(path.join(dataDir, 'save.bak.json'), 'bad two');
   await startServer(t, { dataDir, mono: frozenMono, logger });
-  assert.ok(logs.some((l) => l.includes('save.json is unusable')), `first unusable logged: ${logs.join(' | ')}`);
-  assert.ok(logs.some((l) => l.includes('save.bak.json is unusable')), `second unusable logged despite frozen clock: ${logs.join(' | ')}`);
-  assert.ok(logs.some((l) => l.includes('new game')), `new game logged: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('save.json está estragado')), `first unusable logged: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('save.bak.json está estragado')), `second unusable logged despite frozen clock: ${logs.join(' | ')}`);
+  assert.ok(logs.some((l) => l.includes('jogo novo')), `new game logged: ${logs.join(' | ')}`);
   // Backup-used message.
   const dataDir2 = await fs.mkdtemp(path.join(os.tmpdir(), 'capy-unthrottled2-'));
   const cap2 = makeLogger();
@@ -1200,7 +1200,7 @@ test('load and shutdown messages are not throttled', async (t) => {
     state: { wallet: 42, earned: 42, unlocked: {}, pads: {}, upgrades: {}, machines: {}, piles: {}, time: 0, done: false },
   }));
   await startServer(t, { dataDir: dataDir2, mono: frozenMono, logger: cap2.logger });
-  assert.ok(cap2.logs.some((l) => l.includes('backup')), `backup use logged: ${cap2.logs.join(' | ')}`);
+  assert.ok(cap2.logs.some((l) => l.includes('cópia de segurança')), `backup use logged: ${cap2.logs.join(' | ')}`);
 });
 
 test('slow client: skipped snapshot events are queued for that socket', async (t) => {
@@ -1396,7 +1396,7 @@ test('real server/server.js child: the welcome names the first address printed f
   try {
     const port = await waitForPort(entry);
     await sleep(100); // the addresses are printed right after the port
-    const printed = entry.output().match(/phone \(same Wi-Fi\): (http:\/\/[\d.]+:\d+)\//);
+    const printed = entry.output().match(/celular \(mesmo Wi-Fi\): (http:\/\/[\d.]+:\d+)\//);
     const c = await joinClient(port, { id: 'player-one' });
     assert.equal(c.msg.lan, printed ? printed[1] : null);
     if (printed) assert.ok(printed[1].endsWith(`:${port}`));
@@ -1415,7 +1415,7 @@ test('real server/server.js child: port already in use prints one friendly line,
     second = spawnServer(root, { PORT: String(port) });
     const exit = await waitExit(second.child);
     assert.equal(exit.code, 1, `exit 1 on EADDRINUSE: ${exit}`);
-    assert.match(second.output(), /already in use/);
+    assert.match(second.output(), /já está em uso/);
     assert.doesNotMatch(second.output(), /at\s+\S+\s+\(/, 'no stack trace');
     first.child.kill('SIGTERM');
     assert.equal((await waitExit(first.child)).code, 0);
@@ -1431,7 +1431,7 @@ test('real server/server.js child: a save that cannot be read stops the start wi
   const entry = spawnServer(root, { PORT: '0' });
   try {
     assert.equal((await waitExit(entry.child)).code, 1);
-    assert.match(entry.output(), /^Capybara Springs could not start: .*save\.json is there but could not be read.*\n$/);
+    assert.match(entry.output(), /^O Capybara Springs não abriu: .*save\.json existe, mas não consegui ler.*\n$/);
     assert.deepEqual(await fs.readdir(path.join(root, 'data')), ['save.json']);
   } finally {
     killChild(entry.child);
