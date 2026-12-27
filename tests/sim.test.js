@@ -1,0 +1,478 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  COLORS, GATE, ITEMS, PAD_RADIUS, PILE_REACH, SPAWN, STATIONS, UNLOCKS, UPGRADES, WORLD,
+  SOIL_RATE_PER_LEVEL, MACHINE_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
+  isOpen, padVisible, playerCapacity, playerSpeed,
+} from '../shared/config.js';
+import { distanceTo, resolve, walk } from '../shared/move.js';
+import { addPlayer, awayCoins, buyUpgrade, createState, dropCarry, emote, movePlayer, removePlayer, serialize, step, view } from '../shared/sim.js';
+
+const dt = 1 / 24;
+const random = () => 0.5;
+const pids = ['p1', 'p2', 'p3', 'p4'];
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const run = (S, seconds, rng = random) => step(S, seconds, rng);
+const pos = a => ({ x: a.x, z: a.z });
+const stationEntries = Object.entries(STATIONS);
+const allUnlocked = Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true]));
+const checkEvents = ev => assert.ok(ev.every(e => typeof e.e === 'string' && Number.isFinite(e.x) && Number.isFinite(e.z)));
+
+function player(S, id = 'p1', at = SPAWN) {
+  addPlayer(S, { id, name: `Name ${id}`, color: COLORS[0] });
+  // Fixture placement only; the separate movement tests drive positions via the public API.
+  Object.assign(S.players[id], pos(at));
+  return S.players[id];
+}
+function near(id, side = 'right') {
+  const s = STATIONS[id];
+  return { x: s.x + (s.solid.w / 2 + 0.62) * (side === 'right' ? 1 : -1), z: s.z };
+}
+function rngOf(seed) {
+  let x = seed >>> 0;
+  return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+}
+function sumCoins(S) {
+  return S.wallet + Object.values(S.piles).reduce((a, b) => a + b, 0) + Object.values(S.pads).reduce((a, b) => a + b, 0)
+    + Object.entries(S.upgrades).reduce((a, [id, lv]) => a + UPGRADES[id].costs.slice(0, lv).reduce((x, y) => x + y, 0), 0);
+}
+
+test('server clamps invalid moves, accumulated speed, same-frame packets, world and solids', () => {
+  const S = createState();
+  const p = player(S);
+  assert.deepEqual(pos(p), SPAWN);
+  const bad = [{ x: NaN, z: 1, ry: 0 }, { x: 1, z: Infinity, ry: 0 }, null,
+    { x: 1, z: 1, ry: NaN }, { x: '1', z: 1, ry: 0 }];
+  for (const a of bad) movePlayer(S, p.id, a);
+  assert.deepEqual(pos(p), SPAWN);
+  const target = { x: Number.MAX_VALUE, z: -4, ry: 8, moving: true };
+  movePlayer(S, p.id, target);
+  assert.deepEqual(pos(p), SPAWN);
+  run(S, dt);
+  movePlayer(S, p.id, target);
+  assert.ok(Math.abs(distance(p, SPAWN) - playerSpeed(S) * dt) < 1e-8);
+  assert.equal(p.moving, true);
+  assert.ok(p.ry >= -2 * Math.PI && p.ry <= 2 * Math.PI);
+  const prev = pos(p);
+  for (let i = 0; i < 500; i++) movePlayer(S, p.id, target);
+  assert.deepEqual(pos(p), prev);
+  run(S, 1);
+  movePlayer(S, p.id, target);
+  assert.ok(distance(p, prev) <= playerSpeed(S) * 0.125 + 1e-8);
+  for (let i = 0; i < 100; i++) { run(S, dt); movePlayer(S, p.id, target); }
+  assert.ok(p.x < WORLD.maxX && p.x > WORLD.maxX - 1);
+  run(S, 0.26);
+  assert.equal(p.moving, false);
+  Object.assign(p, { x: STATIONS.poolA.x, z: 1 });
+  for (let i = 0; i < 50; i++) { run(S, dt); movePlayer(S, p.id, { x: p.x, z: -17, ry: Math.PI, moving: true }); }
+  assert.ok(p.z > STATIONS.poolA.z + STATIONS.poolA.solid.d / 2);
+  assert.ok(distance(p, resolve(S, p.x, p.z)) < 1e-8);
+});
+
+test('joins, emotes, drop, and leave queue events and never retain carried goods', () => {
+  const S = createState(), p = player(S);
+  player(S, '__proto__');
+  assert.equal(S.players.__proto__.id, '__proto__');
+  assert.strictEqual(Object.getPrototypeOf(S.players), null);
+  addPlayer(S, { id: p.id, name: 'replace myself', color: COLORS[1] });
+  assert.equal(S.players[p.id].name, 'Name p1');
+  p.carry.push('orange', 'melon', 'juice', 'egg');
+  dropCarry(S, p.id);
+  assert.deepEqual(p.carry, []);
+  emote(S, p.id, 'not-an-emote');
+  assert.equal(p.emote, null);
+  emote(S, p.id, 'heart');
+  const ev = run(S, 2.49);
+  assert.deepEqual(p.emote, { k: 'heart', until: 2.5 });
+  assert.deepEqual(ev.filter(e => e.e === 'join').map(e => e.pid), [p.id, '__proto__']);
+  assert.ok(ev.some(e => e.e === 'emote' && e.pid === p.id && e.k === 'heart'));
+  checkEvents(ev);
+  assert.equal(run(S, 0.02).filter(e => e.e === 'emote').length, 0);
+  assert.equal(p.emote, null);
+  p.carry.push('orange', 'egg');
+  removePlayer(S, p.id);
+  removePlayer(S, p.id);
+  assert.equal(S.players[p.id], undefined);
+  assert.deepEqual(run(S, 0).filter(e => e.e === 'leave'), [{ e: 'leave', ...SPAWN, pid: 'p1', name: 'Name p1' }]);
+  assert.deepEqual(player(S).carry, []);
+});
+
+test('station pickup cadence, shared capacities, growth and machines consume exact input without loops', () => {
+  const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true } });
+  const p = player(S, 'p1', near('tree1'));
+  p.carry.push('juice');
+  const first = run(S, dt).find(e => e.e === 'pick');
+  assert.deepEqual(first, { e: 'pick', ...pos(p), pid: 'p1', item: 'orange', src: 'tree1' });
+  assert.equal(run(S, 0.1).some(e => e.e === 'pick'), false);
+  assert.equal(run(S, 0.13).filter(e => e.e === 'pick').length, 1);
+  run(S, 1);
+  assert.deepEqual(p.carry, ['juice', 'orange', 'orange', 'orange']);
+  assert.equal(p.carry.length, playerCapacity(S));
+  assert.equal(S.sources.tree1.n, STATIONS.tree1.max - 3);
+  Object.assign(p, near('juicer'));
+  assert.equal(run(S, 1).filter(e => e.e === 'put').length, 3);
+  assert.equal(S.machines.juicer.in, 3);
+  assert.deepEqual(p.carry, ['juice']);
+  let ev = run(S, STATIONS.juicer.time);
+  assert.equal(ev.filter(e => e.e === 'made' && e.at === 'juicer' && e.item === 'juice').length, 1);
+  assert.equal(ev.filter(e => e.e === 'pick' && e.src === 'juicer').length, 1);
+  assert.equal(S.machines.juicer.in, 1);
+  assert.deepEqual(p.carry, ['juice', 'juice']);
+  assert.equal(S.sources.tree1.n, STATIONS.tree1.max - 2);
+  ev = run(S, 20);
+  assert.equal(ev.some(e => ['pick', 'put', 'made'].includes(e.e)), false);
+  assert.equal(S.sources.tree1.n, STATIONS.tree1.max);
+  assert.equal(S.sources.tree1.p, 0);
+  Object.assign(S.machines.juicer, { in: STATIONS.juicer.maxIn, out: STATIONS.juicer.maxOut, p: 0 });
+  Object.assign(p, SPAWN);
+  run(S, 25);
+  assert.deepEqual(S.machines.juicer, { in: STATIONS.juicer.maxIn, out: STATIONS.juicer.maxOut, p: 0 });
+  assert.equal('steamer' in S.machines, false);
+});
+
+test('first guest is seated under three seconds and stays indefinitely at zero mood', () => {
+  const S = createState();
+  run(S, 3);
+  const g = S.guests.find(g => g.id === 'g1');
+  assert.ok(g);
+  assert.equal(g.st, 'wait');
+  assert.deepEqual(g.want, { item: 'orange', qty: 1, got: 0 });
+  assert.ok(g.mood > 0.97);
+  assert.deepEqual(pos(g), { x: STATIONS.poolA.x + STATIONS.poolA.seats[0][0], z: STATIONS.poolA.z });
+  run(S, 45);
+  assert.equal(g.mood, 0);
+  run(S, 300);
+  assert.equal(g.st, 'wait');
+  assert.equal(g.mood, 0);
+  assert.equal(S.guests.length, STATIONS.poolA.seats.length);
+});
+
+test('partial orders, happy timer, tips, piles and refilling seats', () => {
+  const S = createState({ upgrades: { service: 2 } });
+  const initialEarned = S.earned;
+  run(S, 6);
+  const first = S.guests.find(g => g.id === 'g1');
+  const a = player(S, 'p1', near('poolA', 'left'));
+  const g = S.guests.find(g => g.st === 'wait' && g !== first); // fixture quantity to exercise a shared partial order
+  g.want.qty = 2;
+  first.want.item = 'egg'; // this guest is not competing for the two test oranges
+  const b = player(S, 'p2', near('poolA', 'left'));
+  a.carry.push('orange');
+  let ev = run(S, dt);
+  assert.equal(g.want.got, 1);
+  assert.equal(ev.some(e => e.e === 'pay'), false);
+  b.carry.push('orange');
+  ev = run(S, dt);
+  const tip = Math.floor(2 * ITEMS.orange.price * g.mood ** TIP_MOOD_EXPONENT * (TIP_BASE + 2 * TIP_PER_LEVEL));
+  const got = 2 * ITEMS.orange.price + tip;
+  assert.ok(ev.some(e => e.e === 'serve' && e.pid === b.id && e.guest === g.id));
+  assert.deepEqual(ev.find(e => e.e === 'pay'), { e: 'pay', ...STATIONS.poolA.pile, pool: 'poolA', amount: got, tip });
+  assert.equal(g.st, 'happy');
+  assert.equal(g.want, null);
+  assert.equal(S.earned, initialEarned + got);
+  assert.equal(S.wallet, 0);
+  Object.assign(a, { x: STATIONS.poolA.pile.x + PILE_REACH + 0.001, z: STATIONS.poolA.pile.z });
+  run(S, dt);
+  assert.equal(S.wallet, 0);
+  Object.assign(a, STATIONS.poolA.pile);
+  assert.deepEqual(run(S, dt).find(e => e.e === 'collect'), { e: 'collect', ...STATIONS.poolA.pile, pid: a.id, pool: 'poolA', amount: got });
+  assert.equal(S.wallet, got);
+  assert.equal(S.piles.poolA, 0);
+  run(S, 3.2);
+  assert.equal(g.st, 'happy');
+  run(S, 0.35);
+  assert.equal(g.st, 'leave');
+  run(S, 7);
+  assert.ok(!S.guests.includes(g));
+  assert.ok(S.guests.some(other => other.pool === g.pool && other.seat === g.seat && other !== g));
+  const waiting = S.guests.find(g => g.st === 'wait');
+  waiting.mood = 0; waiting.want = { item: 'orange', qty: 1, got: 0 };
+  // Earlier orders of this item may be selected first.
+  for (const other of S.guests) if (other !== waiting && other.want) other.want.item = 'egg';
+  a.carry.push('orange');
+  const noTip = run(S, 0.2).find(e => e.e === 'pay');
+  assert.equal(noTip.tip, 0);
+  assert.equal(noTip.amount, ITEMS.orange.price);
+});
+
+test('two different pads hold, pour whole coins, keep partial payments, and a new solid ejects occupants', () => {
+  const S = createState({ wallet: 18, unlocked: { tree2: true, poolB: true, juicer: true } });
+  const p = player(S, 'p1', UNLOCKS.tree3.pad), q = player(S, 'p2', UNLOCKS.otter.pad);
+  assert.ok(padVisible(S, 'tree3') && padVisible(S, 'otter'));
+  run(S, 0.34);
+  assert.equal(S.wallet, 18);
+  assert.equal(S.pads.tree3, undefined);
+  assert.equal(S.pads.otter, undefined);
+  run(S, 0.1);
+  assert.ok(S.pads.tree3 > 0 && S.pads.otter > 0);
+  run(S, 0.75);
+  assert.equal(S.wallet, 0);
+  assert.equal(S.pads.tree3 + S.pads.otter, 18);
+  const save = serialize(S);
+  Object.assign(p, SPAWN);
+  removePlayer(S, q.id);
+  run(S, 10);
+  assert.equal(S.pads.tree3, save.pads.tree3);
+  assert.equal(S.pads.otter, save.pads.otter);
+  const T = createState({ ...save, wallet: UNLOCKS.tree3.cost + UNLOCKS.otter.cost });
+  const padPlayer = player(T, 'p1', UNLOCKS.tree3.pad);
+  player(T, 'p2', UNLOCKS.otter.pad);
+  const ev = run(T, 2.1);
+  assert.equal(ev.filter(e => e.e === 'unlock').length, 2);
+  assert.equal(T.pads.tree3, UNLOCKS.tree3.cost);
+  assert.equal(T.pads.otter, UNLOCKS.otter.cost);
+  assert.equal(T.wallet, 18);
+  assert.equal(T.helpers[0].role, 'cashier');
+  assert.equal(T.sources.tree3.n, STATIONS.tree3.max);
+  assert.ok(distance(padPlayer, UNLOCKS.tree3.pad) > PAD_RADIUS);
+  assert.ok(distance(padPlayer, resolve(T, padPlayer.x, padPlayer.z)) < 1e-8);
+  assert.ok(ev.filter(e => e.e === 'pour').length <= 14);
+  assert.equal(sumCoins(T), T.earned);
+  checkEvents(ev);
+});
+
+test('maxed purchases fail cleanly; production buffs progress faster; away earnings are modest and capped', () => {
+  const S = createState({ wallet: 99999, unlocked: allUnlocked });
+  assert.equal(buyUpgrade(S, '__proto__'), false);
+  assert.equal(buyUpgrade(S, ['shoes']), false);
+  const purse = S.wallet;
+  for (const id of ['shoes', 'basket']) {
+    for (const _ of UPGRADES[id].costs) assert.equal(buyUpgrade(S, id), true);
+    assert.equal(buyUpgrade(S, id), false);
+  }
+  assert.equal(S.wallet, purse - [...UPGRADES.shoes.costs, ...UPGRADES.basket.costs].reduce((a, b) => a + b, 0));
+  assert.ok(playerSpeed(S) > playerSpeed(createState()));
+  assert.equal(playerCapacity(S), playerCapacity(createState()) + 2 * UPGRADES.basket.costs.length);
+  assert.equal(buyUpgrade(createState(), 'soil'), false);
+  const slow = createState({ unlocked: { tree2: true, poolB: true, juicer: true } });
+  const fast = createState({ unlocked: slow.unlocked, upgrades: { soil: 1, machines: 1 } });
+  for (const T of [slow, fast]) { T.sources.tree1.n = 0; T.machines.juicer.in = STATIONS.juicer.need; run(T, 0.5); }
+  assert.ok(Math.abs(fast.sources.tree1.p / slow.sources.tree1.p - (1 + SOIL_RATE_PER_LEVEL)) < 1e-8);
+  assert.ok(Math.abs(fast.machines.juicer.p / slow.machines.juicer.p - (1 + MACHINE_RATE_PER_LEVEL)) < 1e-8);
+  const saved = serialize(S);
+  assert.equal(awayCoins(slow, 10000), 0);
+  assert.equal(awayCoins(S, -1), 0);
+  assert.equal(awayCoins(S, NaN), 0);
+  assert.ok(awayCoins(S, 60) > 0);
+  assert.ok(awayCoins(S, 7200) < 2000);
+  assert.equal(awayCoins(S, 7200), awayCoins(S, 100000));
+  assert.deepEqual(serialize(S), saved);
+});
+
+test('statue requires all prior unlocks and only celebrates once, then play continues', () => {
+  const eligible = { ...allUnlocked }; delete eligible.statue;
+  for (const id of UNLOCKS.statue.after) {
+    const invalid = { ...eligible }; delete invalid[id];
+    assert.equal(padVisible(createState({ unlocked: invalid }), 'statue'), false);
+  }
+  const S = createState({ unlocked: eligible, wallet: UNLOCKS.statue.cost });
+  const p = player(S, 'p1', UNLOCKS.statue.pad);
+  assert.equal(padVisible(S, 'statue'), true);
+  const ev = run(S, 2.05);
+  assert.equal(S.done, true);
+  assert.equal(S.unlocked.statue, true);
+  assert.equal(padVisible(S, 'statue'), false);
+  assert.equal(S.wallet, 0);
+  assert.ok(distance(p, UNLOCKS.statue.pad) > PAD_RADIUS);
+  assert.equal(ev.filter(e => e.e === 'done').length, 1);
+  run(S, 1);
+  Object.assign(p, near('poolA', 'left'));
+  p.carry.push('orange');
+  const more = run(S, 0.3);
+  assert.ok(more.some(e => e.e === 'serve' && e.pid === p.id));
+  assert.equal(more.some(e => e.e === 'done'), false);
+});
+
+test('round-trip persists progress only, zeroes transient state, and view has no private fields', () => {
+  const unlocked = { ...allUnlocked }; delete unlocked.statue;
+  const S = createState({ time: 1.2345, wallet: 1000, unlocked, pads: { statue: 90 },
+    upgrades: { soil: 2 }, piles: { poolA: 13 }, machines: { juicer: { in: 5, out: 4, p: 0.54321 } } });
+  const p = player(S);
+  p.carry.push('egg', 'orange');
+  p.x += 0.12345;
+  emote(S, p.id, 'wave');
+  run(S, dt);
+  const serialized = serialize(S);
+  assert.deepEqual(Object.keys(serialized).sort(), ['wallet', 'earned', 'unlocked', 'pads', 'upgrades', 'machines', 'piles', 'time', 'done'].sort());
+  const restored = createState(JSON.parse(JSON.stringify(serialized)));
+  assert.deepEqual(serialize(restored), serialized);
+  assert.deepEqual(Object.keys(restored.players), []);
+  assert.deepEqual(restored.guests, []);
+  assert.equal(restored.helpers.length, 5);
+  const V = view(S);
+  const check = o => {
+    for (const [k, v] of Object.entries(o)) {
+      assert.equal(k.startsWith('_'), false);
+      if (v && typeof v === 'object') check(v);
+      if (typeof v === 'number') assert.equal(v, Number(v.toFixed(2)));
+    }
+  };
+  check(V);
+  assert.equal(V.players[p.id].x, 0.12);
+  V.players[p.id].carry.length = 0;
+  assert.equal(p.carry.length, 2);
+  serialized.machines.juicer.out++;
+  assert.equal(S.machines.juicer.out, 4);
+});
+
+test('createState sanitizes malformed saved fields, dependencies and prototype keys', () => {
+  assert.deepEqual(serialize(createState(null)), serialize(createState()));
+  assert.deepEqual(serialize(createState('starter')), serialize(createState()));
+  const poisoned = JSON.parse(`{
+    "wallet": -99, "earned": "999", "time": null, "done": true,
+    "unlocked": {"tree2":true,"poolB":true,"juicer":true,"eggs":"yes","statue":true,"fake":true,"__proto__":{"poolD":true}},
+    "pads": {"otter":-80,"tree3":"10","poolC":3.8,"statue":10,"fake":10,"__proto__":150},
+    "upgrades": {"shoes":9000,"soil":-1,"basket":"3","service":null,"__proto__":3},
+    "machines": {"juicer":{"in":1000,"out":-4,"p":2.3},"steamer":null,"fake":{"in":500}},
+    "piles": {"poolA":7.8,"poolB":null,"poolD":1000,"__proto__":500},
+    "players":{"intruder":{"x":8}}, "_events":[{"e":"done"}], "__proto__":{"polluted":true}
+  }`);
+  poisoned.time = NaN;
+  poisoned.pads.otter = Infinity;
+  poisoned.machines.juicer.out = NaN;
+  const S = createState(poisoned);
+  assert.deepEqual(S.unlocked, { tree2: true, poolB: true, juicer: true });
+  assert.equal(S.done, false);
+  assert.equal(S.time, 0);
+  assert.equal(S.wallet, 0);
+  assert.equal(S.pads.poolC, 3);
+  assert.equal(S.pads.otter, undefined);
+  assert.equal(S.pads.tree3, undefined);
+  assert.equal(S.pads.statue, undefined);
+  assert.deepEqual(S.upgrades, { shoes: UPGRADES.shoes.costs.length });
+  assert.deepEqual(S.machines, { juicer: { in: STATIONS.juicer.maxIn, out: 0, p: 1 } });
+  assert.deepEqual(S.piles, { poolA: 7, poolB: 0 });
+  assert.equal(S.earned, sumCoins(S));
+  assert.equal({}.polluted, undefined);
+  assert.ok(!Object.hasOwn(S.unlocked, '__proto__'));
+  assert.deepEqual(Object.keys(S.players), []);
+  assert.deepEqual(run(S, 0), []);
+});
+
+function checkWalking(S, a) {
+  assert.ok(Number.isFinite(a.x) && Number.isFinite(a.z) && Number.isFinite(a.ry));
+  assert.ok(a.x > WORLD.minX && a.x < WORLD.maxX && a.z > WORLD.minZ && a.z <= GATE.z);
+  for (const [id, s] of stationEntries) if (s.solid && isOpen(S, id)) {
+    assert.ok(distanceTo(id, a.x, a.z) > 0, `${a.id} in solid ${id} from ${a.x}, ${a.z}`);
+  }
+}
+
+test('two-hour seeded soak preserves money, capacity, seat uniqueness and unobstructed navigation every step', t => {
+  const S = createState({ unlocked: { ...allUnlocked, statue: false }, wallet: UNLOCKS.statue.cost + 2000 });
+  const turn = rngOf(445), crowd = rngOf(347);
+  const spawned = new Map(), exits = new Map(), observed = new Set();
+  for (const id of pids) player(S, id);
+  // A player starts the statue while actors are already using the central path.
+  const count = 24 * 7200, wall = performance.now();
+  let engine = 0;
+  for (let i = 0; i < count; i++) {
+    for (const [j, id] of pids.entries()) {
+      const p = S.players[id];
+      if (!p) { if (turn() < 0.015) player(S, id); continue; }
+      if (i >= 160 && i < 215 && id === pids[0]) {
+        if (i === 160) Object.assign(p, UNLOCKS.statue.pad);
+        continue;
+      }
+      if (i % 24 === j) {
+        const change = turn();
+        if (change < 0.02) { removePlayer(S, id); continue; }
+        if (change < 0.08) dropCarry(S, id);
+        if (change < 0.1) emote(S, id, 'wave');
+        if (change > 0.9) buyUpgrade(S, Object.keys(UPGRADES)[Math.floor(turn() * 6)]);
+        p._testAngle = turn() * 2 * Math.PI;
+      }
+      const angle = p._testAngle || 0;
+      const target = walk(S, p, { x: Math.sin(angle), z: Math.cos(angle) }, playerSpeed(S), dt);
+      movePlayer(S, id, { ...target, ry: angle, moving: true });
+    }
+    const start = performance.now();
+    const ev = step(S, dt, crowd);
+    engine += performance.now() - start;
+    checkEvents(ev);
+    for (const e of ev) observed.add(e.e + (e.hid ? ':helper' : ''));
+    assert.equal(S.earned, sumCoins(S));
+    assert.ok(S.wallet >= 0 && Number.isSafeInteger(S.wallet));
+    for (const p of Object.values(S.players)) {
+      assert.ok(p.carry.length <= playerCapacity(S));
+      assert.ok(p.carry.every(item => Object.hasOwn(ITEMS, item)));
+      checkWalking(S, p);
+    }
+    const jobs = new Set();
+    for (const h of S.helpers) {
+      checkWalking(S, h);
+      if (h._job) {
+        const key = `${h.role}:${h._job.id}`;
+        assert.ok(!jobs.has(key));
+        jobs.add(key);
+      }
+    }
+    for (const [id, source] of Object.entries(S.sources)) {
+      assert.ok(Number.isInteger(source.n) && source.n >= 0 && source.n <= STATIONS[id].max);
+      assert.ok(source.p >= 0 && source.p <= 1);
+    }
+    for (const [id, machine] of Object.entries(S.machines)) {
+      assert.ok(Number.isInteger(machine.in) && machine.in >= 0 && machine.in <= STATIONS[id].maxIn);
+      assert.ok(Number.isInteger(machine.out) && machine.out >= 0 && machine.out <= STATIONS[id].maxOut);
+      assert.ok(machine.p >= 0 && machine.p <= 1);
+    }
+    const seats = new Set();
+    for (const g of S.guests) {
+      if (g.st === 'walk' || g.st === 'leave') checkWalking(S, g);
+      if (g.st === 'walk') {
+        if (!spawned.has(g.id)) spawned.set(g.id, S.time);
+        assert.ok(S.time - spawned.get(g.id) < 5, `${g.id}: stalled entering`);
+      } else spawned.delete(g.id);
+      if (g.st === 'leave') {
+        if (!exits.has(g.id)) exits.set(g.id, S.time);
+        assert.ok(S.time - exits.get(g.id) < 5, `${g.id}: stalled leaving`);
+      } else {
+        const key = `${g.pool}:${g.seat}`;
+        assert.ok(!seats.has(key));
+        seats.add(key);
+      }
+      if (g.st === 'wait') {
+        const { item, qty, got } = g.want;
+        assert.ok(Object.hasOwn(ITEMS, item) && ITEMS[item].price > 0);
+        assert.ok(Number.isInteger(qty) && qty >= 1 && qty <= 4);
+        assert.ok(Number.isInteger(got) && got >= 0 && got < qty);
+      } else assert.equal(g.want, null);
+      assert.ok(g.mood >= 0 && g.mood <= 1);
+    }
+    if (i % 24 === 0) for (const id of exits.keys()) if (!S.guests.some(g => g.id === id)) exits.delete(id);
+  }
+  assert.equal(S.done, true);
+  for (const name of ['pick:helper', 'put:helper', 'serve:helper', 'collect:helper', 'made', 'pay', 'leave', 'join', 'done']) assert.ok(observed.has(name), name);
+  assert.ok(S.earned > 10000);
+  t.diagnostic(`${count} steps: ${(engine / count).toFixed(3)} ms/step engine time; ${(performance.now() - wall).toFixed(0)} ms total incl. movements and checks`);
+  assert.ok(engine / count < 2, 'average engine tick budget');
+});
+
+test('guests find the shore in every reachable layout, including while a pool appears', t => {
+  const layouts = [{}], seen = new Set(['']);
+  for (const unlocks of layouts) for (const id of Object.keys(UNLOCKS)) if (padVisible({ unlocked: unlocks }, id)) {
+    const next = { ...unlocks, [id]: true };
+    const key = Object.keys(next).sort().join(',');
+    if (!seen.has(key)) { seen.add(key); layouts.push(next); }
+  }
+  for (const unlocked of layouts) {
+    const S = createState({ unlocked });
+    for (let i = 0; i < 10 * 24; i++) {
+      run(S, dt);
+      for (const g of S.guests) if (g.st === 'walk' || g.st === 'leave') checkWalking(S, g);
+      for (const h of S.helpers) checkWalking(S, h);
+    }
+    for (const id of Object.keys(S.piles)) assert.ok(S.guests.some(g => g.pool === id && g.st === 'wait'), id);
+  }
+  t.diagnostic(`checked ${layouts.length} dependency-valid unlock combinations`);
+  const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true }, wallet: UNLOCKS.poolC.cost });
+  player(S, 'p1', UNLOCKS.poolC.pad);
+  run(S, 1.8);
+  const walker = S.guests.find(g => g.st === 'walk' && distanceTo('poolC', g.x, g.z) === 0);
+  assert.ok(walker, 'a walker starts inside the future pool footprint');
+  for (let i = 0; i < 120; i++) {
+    run(S, dt);
+    for (const g of S.guests) if (g.st === 'walk' || g.st === 'leave') checkWalking(S, g);
+  }
+  assert.equal(S.unlocked.poolC, true);
+  assert.equal(walker.st, 'wait');
+});
