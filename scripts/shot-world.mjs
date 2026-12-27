@@ -1,0 +1,51 @@
+// Screenshots of client/demo.html into tests/out/, and the static server the World tests use.
+//   .runtime/node scripts/shot-world.mjs [webkit|chromium] [name…]   take (some of) the shots
+//   .runtime/node scripts/shot-world.mjs --serve [port]              gallery for real devices on the network
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { extname, normalize } from 'node:path';
+import { launch, devices } from './pw.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), out = root + 'tests/out/';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css' };
+export async function serve(port = 0, host = '127.0.0.1') {
+  const server = createServer(async (req, res) => {
+    const p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    const file = root + (p.startsWith('/shared/') || p === '/tests/fixtures.js' ? p.slice(1) : 'client' + (p === '/' ? '/demo.html' : p));
+    try { const body = await readFile(file); res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); } catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise((ok, no) => server.on('error', no).listen(port, host, ok));
+  return { url: `http://${host}:${server.address().port}`, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }) };
+}
+// Opens the gallery without its buttons; `errors` collects everything the page complains about.
+export async function openWorld(browser, base, query = '', { desktop = false, scale } = {}) {
+  const { defaultBrowserType, ...phone } = devices['iPhone 13'];
+  const page = await browser.newPage(desktop ? { viewport: { width: 1280, height: 720 } } : { ...phone, viewport: { width: 390, height: 844 }, ...(scale ? { deviceScaleFactor: scale } : {}) }), errors = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); }); page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) errors.push('external request ' + r.url()); });
+  await page.goto(`${base}/demo.html?bare=1&${query}`); await page.waitForFunction(() => window.ready, null, { timeout: 60000 });
+  return { page, errors };
+}
+
+const SHOTS = {
+  kinds: ['view=kinds&run=0&x=0&z=8.3'], early: ['view=early&run=0'], 'early-pads': ['view=early&run=0&x=-3.6&z=-11'], middle: ['view=middle&run=0&x=-1&z=-3.6'], 'middle-south': ['view=middle&run=0&x=1&z=6'],
+  late: ['view=late&run=0'], 'late-west': ['view=late&run=0&x=-7.2&z=2'], 'late-east': ['view=late&run=0&x=7.2&z=-4'], 'late-north': ['view=late&run=0&x=2&z=-13'], 'late-south': ['view=late&run=0&x=0&z=9'],
+  walking: ['view=late', { steps: 90 }], effects: ['view=middle&run=0&x=-2.6&z=-4', { effects: true }], desktop: ['view=late&run=0&x=0&z=-2', { desktop: true }], landscape: ['view=late&run=0&x=-2&z=0', { landscape: true }],
+};
+async function main(args) {
+  if (args[0] === '--serve') { const s = await serve(+args[1] || 8099, '0.0.0.0'); console.log('gallery on', s.url); return; }
+  const engine = ['webkit', 'chromium'].includes(args[0]) ? args.shift() : 'webkit', names = args.length ? args : Object.keys(SHOTS); await mkdir(out, { recursive: true });
+  const s = await serve(), browser = await launch(engine); let bad = 0;
+  try {
+    for (const name of names) {
+      const [query, o = {}] = SHOTS[name], { page, errors } = await openWorld(browser, s.url, query, o);
+      if (o.landscape) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForFunction(() => world.w === 844); }
+      const stats = await page.evaluate(({ steps = 24, effects }) => { for (let i = 0; i < steps; i++) step(1 / 30); if (effects) { const e = sample(); world.events([e.unlock, e.collect, e.serve, e.pay, e.emote, e.pick], V); for (let i = 0; i < 7; i++) step(1 / 30); } return world.stats(); }, o);
+      const file = `${out}world-${name}${engine === 'webkit' ? '' : '-' + engine}.png`; await page.screenshot({ path: file });
+      console.log(name.padEnd(14), JSON.stringify(stats), errors.length ? 'ERRORS ' + errors.slice(0, 4).join(' | ').slice(0, 1500) : 'ok'); bad += errors.length; await page.close();
+    }
+  } finally { await browser.close(); await s.close(); }
+  process.exitCode = bad ? 1 : 0;
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));
