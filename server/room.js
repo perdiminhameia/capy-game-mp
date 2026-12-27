@@ -16,6 +16,10 @@ export function isPlainObject(v) {
 export function isFiniteNumber(v) {
   return typeof v === 'number' && Number.isFinite(v);
 }
+// What a save file has to be before anything in it is believed.
+export function isSave(v) {
+  return isPlainObject(v) && v.version === 1 && isFiniteNumber(v.savedAt) && isPlainObject(v.state);
+}
 export function sendJson(socket, obj) {
   try {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(obj));
@@ -58,14 +62,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
     } catch {
       return { status: 'corrupt' };
     }
-    if (
-      !isPlainObject(parsed) ||
-      parsed.version !== 1 ||
-      !isFiniteNumber(parsed.savedAt) ||
-      !isPlainObject(parsed.state)
-    ) {
-      return { status: 'corrupt' };
-    }
+    if (!isSave(parsed)) return { status: 'corrupt' };
     return { status: 'ok', envelope: parsed };
   }
 
@@ -133,6 +130,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   // ---- State ---------------------------------------------------------------
   let S = null;
   let emptySince = null; // ms epoch when nobody was connected, if known
+  let playedAt = null; // ms epoch of the last markPlayed(); null, and not in the file, where nobody uses it
   const players = new Map();
 
   async function load() {
@@ -186,6 +184,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       emptySince = isFiniteNumber(envelope.emptySince)
         ? envelope.emptySince
         : (isFiniteNumber(envelope.savedAt) ? envelope.savedAt : null);
+      if (isFiniteNumber(envelope.playedAt)) playedAt = envelope.playedAt;
     }
   }
 
@@ -214,6 +213,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       version: 1,
       savedAt: now(),
       emptySince: players.size > 0 ? null : (isFiniteNumber(emptySince) ? emptySince : null),
+      ...(playedAt === null ? {} : { playedAt }),
       state,
     };
     const data = JSON.stringify(envelopeOut);
@@ -307,6 +307,14 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   async function save() {
     if (saveInFlight) await saveInFlight;
     return requestSave();
+  }
+
+  // Writes down that somebody is about to play, before he does. emptySince stays: a crash now must not cost the coins of the
+  // time away, which only join() gives out. Resolves to whether it is on disk.
+  function markPlayed() {
+    playedAt = now();
+    markDirty();
+    return save();
   }
 
   // ---- Pending events / helpers -------------------------------------------
@@ -578,6 +586,6 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
     dataDir,
     get playerCount() { return players.size; },
     get saved() { return !dirty && !saveInFlight; },
-    join, leave, replace, message, save, shutdown, seal, unseal,
+    join, leave, replace, message, save, markPlayed, shutdown, seal, unseal,
   };
 }

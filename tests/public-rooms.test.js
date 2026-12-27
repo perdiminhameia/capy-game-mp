@@ -364,6 +364,216 @@ test('that somebody played, and when, survives a crash right after the join', as
   assert.equal(after.game.list()[0].lastPlayedAt, clock.t - 29 * DAY);
 });
 
+// What a crash at this moment would leave, started again.
+async function afterCrash(t, dataDir, options) {
+  const copy = await tempDir();
+  await fs.cp(dataDir, copy, { recursive: true });
+  return start(t, { dataDir: copy, ...options });
+}
+const LONG_AGO = 1_800_000_000_000;
+
+test('expiry takes the newest of both files, and none when one is there but unusable', async (t) => {
+  const now = LONG_AGO;
+  const dataDir = await tempDir();
+  const old = saveOf(1, now - 31 * DAY);
+  const rooms = {
+    wrongversion0000: { save: { ...old, version: 7 }, backup: saveOf(1, now - DAY) },
+    wrongversionold0: { save: { ...old, version: 7 }, backup: old },
+    damagedbackup000: { save: old, backup: '{' },
+    timelessbackup00: { save: old, backup: { version: 1, state: {} } },
+    statelesssave000: { save: { ...old, state: null } },
+    newerbackup00000: { save: old, backup: saveOf(1, now - DAY) },
+    enteredthencrash: { save: { ...old, playedAt: now - DAY } },
+    bothareold000000: { save: old, backup: saveOf(1, now - 40 * DAY) },
+  };
+  for (const [id, files] of Object.entries(rooms)) await writeRoom(dataDir, id, files);
+  const { srv, game } = await start(t, { dataDir, now: () => now });
+  const known = Object.fromEntries(game.list().map(({ ref, lastPlayedAt }) => [ref, lastPlayedAt]));
+  assert.equal(known[refOf('newerbackup00000')], now - DAY);
+  assert.equal(known[refOf('enteredthencrash')], now - DAY);
+  assert.equal(known[refOf('wrongversion0000')], null, 'unknown');
+  await srv.tidy();
+  assert.deepEqual(await removed(dataDir), ['bothareold000000']);
+});
+
+test('right before a room expires the disk is asked again', async (t) => {
+  const clock = { t: LONG_AGO };
+  const dataDir = await tempDir();
+  const ids = ['unreadablenow000', 'infounreadable00', 'playedmeanwhile0', 'savesaregone0000', 'reallyforgotten0', 'neverplayed00000'];
+  for (const id of ids.slice(0, 5)) await writeRoom(dataDir, id, { save: saveOf(1, clock.t) });
+  await writeRoom(dataDir, ids[5], { madeAt: clock.t });
+  let broken = false;
+  const { srv, game } = await start(t, { dataDir, now: () => clock.t, fs: hookedFs((name, file) => {
+    if (broken && name === 'readFile' && (file.includes('unreadablenow000/save') || file.includes('infounreadable00/room'))) throw failure('EIO', file);
+  }) });
+  await srv.tidy();
+  clock.t += 31 * DAY;
+  await writeRoom(dataDir, 'playedmeanwhile0', { save: saveOf(1, clock.t - DAY) });
+  await fs.rm(path.join(dataDir, 'rooms', 'savesaregone0000', 'save.json'));
+  broken = true;
+  for (let i = 0; i < 2; i++) await srv.tidy();
+  assert.deepEqual(await removed(dataDir), ['neverplayed00000', 'reallyforgotten0']);
+  assert.equal(game.list().find(({ ref }) => ref === refOf('playedmeanwhile0')).lastPlayedAt, clock.t - DAY);
+  broken = false;
+  await srv.tidy();
+  assert.deepEqual(await removed(dataDir), ['infounreadable00', 'neverplayed00000', 'reallyforgotten0', 'unreadablenow000'], 'on another occasion');
+});
+
+test('a room whose times could not be read at the start expires, or is played, once they can', async (t) => {
+  const dataDir = await tempDir();
+  await writeRoom(dataDir, ID, { save: saveOf(1, LONG_AGO - 31 * DAY) });
+  await writeRoom(dataDir, OTHER, { madeAt: LONG_AGO });
+  let broken = true;
+  const { srv, port } = await start(t, { dataDir, now: () => LONG_AGO, fs: hookedFs((name, file) => { if (broken && name === 'readFile' && file.endsWith('save.json')) throw failure('EIO', file); }) });
+  await srv.tidy();
+  assert.deepEqual(await removed(dataDir), []);
+  broken = false;
+  assert.equal((await enter(port, 'player-one', OTHER)).msg.S.wallet, 100, 'nobody had played there yet');
+  await srv.tidy();
+  assert.deepEqual(await removed(dataDir), [ID]);
+});
+
+for (const what of ['is still on the way in', 'stays', 'has left again']) {
+  test(`somebody who comes while a room is about to expire wins (and ${what})`, async (t) => {
+    const clock = { t: LONG_AGO };
+    const dataDir = await tempDir();
+    await writeRoom(dataDir, ID, { save: saveOf(70, clock.t) });
+    let held = null;
+    let writing = null;
+    const looking = gate();
+    const { srv, port, game } = await start(t, { dataDir, now: () => clock.t, fs: {
+      ...fs,
+      async readFile(file, ...more) {
+        const reading = fs.readFile(file, ...more);
+        await reading.catch(() => {});
+        if (held && file.endsWith('save.bak.json')) { // only the first look: it has read the old times and is slow to tell
+          const { passed } = held;
+          held = null;
+          looking.open();
+          await passed;
+        }
+        return reading;
+      },
+      async rename(...args) { await writing?.passed; return fs.rename(...args); },
+    } });
+    await srv.tidy();
+    clock.t += 31 * DAY;
+    const slowLook = held = gate();
+    t.after(slowLook.open);
+    const tidying = srv.tidy();
+    await looking.passed;
+    if (what === 'is still on the way in') {
+      const markHeld = writing = gate();
+      t.after(markHeld.open);
+      const waiting = await connect(port);
+      waiting.join('player-one', ID);
+      await sleep(100);
+      slowLook.open();
+      await sleep(100);
+      assert.deepEqual(waiting.seen, []);
+      writing = null;
+      markHeld.open();
+      await waiting.until((m) => m.t === 'welcome');
+      assert.deepEqual(await removed(dataDir), []);
+      return;
+    }
+    const c = await enter(port, 'player-one', ID);
+    assert.equal(await c.buy(), 60);
+    if (what === 'has left again') {
+      await c.leave();
+      await until(async () => await saved(dataDir, ID) === 60, 'saved');
+      await until(() => game.status().players === 0, 'left');
+      await sleep(50);
+    }
+    slowLook.open();
+    await tidying;
+    assert.deepEqual(await removed(dataDir), []);
+    assert.equal(game.list()[0].lastPlayedAt, clock.t);
+    if (what === 'stays') assert.equal(await c.buy(), 50);
+  });
+}
+
+// A room last played `days` ago (null: never) and a disk that can be held, broken, or fine when saves are written.
+async function dusty(t, days, options = {}) {
+  const dataDir = await tempDir();
+  await writeRoom(dataDir, ID, days === null ? { madeAt: LONG_AGO - HOUR } : { save: saveOf(70, LONG_AGO - days * DAY) });
+  const disk = { held: null, full: false, tries: 0 };
+  const server = await start(t, { ...options, dataDir, now: () => LONG_AGO, fs: hookedFs((name, file) => {
+    if (name !== 'rename' || !file.includes('save.json.tmp')) return undefined;
+    disk.tries += 1;
+    if (disk.full) throw failure('ENOSPC', file);
+    return disk.held?.passed;
+  }) });
+  await server.srv.tidy();
+  t.after(() => disk.held?.open());
+  return { ...server, disk };
+}
+
+for (const days of [29, null]) {
+  test(`the disk knows that a room is played before the first welcome (last played: ${days} days ago)`, async (t) => {
+    const { port, dataDir, disk } = await dusty(t, days);
+    disk.held = gate();
+    const c = await connect(port);
+    c.join('player-one', ID);
+    await until(() => disk.tries, 'writing');
+    await sleep(100);
+    assert.deepEqual(c.seen, [], 'neither a welcome nor a snapshot before it');
+    disk.held.open();
+    await c.until((m) => m.t === 'welcome');
+    assert.equal(c.seen[0].t, 'welcome');
+    const later = await afterCrash(t, dataDir, { now: () => LONG_AGO + 29 * DAY });
+    await later.srv.tidy();
+    assert.equal(later.game.status().rooms, 1);
+  });
+}
+
+test('a crash between that mark and the welcome costs no coins of the time away', async (t) => {
+  const { port, dataDir, disk } = await dusty(t, 29, { sim: { ...createSim(), awayCoins: () => 7 } });
+  disk.held = gate();
+  const c = await connect(port);
+  c.join('player-one', ID);
+  await until(() => disk.tries, 'writing the mark');
+  const { open } = disk.held;
+  disk.held = gate();
+  open(); // the mark gets through, the save with the player inside does not
+  const { S, away } = await c.until((m) => m.t === 'welcome');
+  assert.deepEqual([S.wallet, away], [77, 7]);
+  const file = await readJson(dataDir, 'rooms', ID, 'save.json');
+  assert.deepEqual([file.state.wallet, file.emptySince, file.playedAt], [70, LONG_AGO - 29 * DAY, LONG_AGO]);
+  const later = await afterCrash(t, dataDir, { now: () => LONG_AGO + HOUR, sim: { ...createSim(), awayCoins: () => 7 } });
+  assert.equal((await enter(later.port, 'player-one', ID)).msg.S.wallet, 77);
+});
+
+test('a room played within a day is entered at once', async (t) => {
+  const { port, disk } = await dusty(t, 0.9);
+  disk.held = gate();
+  const began = performance.now();
+  await enter(port, 'player-one', ID);
+  await enter(port, 'player-two', ID);
+  assert.ok(performance.now() - began < 1500);
+});
+
+test('a disk in trouble keeps nobody out: the save is tried again as usual', async (t) => {
+  const failing = await dusty(t, 29, { retrySaveMs: 30 });
+  failing.disk.full = true;
+  const c = await enter(failing.port, 'player-one', ID);
+  assert.equal(await c.buy(), 60);
+  await c.leave();
+  failing.disk.full = false;
+  await until(async () => await saved(failing.dataDir, ID) === 60, 'saved');
+
+  const hanging = await dusty(t, 29);
+  hanging.disk.held = gate();
+  const began = performance.now();
+  const slowOne = await enter(hanging.port, 'player-one', ID);
+  const took = performance.now() - began;
+  assert.ok(took > 1900 && took < 2900, `${took} ms`);
+  assert.equal(await slowOne.buy(), 60);
+  hanging.disk.held.open();
+  await slowOne.leave();
+  await until(async () => await saved(hanging.dataDir, ID) === 60, 'saved');
+});
+
 test('five thousand rooms start within a few seconds, and there are never more', async (t) => {
   const dataDir = await tempDir();
   const now = Date.now();

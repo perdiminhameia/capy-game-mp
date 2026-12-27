@@ -116,10 +116,12 @@ export async function connect(port, headers = {}, options = {}) {
   client.until = (pred, label = 'message') => until(() => seen.find(pred), `${label}; ${JSON.stringify(seen.slice(-2)).slice(0, 300)}`);
   client.leave = async () => { ws.close(); await within(client.closed, 3000, 'socket close'); };
   client.join = (id, room, more = {}) => client.send({ t: 'join', v: PROTOCOL, id, name: NAME, color: 'mint', room, ...more });
-  client.buy = async () => {
-    const before = seen.length;
+  client.buy = async () => { // the wallet in the first snapshot that must know about it
+    const n = client.asked = (client.asked ?? 1e6) + 1;
     client.send({ t: 'buy', id: 'shoes' });
-    return (await until(() => seen.slice(before).find((m) => m.t === 'snap' && m.ev.some((e) => e.e === 'bought')), 'bought')).S.wallet;
+    client.send({ t: 'ping', n });
+    const answered = () => seen.findIndex((m) => m.t === 'pong' && m.n === n);
+    return (await until(() => answered() >= 0 && seen.slice(answered()).find((m) => m.t === 'snap'), 'bought')).S.wallet;
   };
   return client;
 }

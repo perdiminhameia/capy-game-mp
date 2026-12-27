@@ -7,14 +7,14 @@ import net from 'node:net';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PROTOCOL } from '../shared/config.js';
 import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import * as realSim from '../shared/sim.js';
 import { createPublicServer, readConfig } from '../server/public.js';
 import {
-  ORIGIN, CONTACT, NAME, ROOM, ID_RE, sleep, within, until, tempDir, readJson, exists, start, request, from, post, make, find, refOf, connect,
+  ORIGIN, CONTACT, NAME, ROOM, createSim, sleep, within, until, tempDir, readJson, exists, start, request, from, post, make, find, refOf, connect,
   join, enter, refusal, hookedFs, failure, writeRoom, saveOf, allFiles,
 } from './public-helpers.js';
 
@@ -102,12 +102,15 @@ test('every answer has the security headers', async (t) => {
   for (const [label, bytes, status] of [
     ['another path', upgrade('/other'), 404], ['another origin', upgrade('/ws', 'Origin: https://evil.example\r\n'), 403],
     ['a broken handshake', upgrade().replace('Version: 13', 'Version: 1'), 400], ['no HTTP', 'hello\r\n\r\n', 400],
+    ['an expectation', 'GET / HTTP/1.1\r\nHost: x\r\nExpect: foo\r\n\r\n', 417], ['no Host', 'GET / HTTP/1.1\r\n\r\n', 400],
     ['too much', `GET / HTTP/1.1\r\nHost: x\r\nX: ${'x'.repeat(20_000)}\r\n\r\n`, 431],
   ]) {
     const lines = (await raw(port, bytes)).split('\r\n');
     const headers = Object.fromEntries(lines.slice(1).map((line) => line.split(': ')).map(([name, ...value]) => [name.toLowerCase(), value.join(': ')]));
     check(label, headers, Number(lines[0].split(' ')[1]), status);
   }
+  assert.match(await raw(port, 'GET /healthz HTTP/1.0\r\n\r\n'), /^HTTP\/1.1 200 /, 'HTTP/1.0 has no Host');
+  assert.equal((await post(port, '/api/rooms', { name: ROOM }, { Expect: '100-continue' })).status, 201);
   const health = await request(port, 'GET', '/healthz');
   assert.deepEqual([health.status, health.text], [200, 'ok']);
   assert.equal((await connect(port, { Origin: `http://127.0.0.1:${port}` })).ws.readyState, 1, 'and our own page gets in');
@@ -231,6 +234,89 @@ test('a flood of messages is dropped, then the socket is closed; others play on'
   for (let n = 0; n < 40; n++) loud.send({ t: 'ping', n });
   await within(loud.closed, 2000, 'closed');
   assert.equal(await quiet.buy(), 90);
+});
+
+test('ping and pong frames count like messages', async (t) => {
+  const { port } = await start(t, { limits: { messages: { burst: 10, perSecond: 1 }, droppedMessages: 50 } });
+  for (const kind of ['ping', 'pong']) {
+    const c = await connect(port);
+    for (let n = 0; n < 80; n++) c.ws[kind]('x');
+    assert.equal(await within(c.closed, 2000, kind), 'wait');
+  }
+});
+
+// A player who stops reading: what the server sends piles up there.
+async function deaf(port, id) {
+  const c = await enter(port, 'player-one', id);
+  c.ws._socket.pause();
+  return c;
+}
+
+for (const [what, limits] of [['bytes', { unreadAnswers: 1e9 }], ['number of answers', { bufferedBytes: 1e9 }]]) test(`who talks but never reads is cut off by the ${what}, and can come back`, async (t) => {
+  const sim = createSim();
+  const { port, game } = await start(t, { sim, limits: { ...limits, checkEveryMs: 1e8, messages: { burst: 1e9, perSecond: 1 } } });
+  const id = await make(port);
+  const c = await deaf(port, id);
+  const { view } = sim;
+  sim.view = (S) => ({ ...view(S), blob: randomBytes(1e5).toString('base64') }); // too small to reach the limit in bytes: snapshots stop before
+  const end = performance.now() + 30_000; // it takes some seconds until the system keeps no more
+  while (game.status().sockets && performance.now() < end) {
+    c.ws.pong(); // looks alive, although it hears no ping
+    for (let n = 0; n < 500; n++) c.send({ t: 'ping', n: 1.2345678901234567e300 });
+    await sleep(20);
+  }
+  assert.equal(game.status().players, 0, 'cut off');
+  c.ws.terminate();
+  sim.view = view;
+  assert.equal((await enter(port, 'player-one', id)).msg.t, 'welcome');
+});
+
+test('who talks a lot and reads is not cut off', async (t) => {
+  const { port } = await start(t, { limits: { messages: { burst: 1e9, perSecond: 1 }, unreadAnswers: 100 } });
+  const c = await enter(port, 'player-one', await make(port));
+  for (let i = 0; i < 20; i++) {
+    for (let n = 0; n < 20; n++) c.send({ t: 'ping', n: i * 20 + n });
+    await c.until((m) => m.t === 'pong' && m.n === i * 20 + 19);
+  }
+  assert.equal(await c.buy(), 90);
+});
+
+test('who only receives and never reads is cut off too', async (t) => {
+  const sim = createSim();
+  const { port, game } = await start(t, { sim, limits: { checkEveryMs: 50 } });
+  const id = await make(port);
+  const c = await deaf(port, id);
+  await sleep(200);
+  assert.equal(game.status().players, 1, 'a short silence is no reason');
+  const { view } = sim;
+  sim.view = (S) => ({ ...view(S), blob: randomBytes(3e6).toString('base64') });
+  await until(() => game.status().sockets === 0, 'cut off');
+  assert.equal(game.status().players, 0);
+  c.ws.terminate();
+});
+
+test('a socket we close is gone soon, also when it does not answer', async (t) => {
+  const { port, game } = await start(t, { limits: { joinWithinMs: 100, closeWithinMs: 200, joins: { burst: 1, perSecond: 0.001 }, messages: { burst: 3, perSecond: 0.001 }, droppedMessages: 5 } });
+  const id = await make(port);
+  const frame = (msg) => { // from a client, unmasked by a mask of zeros
+    const text = Buffer.from(JSON.stringify(msg));
+    return Buffer.concat([Buffer.from([0x81, 0x80 | 126, text.length >> 8, text.length & 255, 0, 0, 0, 0]), text]);
+  };
+  const hello = { t: 'join', v: PROTOCOL, id: 'player-one', name: NAME, color: 'mint', room: 'abcdefgh12345678' };
+  for (const [why, messages] of [['join', []], ['room', [hello]], ['wait', [{ ...hello, room: id }]], ['wait', Array(12).fill({ t: 'ping', n: 1 })]]) {
+    const socket = net.connect(port, '127.0.0.1');
+    t.after(() => socket.destroy());
+    socket.on('error', () => {});
+    let heard = '';
+    socket.on('data', (chunk) => { heard += chunk.toString('latin1'); }); // reads, and never answers
+    socket.write(upgrade());
+    await until(() => heard.includes('101 Switching'), 'open');
+    const began = performance.now();
+    for (const message of messages) socket.write(frame(message));
+    await until(() => game.status().sockets === 0, `gone: ${why}`);
+    assert.ok(performance.now() - began < 1500, why);
+    assert.ok(heard.endsWith(why), `${why}: the reason comes first`);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -494,6 +580,7 @@ test('the command: refuses in Portuguese with exit code 1; SIGTERM saves everyth
   const { S } = c.seen.at(-1);
   server.child.kill('SIGTERM');
   assert.equal(await within(server.exit, 5000, 'exit'), 0);
-  assert.ok((await readJson(dataDir, 'rooms', id, 'save.json')).state.time >= S.time);
+  const { time } = (await readJson(dataDir, 'rooms', id, 'save.json')).state;
+  assert.ok(S.time > 0.2 && time >= S.time - 0.005 - 1e-9, `${time}, seen ${S.time}, which is rounded`);
   assert.ok(!server.text.includes(id));
 });

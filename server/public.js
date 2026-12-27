@@ -69,6 +69,7 @@ export async function createPublicServer(options) {
   let usage = null;
   let rooms;
   let limits;
+  let checkTimer = null;
 
   // What the others in a room get to know of a player's id. The key is new at every start, so nobody can try ids out at home.
   const hashOf = (id) => createHmac('sha256', youKey).update(id).digest('hex').slice(0, 24);
@@ -153,6 +154,12 @@ export async function createPublicServer(options) {
         refuse(req, res, { error: 'wait', seconds });
         return true;
       }
+      // Node would answer these two by itself, without the headers.
+      const status = req.headers.host === undefined && req.httpVersion === '1.1' ? 400 : /^(?!100-continue$)./i.test(req.headers.expect ?? '') ? 417 : null;
+      if (status) {
+        answer(req, res, status, { error: 'bad' }, { Connection: 'close' });
+        return true;
+      }
       if (await admin?.handle(req, res, { address })) return true;
       const pathname = String(req.url || '').split('?')[0];
       if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -171,6 +178,15 @@ export async function createPublicServer(options) {
       const seconds = limits.request(address) || (limits.hasSocketLeft(address) ? 0 : Math.ceil(table.joinWithinMs / 1000));
       return seconds ? { status: '429 Too Many Requests', body: JSON.stringify({ error: 'wait', seconds }) } : null;
     }
+    // Whoever does not read makes us keep what we send: that ends here. The phone comes back as after any lost connection.
+    const sockets = new Set();
+    function cutIfFull(socket) {
+      if (socket.bufferedAmount <= table.bufferedBytes && socket._unread <= table.unreadAnswers) return false;
+      socket.terminate();
+      return true;
+    }
+    checkTimer = setInterval(() => { for (const socket of sockets) cutIfFull(socket); }, table.checkEveryMs);
+
     const rawAnswer = (status, body = '') => [
       `HTTP/1.1 ${status}`, 'Connection: close', 'Cache-Control: no-store', `Content-Length: ${Buffer.byteLength(body)}`,
       ...(body ? ['Content-Type: application/json; charset=utf-8'] : []),
@@ -180,11 +196,16 @@ export async function createPublicServer(options) {
     function connected(socket, req) {
       socket._address = clientAddress(req);
       socket._judge = limits.messages();
+      socket._unread = 0;
+      sockets.add(socket);
       const closed = limits.openSocket(socket._address);
       const timer = setTimeout(() => { if (!socket._playerId) socket.close(1008, 'join'); }, table.joinWithinMs);
-      socket.once('close', () => { clearTimeout(timer); closed(); });
+      socket.once('close', () => { clearTimeout(timer); sockets.delete(socket); closed(); });
+      for (const kind of ['ping', 'pong']) socket.on(kind, () => { mayTalk(socket); }); // these frames count like messages
     }
     function mayTalk(socket) {
+      socket._unread = socket.bufferedAmount ? socket._unread + 1 : 0;
+      if (cutIfFull(socket)) return false;
       const verdict = socket._judge();
       if (verdict === 'close') socket.close(1008, 'wait');
       return verdict === 'ok';
@@ -210,7 +231,7 @@ export async function createPublicServer(options) {
       playerNames: PLAYER_NAMES,
       paths: { '/privacidade': '/privacidade.html' },
       pages: { 'index.html': startPage, 'privacidade.html': privacyPage },
-      wsOptions: { perMessageDeflate: SNAPSHOT_COMPRESSION },
+      wsOptions: { perMessageDeflate: SNAPSHOT_COMPRESSION, closeTimeout: table.closeWithinMs },
     };
   }
 
@@ -230,6 +251,7 @@ export async function createPublicServer(options) {
       logger: (line) => logger(withoutIds(line)),
     });
   } catch (err) {
+    clearInterval(checkTimer);
     await closeUsage();
     throw err;
   }
@@ -244,6 +266,7 @@ export async function createPublicServer(options) {
     close() {
       closing ??= (async () => {
         clearInterval(forgetTimer);
+        clearInterval(checkTimer);
         const [saved] = await Promise.allSettled([server.close(), closeUsage()]);
         if (saved.status === 'rejected') throw saved.reason;
       })();
