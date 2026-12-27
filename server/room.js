@@ -23,8 +23,9 @@ export function sendJson(socket, obj) {
 }
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// info: {id, name, code, madeAt}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet.
-export async function createRoom({ info, dataDir, fresh = false, sim, now, mono, fsp, log }) {
+// info: {id, name, code, madeAt}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
+// mustLoad: without a save or backup that can be used, fail and touch nothing instead of starting anew.
+export async function createRoom({ info, dataDir, fresh = false, mustLoad = false, sim, now, mono, fsp, log }) {
   const savePath = path.join(dataDir, 'save.json');
   const bakPath = path.join(dataDir, 'save.bak.json');
 
@@ -74,6 +75,12 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       'não mexi em nenhum arquivo salvo',
     );
     err.code = 'SAVE_UNUSABLE';
+    return err;
+  }
+
+  function saveDamagedError() {
+    const err = new Error('nem o progresso salvo nem a cópia de segurança servem; não mexi em nenhum arquivo salvo');
+    err.code = 'SAVE_DAMAGED';
     return err;
   }
 
@@ -155,6 +162,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
       log('load', `${path.basename(file)} está estragado`, { force: true });
       unusable.push(file);
     }
+    if (!S && mustLoad) throw saveDamagedError();
     for (const file of unusable) if (!(await moveAside(file))) throw saveUnusableError(file);
 
     // Remove stale temp files left by an interrupted write.
@@ -293,6 +301,12 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     }
     saveInFlight = runSaveChain();
     return saveInFlight;
+  }
+
+  // Waits for what is being written, then writes what is still unsaved. Resolves to whether everything is on disk.
+  async function save() {
+    if (saveInFlight) await saveInFlight;
+    return requestSave();
   }
 
   // ---- Pending events / helpers -------------------------------------------
@@ -563,6 +577,7 @@ export async function createRoom({ info, dataDir, fresh = false, sim, now, mono,
     ...info,
     dataDir,
     get playerCount() { return players.size; },
-    join, leave, replace, message, shutdown, seal, unseal,
+    get saved() { return !dirty && !saveInFlight; },
+    join, leave, replace, message, save, shutdown, seal, unseal,
   };
 }

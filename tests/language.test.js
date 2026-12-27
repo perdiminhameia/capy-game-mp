@@ -45,9 +45,10 @@ test('messages in the client code are Portuguese', async () => {
 });
 
 test('terminal messages and the README are Portuguese', async () => {
-  for (const file of ['server/server.js', 'server/app.js', 'server/room.js', 'server/rooms.js', 'server/files.js']) {
+  for (const file of ['server/server.js', 'server/app.js', 'server/room.js', 'server/rooms.js', 'server/files.js',
+    'server/public.js', 'server/public-rooms.js', 'server/limits.js']) {
     // what log(), print and why say, whatever their first letter; developers' errors about the code itself may stay English
-    const said = [...(await read(file)).matchAll(/(?:log\('[\w-]+', |leaveAlone\([\w.]+, |console\.\w+\(|stdout\.write\(\s*|why: |SAVE_\w+: |why \?\? |basename\(file\)\} )(['"`]?)((?:\\.|(?!\1)[^\\\n])+)\1/g)]
+    const said = [...(await read(file)).matchAll(/(?:log\('[\w-]+', |leaveAlone\([\w.]+, |wrong\(|giveUp\(|const err = new Error\(|console\.\w+\(|stdout\.write\(\s*|why: |SAVE_\w+: |why \?\? |basename\(file\)\} )(['"`]?)((?:\\.|(?!\1)[^\\\n])+)\1/g)]
       .map((m) => m[2].replace(/\$\{[^}]*\}/g, '…'));
     assert.deepEqual(english(said.filter((t) => / \p{L}/u.test(t) && !/^[\w.]+\(/.test(t))), [], file);
   }
