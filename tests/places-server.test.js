@@ -158,6 +158,16 @@ test('what somebody did in the last moment before the journey is not told with t
   assert.equal(got.find((m) => m.S.place === 'summer').ev[0].e, 'arrive');
 });
 
+test('a damaged part of another place is logged, a healthy or missing one is not', async () => {
+  for (const [places, lines] of [[undefined, 0], [{ summer: { wallet: 5 } }, 0], [{ summer: 7 }, 1], ['x', 1]]) {
+    const dataDir = await tempDir(), said = [];
+    await fs.writeFile(path.join(dataDir, 'save.json'), JSON.stringify(envelope({ ...FINISHED, places })));
+    const room = await createRoom({ info: { id: ID, name: 'Sala', code: null }, dataDir, sim: realSim, now: Date.now, mono: () => performance.now(), fsp: fs, log: (kind, text) => said.push(text) });
+    assert.equal(said.filter((text) => text.includes('outra estação')).length, lines, JSON.stringify(places));
+    await room.shutdown();
+  }
+});
+
 test('the public server lets a room at the beach go and loads it there again, also after a restart', async (t) => {
   const sim = quickSim(), dataDir = await tempDir();
   await writeRoom(dataDir, ID, { save: envelope(FINISHED), backup: envelope(FINISHED, Date.now() - 1000) });

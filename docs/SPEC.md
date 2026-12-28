@@ -26,7 +26,7 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Saves: the fields of `serialize()` stay spring's, wherever the room is, so old versions and tools read them as ever; `place` says where the room is and
   `places: {summer: {…the same fields…}}` holds the others. Old saves have neither. Something unusable in `places` is only that place's loss, never spring's.
   A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others;
-  from now on places a version doesn't know stay in the save as they are.
+  from now on places a version doesn't know stay in the save as they are (so their ids are only letters a-z).
 - Coins earned while nobody played are those of the place the room is in.
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to a
