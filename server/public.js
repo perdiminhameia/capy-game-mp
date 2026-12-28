@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PROTOCOL } from '../shared/config.js';
 import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import * as realSim from '../shared/sim.js';
-import { KEEP_PATH, handleKeep, createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
+import { ID_RE, KEEP_PATH, handleKeep, createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
 import { sendJson } from './room.js';
 import { readPatiently } from './files.js';
 import { LIMITS, clientAddress, createLimits } from './limits.js';
@@ -58,11 +58,11 @@ async function prepareDataDir(dataDir, fsp) {
   throw err;
 }
 
-// options: port, host, dataDir, origin, contact, maxOnline, adminSha256, trafficLimitGB, alertUrl as in the environment.
+// options: port, host, dataDir, origin, contact, maxOnline, adminSha256, trafficLimitGB, alertUrl, openRooms as in the environment.
 // Tests also pass clientDir, sharedDir, sim, now, mono, fs, logger; limits: replacements for LIMITS; tidyEveryMs, retrySaveMs;
 // createAdmin, createUsage, alert instead of the real ones. Returns {port, close, game, tidy}.
 export async function createPublicServer(options) {
-  const { dataDir, origin, contact, maxOnline = 100, adminSha256 = null, alertUrl = null, trafficLimitGB = 2000 } = options;
+  const { dataDir, origin, contact, maxOnline = 100, adminSha256 = null, alertUrl = null, trafficLimitGB = 2000, openRooms = false } = options;
   const logger = options.logger ?? ((line) => console.error(line));
   const youKey = randomBytes(32);
   let game;
@@ -81,7 +81,7 @@ export async function createPublicServer(options) {
     limits = createLimits({ mono, limits: table });
     rooms = await createPublicRooms({
       dataDir, sim, now, mono, fsp, createLog, maxOnline, maxRooms: table.rooms,
-      tidyEveryMs: options.tidyEveryMs, retrySaveMs: options.retrySaveMs,
+      openRooms, openGraceMs: options.openGraceMs, tidyEveryMs: options.tidyEveryMs, retrySaveMs: options.retrySaveMs,
     });
     const startedAt = now();
     game = {
@@ -107,18 +107,23 @@ export async function createPublicServer(options) {
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     };
     function startPage(html) {
-      const text = html.replace(HTML, '<html lang="pt-BR" data-mode="public">');
+      const text = html.replace(HTML, `<html lang="pt-BR" data-mode="public"${openRooms ? ' data-open-rooms="on"' : ''}>`);
       const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(text)?.[1];
       const script = map === undefined ? '' : `sha256-${createHash('sha256').update(map).digest('base64')}`;
       return { text, headers: { 'Content-Security-Policy': contentPolicy(origin, script) } };
     }
-    const privacyPage = (html) => ({ text: html.replaceAll('{{CONTACT}}', () => escapeHtml(contact)), headers: {} });
+    // Parts between <!--open--> or <!--closed--> and <!--/--> are only true with open rooms, or without them.
+    const privacyPage = (html) => ({
+      text: html.replace(/<!--(open|closed)-->([\s\S]*?)<!--\/-->/g, (all, when, text) => ((when === 'open') === openRooms ? text : ''))
+        .replaceAll('{{CONTACT}}', () => escapeHtml(contact)),
+      headers: {},
+    });
 
-    async function makeRoom(req, res, name, address) {
+    async function makeRoom(req, res, { name, id }, address) {
       let result = { error: 'bad' };
-      if (ROOM_NAMES.includes(name)) {
+      if (ROOM_NAMES.includes(name) && (id === undefined || (typeof id === 'string' && ID_RE.test(id)))) {
         const { seconds, undo } = limits.newRoom(address);
-        result = seconds ? { error: 'wait', seconds } : await rooms.make(name);
+        result = seconds ? { error: 'wait', seconds } : await rooms.make(name, openRooms ? id : undefined);
         if (!seconds && result.error) undo();
       }
       await answerResult(req, res, 201, result);
@@ -127,6 +132,11 @@ export async function createPublicServer(options) {
     async function handleApi(req, res, pathname, address, track) {
       if (pathname === KEEP_PATH) {
         await handleKeep(req, res, { secure: true });
+        return;
+      }
+      if (openRooms && pathname === '/api/rooms/open') {
+        if (req.method === 'GET') answer(req, res, 200, { rooms: rooms.listOpen() });
+        else answer(req, res, 405, { error: 'bad' }, { Allow: 'GET' });
         return;
       }
       const finding = pathname === '/api/rooms/find';
@@ -141,7 +151,7 @@ export async function createPublicServer(options) {
       const body = await readPost(req, res);
       if (!body) return;
       if (!finding) {
-        await track(makeRoom(req, res, body.name, address));
+        await track(makeRoom(req, res, body, address));
         return;
       }
       const { ids } = body;
@@ -215,14 +225,14 @@ export async function createPublicServer(options) {
       return verdict === 'ok';
     }
 
-    async function join(socket, { id, name, color, look, room }) {
+    async function join(socket, { id, name, color, look, room, open }) {
       const seconds = limits.join(socket._address);
       if (seconds) {
         turnAway(socket, { error: 'wait', seconds });
         return;
       }
       socket._joining = true;
-      const joined = await rooms.join(room, socket, { id: hashOf(id), name, color, look });
+      const joined = await rooms.join({ room, open }, socket, { id: hashOf(id), name, color, look }, id);
       socket._joining = false;
       if (joined?.error) refuseJoin(socket, joined);
       else if (joined) {
@@ -304,10 +314,12 @@ export function readConfig(env) {
   if (adminSha256 && !/^[0-9a-f]{64}$/.test(adminSha256)) wrong('ADMIN_SHA256 precisa ser o SHA-256 da senha: 64 caracteres de 0 a 9 e de a até f');
   const trafficLimitGB = /^\d{1,9}(\.\d+)?$/.test(env.TRAFFIC_LIMIT_GB || '2000') ? Number(env.TRAFFIC_LIMIT_GB || 2000) : 0;
   if (!(trafficLimitGB > 0)) wrong('TRAFFIC_LIMIT_GB precisa ser um número maior que zero');
+  const openRooms = env.OPEN_ROOMS || 'off';
+  if (!['on', 'off'].includes(openRooms)) wrong('OPEN_ROOMS precisa ser on ou off');
   const alertUrl = env.ALERT_URL || null;
   if (alertUrl && !/^https?:$/.test(urlOf(alertUrl)?.protocol)) wrong('ALERT_URL precisa ser um endereço que comece com https://');
 
-  return problems.length ? { problems } : { config: { dataDir, origin, contact, port, host, maxOnline, adminSha256, trafficLimitGB, alertUrl } };
+  return problems.length ? { problems } : { config: { dataDir, origin, contact, port, host, maxOnline, adminSha256, trafficLimitGB, alertUrl, openRooms: openRooms === 'on' } };
 }
 
 async function main() {

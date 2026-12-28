@@ -6,7 +6,7 @@ import { early } from './fixtures.js';
 import { PROTOCOL, MAX_ROOMS, ROOM_NAME_MAX } from '../shared/config.js';
 import { launch } from '../scripts/pw.mjs';
 
-export async function setup({ publicMode = false } = {}) {
+export async function setup({ publicMode = false, openRooms = null } = {}) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   const defaultRooms = () => ([
     { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
@@ -37,6 +37,7 @@ export async function setup({ publicMode = false } = {}) {
       if (path === '/api/rooms' && req.method === 'GET') {
         return sendJson(res, 200, { max: MAX_ROOMS, rooms: roomsData.map(({ id, name, locked, players, places, first }) => ({ id, name, locked, players, places, first: !!first })) });
       }
+      if (path === '/api/rooms/open' && openRooms) return sendJson(res, 200, { rooms: openRooms });
       if (path === '/api/rooms/find' && req.method === 'POST' && publicMode) {
         const raw = await readBody(req);
         httpLog.push({ method: 'POST', url: path, body: raw });
@@ -89,7 +90,7 @@ export async function setup({ publicMode = false } = {}) {
       const file = path === '/privacidade' ? 'client/privacidade.html' : path === '/' ? 'client/index.html' : path.startsWith('/shared/') ? path.slice(1) : 'client' + path;
       const data = await readFile(join(process.cwd(), file));
       res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
-      res.end(publicMode && path === '/' ? data.toString().replace('<html lang="pt-BR">', '<html lang="pt-BR" data-mode="public">') : data);
+      res.end(publicMode && path === '/' ? data.toString().replace('<html lang="pt-BR">', `<html lang="pt-BR" data-mode="public"${openRooms ? ' data-open-rooms="on"' : ''}>`) : data);
     } catch { res.writeHead(404); res.end(); }
   });
   const wss = new WebSocketServer({ server, path: '/ws' });

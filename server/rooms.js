@@ -9,6 +9,7 @@ const FIRST = 'first';
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const ID_LENGTH = 8;
 const CODE_RE = /^[0-9]{4}$/;
+const OWNER_RE = /^[0-9a-f]{16}:[0-9a-f]{64}$/; // public server: who made the room, salted and hashed
 const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
 
 const FREE_TRIES = 5;
@@ -76,7 +77,8 @@ export function createRoomFolders({ dataDir, idLength, now, fsp, log }) {
     }
     if (!isPlainObject(info) || info.version !== 1 || info.id !== id || !isFiniteNumber(info.madeAt)) return unusable;
     if (typeof info.name !== 'string' || roomName(info.name) !== info.name || !isRoomCode(info.code)) return unusable;
-    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt } };
+    const owner = typeof info.owner === 'string' && OWNER_RE.test(info.owner) ? { owner: info.owner } : {};
+    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt, ...owner } };
   }
 
   async function clearMaking() {

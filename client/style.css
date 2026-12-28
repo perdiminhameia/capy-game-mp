@@ -864,3 +864,19 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
 }
 @media (prefers-reduced-motion: reduce) { #shellsPop, #closet.news { animation: none; } }
 .prize { display: flex; align-items: center; gap: 10px; text-align: left; background: #ffeec2; border-radius: 16px; padding: 4px 14px 4px 6px; color: #594132; }
+
+/* ---- Open rooms ---- */
+#start [hidden] { display: none !important; }
+.play-hint { margin: 4px 0 8px; font-size: 13px; line-height: 1.35; }
+#playOpen { min-height: 48px; margin-top: 6px; }
+/* Always as high as two rooms: a room that comes or goes must not move the buttons below from under a finger. */
+#openRoomList { display: grid; gap: 8px; align-content: start; height: 114px; overflow-y: auto; touch-action: pan-y; }
+.open-room-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: 14px; background: #fffefa; border: 2px solid #efdfc8; color: #594132; text-align: left; font-size: 14px; }
+.open-room-row b { flex: 1; min-width: 0; }
+.open-room-count { white-space: nowrap; font-size: 13px; }
+.open-room-enter { padding: 8px 12px; border-radius: 10px; background: #d77e36; color: white; font-weight: 800; }
+.open-room-row:disabled .open-room-enter { background: #e6d2b5; color: #6d5540; }
+.open-state { margin-bottom: 12px; padding: 12px 14px; border-radius: 16px; background: #f3e4c8; color: #594132; }
+.open-state p { margin: 4px 0 0; }
+.open-state .secondary { margin-top: 10px; background: #fffaf0; min-height: 48px; }
+#room.open::after { content: ''; position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: #6bbf59; border: 2px solid #fff9ec; }
