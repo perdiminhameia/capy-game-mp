@@ -376,3 +376,16 @@ test('the counts on the machines show whole circles, in every place', async () =
     await page.close();
   }
 });
+
+test('shadows may be drawn less often: the frames between cost less, and the picture is as good as the same', async () => {
+  const { page, errors } = await open('chromium', 'view=late&run=0');
+  const r = await page.evaluate(() => {
+    const picture = () => { const gl = world.renderer.getContext(), { width, height } = world.renderer.domElement, p = new Uint8Array(width * height * 4); gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    const run = (n) => { const calls = []; for (let i = 0; i < n; i++) { step(1 / 60); calls.push(world.stats().calls); } return calls; };
+    run(12); const every = run(6), a = picture();
+    world.shadowEvery = 3; const third = run(9), b = picture(); let apart = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 40) apart++;
+    world.reset(); const fresh = run(1); world.shadowEvery = 1; return { every, third, fresh, apart: apart / a.length };
+  });
+  assert.deepEqual(errors, []); const full = Math.min(...r.every);
+  assert.equal(r.third.filter((n) => n < full - 5).length, 6, JSON.stringify(r)); assert.ok(r.fresh[0] >= full - 5, 'a new view has its shadows at once'); assert.ok(r.apart < 0.02, String(r.apart)); await page.close();
+});

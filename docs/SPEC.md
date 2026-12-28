@@ -228,6 +228,7 @@ class World {
   setPlace(place, layouts)            // another of the PLACES, or the same in another layout: rebuilds everything drawn, keeps the renderer; then reset()
   setLocal(pid)                       // whom the camera follows
   resize(cssWidth, cssHeight, dpr)
+  shadowEvery                         // 1, or n: shadows are drawn anew only every n-th frame
   render(V, dt)                       // V: a view of S, already interpolated, the local player already predicted
   events(list, V)                     // visual effects for simulation events; just before render(V) of the same V
   closeUp                             // null, or {x, y, w, h}: the free part of the screen (its middle and size) to show the local player in, close
@@ -235,6 +236,8 @@ class World {
   screenOf(x, y, z) → {x, y, visible} // CSS pixels
 }
 ```
+`client/quality.js` decides how fine the picture is (pixels, shadows) by watching how often frames come: slow for 3 s, one step coarser, until it is smooth; back when nothing helps
+(a phone that saves power) and, now and then, after a smooth minute. Screens of 106 Hz and more draw every other frame.
 Everything placed in the world is drawn by World, including guests' order bubbles, pad labels with the remaining cost, name tags,
 coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are DOM (task UI).
 

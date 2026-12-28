@@ -4,6 +4,7 @@ import { World } from "./world.js";
 import { Input } from "./input.js";
 import { Net } from "./net.js";
 import { Interpolator } from "./interp.js";
+import { LEVELS, Quality } from "./quality.js";
 import { HUD } from "./hud.js";
 import { Audio } from "./audio.js";
 import { Rooms, canTravel, closeRoomSheet, finishedIn, placeId, placeTitle, showPlaces } from "./rooms.js";
@@ -185,8 +186,12 @@ function error(title, text) {
   $("errorText").textContent = text;
   $("error").hidden = false;
 }
+const quality = new Quality(resize);
 function resize() {
-  world?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
+  if (!world) return;
+  const { dpr, shadows } = LEVELS[quality.level];
+  world.shadowEvery = shadows;
+  world.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, dpr));
 }
 window.addEventListener("resize", resize);
 let resumeAtLatest = false;
@@ -369,7 +374,7 @@ function startGame({ room = null, code = null, open = null, unlock = false } = {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!world || !latest?.players[pid] || document.hidden) return;
+  if (!world || !latest?.players[pid] || document.hidden || !quality.frame(now)) return;
   const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1e3) : 0;
   lastFrame = now;
   const moving = predictor.update(latest, latest.players[pid], input.get(), dt);

@@ -9,10 +9,10 @@ import { launch } from '../scripts/pw.mjs';
 // The renderer for a new place is in a separate delivery. Record the client contract independently of its art.
 const worldSource = `
 export class World {
-  constructor(_, place) { this.place = place; window.worldTrace = { built: place, changes: [], resets: [], events: [] }; }
+  constructor(_, place) { this.place = place; window.worldTrace = { built: place, changes: [], resets: [], events: [], shadows: [] }; }
   setPlace(place, layouts) { this.place = place; worldTrace.changes.push(place); worldTrace.layouts = layouts; }
   setLocal() {}
-  resize() {}
+  resize() { worldTrace.shadows.push(this.shadowEvery); }
   reset() { worldTrace.resets.push(this.place); }
   render(V) { worldTrace.view = V; document.querySelector('#world').style.background = this.place === 'summer' ? 'linear-gradient(#afd8d4 12%, #81c4c5 37%, #f8dfae 38%, #f1d8af)' : 'linear-gradient(#f9ddaa, #a6c091)'; }
   events(list, V) { worldTrace.events.push({ list, place: V.place || 'spring' }); }

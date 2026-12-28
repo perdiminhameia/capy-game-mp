@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, Quality } from '../client/quality.js';
+import { setup } from './ui-helpers.js';
 
 // A phone whose screen shows `hz` pictures a second and needs cost(level, seconds) ms to draw one. Returns what it chose and how smooth it was.
 function play(cost, seconds, { hz = 60, hidden = [] } = {}) {
@@ -43,4 +44,17 @@ test('a phone too weak even for the coarsest keeps what helped', () => {
 });
 test('a hidden page and a short hiccup change nothing', () => {
   assert.deepEqual(play((_, s) => (s > 20 && s < 22 ? 30 : 9), 60, { hidden: [[5, 4000], [9, 700], [30, 60000]] }).changes, []);
+});
+
+// The real page, with a clock of our own for its frames.
+for (const [name, each, last] of [['a slow phone draws shadows less often until it is quick', 40, 2], ['a quick one stays as it is', 16, 1]]) test(`in the page: ${name}`, async (t) => {
+  const c = await setup({ stubWorld: true }); t.after(() => c.close());
+  await c.page.evaluate((each) => {
+    let now = performance.now(); const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (fn) => real(() => fn(now += window.worldTrace?.shadows.at(-1) > 1 ? 16 : each));
+  }, each);
+  await c.join(); const beat = setInterval(() => c.snap(), 80); t.after(() => clearInterval(beat));
+  await c.page.waitForTimeout(4000);
+  const shadows = await c.page.evaluate(() => worldTrace.shadows);
+  assert.equal(shadows[0], 1); assert.equal(shadows.at(-1), last, JSON.stringify(shadows)); assert.deepEqual(c.errors, []);
 });

@@ -57,7 +57,7 @@ const slot = [0, 0, 0], mood = [0, 0, 0];
 export class World {
   constructor(canvas, place = 'spring', layouts = undefined) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
+    this.shadowEvery = 1; /* drawn anew every n-th frame */ r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
     const scene = (this.scene = new THREE.Scene()); scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0xd4eabf, 40, 90);
     this.camera = new THREE.PerspectiveCamera(FOV, 0.5, 4, 120);
     this.skyLight = new THREE.HemisphereLight(0xfdf6ee, 0xa3ae8c, 2.05); scene.add(this.skyLight);
@@ -153,7 +153,7 @@ export class World {
 
   resize(w, h, dpr = 1) {
     this.w = w = Math.max(1, w); this.h = h = Math.max(1, h);
-    this.renderer.setPixelRatio(Math.min(dpr || 1, 2)); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(Math.min(dpr || 1, 2)); this.renderer.setSize(w, h, false); this.renderer.shadowMap.needsUpdate = true;
     const cam = this.camera; cam.aspect = w / h;
     const tall = (this.viewH = Math.max(9.6 / cam.aspect, 12.5)); this.viewW = tall * cam.aspect;
     this.dist = tall / 2 / Math.tan((FOV * Math.PI) / 360); cam.near = this.dist * 0.3; cam.far = this.dist + 70; cam.updateProjectionMatrix();
@@ -243,6 +243,7 @@ export class World {
     this.flights.update(dt, this.batches); this.particles.update(dt, this.overlay); this.drawEmotes(V, here); if (this.life) this.life.draw(dt);
     for (const b of this.batchList) b.end(); this.onGround.end(); this.overlay.end();
     if (this.steam) this.steam.visible = this.steam.geometry.instanceCount > 0 && this.near < 0.3;
+    const shadows = this.renderer.shadowMap; shadows.autoUpdate = this.shadowEvery < 2 || this.fresh; shadows.needsUpdate ||= this.frame % this.shadowEvery === 0;
     this.fresh = false;
     const info = this.renderer.info; info.autoReset = false; info.reset();     // counted by hand, so the shadow pass is included
     this.renderer.render(this.scene, this.camera);
