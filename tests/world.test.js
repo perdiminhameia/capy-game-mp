@@ -280,6 +280,27 @@ test('shade: the parasol glides, one mark and a sun per guest tell, and the push
   assert.ok(r.clear[0] > 0.95 && r.over[0] > 0.95 && r.over[1] - r.clear[1] === 4, JSON.stringify(r)); assert.deepEqual(r.good, [0, 2, 0]); assert.ok(r.jaguar > 0.9 && r.walking < 0.1, JSON.stringify(r)); await page.close();
 });
 
+test('castle savings show each stage, grow, pop only on changes, and survive odd paid values', async () => {
+  const { page, errors } = await open('webkit', 'view=castle-0&run=0&x=-1&z=10');
+  const r = await page.evaluate(() => {
+    const ids = ['castleSite', 'castleHeap', 'castleWalls', 'castleTowers', 'castleFlags', 'castle'], drawn = () => ids.filter((id) => world.batches[id].n), out = {};
+    world.reset(); step(1 / 30); out.zero = drawn(); out.small = world.batches.castleHeap.m[5];
+    V.pads.castle = 1400; step(1 / 30); out.large = world.batches.castleHeap.m[5];
+    out.stages = []; for (const paid of [1500, 5400, 15500]) { V.pads.castle = paid; step(1 / 30); out.stages.push([drawn(), world.life.castlePop]); }
+    V.unlocked.castle = true; step(1 / 30); out.finishing = [drawn(), world.batches.castle.m[5]];
+    for (let i = 0; i < 100; i++) step(1 / 30); out.finished = world.batches.castle.m[5];
+    world.reset(); step(1 / 30); out.freshDone = world.batches.castle.m[5];
+    delete V.unlocked.castle; V.pads.castle = 5400; world.reset(); step(1 / 30); out.freshHalf = [drawn(), world.life.castlePop, world.batches.castleTowers.m[5]];
+    delete V.unlocked.palm2; out.bad = []; world.life.castleUpdate({ pads: undefined, unlocked: {} }, 0); out.missing = world.life.castleStep;
+    for (const paid of [undefined, NaN, -1, 1e30]) { V.pads = paid === undefined ? {} : { castle: paid }; world.reset(); step(1 / 30); out.bad.push(drawn()); }
+    return out;
+  });
+  assert.deepEqual(errors, []); assert.deepEqual(r.zero, ['castleSite', 'castleHeap']); assert.ok(r.large > r.small);
+  assert.deepEqual(r.stages.map((a) => a[0]), [['castleWalls'], ['castleTowers'], ['castleFlags']]); assert.ok(r.stages.every((a) => a[1] < 0.1));
+  assert.deepEqual(r.finishing[0], ['castle']); assert.ok(r.finishing[1] < 0.3); assert.equal(r.finished, 1); assert.equal(r.freshDone, 1);
+  assert.equal(r.missing, 0); assert.deepEqual(r.freshHalf, [['castleTowers'], 1, 1]); assert.deepEqual(r.bad, [['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleFlags']]); await page.close();
+});
+
 test('the castle goes up, the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {
   const { page, errors } = await open('webkit', 'view=beach-late&run=0');
   const r = await page.evaluate(() => {

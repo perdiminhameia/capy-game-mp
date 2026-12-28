@@ -40,6 +40,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 - After balance changes: one practice player finishes in 22-32 minutes, no purchase gap over 150 s, two players finish
   30 to 40 % sooner, upgrades pay off, and late in the game (upgrades at 2 or more) the helpers alone
   earn less than half of what they and one busy player earn.
+  Those are spring's numbers; the beach's stand in docs/SPEC.md (Places) and in `tests/places-balance.test.js`.
 - Look at screenshots after every visual change.
 - `data/` is somebody's real progress: don't change or delete it. Tests and trial servers use their own folder and port.
 - Give every test command a time limit, and stop only processes you started, by pid, after checking their folder.
