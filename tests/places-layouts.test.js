@@ -2,12 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { COLORS, HELPER_REST, LAYOUTS, PAD_RADIUS, PLACES, PLAYER_RADIUS, SHADE, UNLOCKS, isOpen, newLayouts, placeOf } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import * as sim from '../shared/sim.js';
-import { createRoom } from '../server/room.js';
+import { createGameServer } from '../server/app.js';
 import { play } from '../scripts/balance.mjs';
-import { readJson, tempDir } from './public-helpers.js';
+import { ROOM, enter, post, readJson, start as startPublic, tempDir, within } from './public-helpers.js';
 
 const { addPlayer, createState, serialize, startTrip, step, view } = sim;
 const dt = 1 / 24, { summer } = PLACES, [WATER, KITCHEN] = LAYOUTS.summer, json = (x) => JSON.parse(JSON.stringify(x));
@@ -19,6 +20,11 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function rngOf(seed) { let x = seed >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; }
 const box = (s) => ({ x0: s.x - s.solid.w / 2, x1: s.x + s.solid.w / 2, z0: s.z - s.solid.d / 2, z1: s.z + s.solid.d / 2 });
 const gap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1));
+
+async function startHome(t, { dataDir } = {}) {
+  dataDir ??= await tempDir(); const srv = await createGameServer({ port: 0, host: '127.0.0.1', dataDir, sim, logger: () => {} });
+  t.after(() => within(srv.close(), 5000, 'close').catch(() => {})); return { port: srv.port, dataDir };
+}
 
 test('there are many, each its own, and only the stations meant to move do', () => {
   assert.ok(ALL.length >= 100, `${ALL.length}`); assert.equal(at('0.0').stations.tideA.x, summer.stations.tideA.x); assert.deepEqual([WATER[0], KITCHEN[0]], [{}, {}]);
@@ -41,6 +47,7 @@ test('everywhere there is room to walk, and marks, coins, pads and the start lie
     const says = (what) => `${layout}: ${what}`, spots = [];
     for (const [i, [a, b]] of solid.entries()) {
       for (const [c, d] of solid.slice(i + 1)) if (!a.startsWith('sea') || !c.startsWith('sea')) assert.ok(gap(b, d) >= wide - 1e-9 || c === 'net' || a === 'net', says(`${a} and ${c}`));
+      if (!a.startsWith('sea') && a !== 'net') assert.ok(gap(b, { x0: -7.6, x1: 7.6, z0: -3.9, z1: -3.9 }) >= 1.5, says(`${a} on the vendor's way`));
       if (['sea', 'net', 'compost'].some((x) => a.startsWith(x))) continue;
       // Beside a wall one can pass, or nobody gets in at all.
       for (const free of [b.x0 - world.minX, world.maxX - b.x1]) assert.ok(free >= wide || free >= 0 && free <= 0.31, says(`${a} beside the fence: ${free}`));
@@ -101,12 +108,13 @@ test('guests and helpers find their way in every combination', () => {
 test('a room keeps its layout over saves and journeys; one from before layouts stands as ever', () => {
   const S = createState(undefined, 'spring', { summer: '3.2' }); add(S, 'p1', PLACES.spring.spawn);
   assert.deepEqual([S.place, S.layouts, view(S).layouts], ['spring', { summer: '3.2' }, { summer: '3.2' }]); assert.equal(placeOf(S), PLACES.spring);
-  const save = json(serialize(S)); assert.deepEqual(save.layouts, { summer: '3.2' }); assert.deepEqual(json(serialize(createState(save, 'spring', { summer: '1.1' }))), save, 'what is saved counts');
+  const save = json(serialize(S)); assert.deepEqual(save.layouts, { summer: '3.2' }); assert.deepEqual(json(serialize(createState(save))), save);
+  assert.deepEqual(createState(save, 'spring', { summer: '1.1' }).layouts, { summer: '1.1' }, 'what the room was made with counts'); assert.deepEqual(createState({ unlocked: SPRING }, 'spring', { summer: '1.1' }).layouts, { summer: '1.1' }, 'also after an older version saved without it');
   for (const id in UNLOCKS) S.unlocked[id] = true; S.doneIn = ['spring']; assert.ok(startTrip(S, 'p1', 'summer')); while (S.place !== 'summer') step(S, dt);
   assert.equal(placeOf(S), at('3.2')); step(S, 5); const g = S.guests.find((q) => q.st === 'wait'), pool = at('3.2').stations.tideA; assert.ok(Math.abs(g.x - pool.x) < 2 && Math.abs(g.z - pool.z) < 1, 'guests sit where the pool is');
   const back = createState(json(serialize(S))); assert.equal(placeOf(back), at('3.2')); assert.deepEqual(back.layouts, S.layouts);
   const old = { unlocked: SPRING, place: 'summer', places: { summer: { unlocked: { palm2: true }, wallet: 7, earned: 200 } } };
-  for (const never of [old, { unlocked: SPRING }]) { const O = createState(json(never), 'spring', { summer: '3.2' }); assert.deepEqual(O.layouts, {}); assert.equal(placeOf({ ...O, place: 'summer' }), summer); assert.equal('layouts' in serialize(O), false); }
+  for (const never of [old, { unlocked: SPRING }, undefined]) { const O = createState(never && json(never)); assert.deepEqual(O.layouts, {}); assert.equal(placeOf({ ...O, place: 'summer' }), summer); assert.equal('layouts' in serialize(O), false); }
 });
 
 test('a layout nobody knows stands as ever and stays in the save; nonsense goes', () => {
@@ -122,14 +130,15 @@ test('new rooms get one of all of them by chance', () => {
   assert.deepEqual([...seen].sort(), [...ALL].sort()); assert.equal(newLayouts(() => 0).summer, '0.0'); assert.ok(ALL.includes(newLayouts(() => 1 - 1e-12).summer)); assert.deepEqual(Object.keys(newLayouts()), ['summer']);
 });
 
-test('the server gives it to a room when it is made, and the room has it after a restart', async () => {
-  const layouts = new Set();
-  for (let i = 0; i < 6; i++) {
-    const dataDir = await tempDir(), make = (fresh) => createRoom({ info: { id: 'abcdefgh12345678', name: 'Praia', code: null, place: 'summer' }, fresh, dataDir, sim, now: Date.now, mono: () => performance.now(), fsp: fs, log: () => {} });
-    const first = await make(i % 2 === 1); assert.ok(await first.markPlayed()); const { state } = await readJson(dataDir, 'save.json'); assert.ok(ALL.includes(state.layouts.summer)); layouts.add(state.layouts.summer);
-    const again = await make(false); assert.ok(await again.markPlayed()); assert.deepEqual((await readJson(dataDir, 'save.json')).state.layouts, state.layouts);
+test('both servers give a room its layout when they make it, before anybody is in, and nothing changes it; older rooms stay as they were', async (t) => {
+  for (const start of [startHome, startPublic]) {
+    const srv = await start(t, { sim }), ids = [], infos = [];
+    for (let i = 0; i < 4; i++) { const res = await post(srv.port, '/api/rooms', { name: ROOM, ...(start === startHome && { code: null }), place: i % 2 ? 'summer' : 'spring' }); assert.equal(res.status, 201, res.text); ids.push(res.json.id); infos.push(await readJson(srv.dataDir, 'rooms', ids[i], 'room.json')); }
+    for (const info of infos) assert.ok(ALL.includes(info.layouts.summer), JSON.stringify(info)); assert.ok(new Set(infos.map((info) => info.layouts.summer)).size > 1);
+    const old = path.join(srv.dataDir, 'rooms', ids[3]), { layouts: _, ...before } = infos[3]; await fs.writeFile(path.join(old, 'room.json'), JSON.stringify(before)); // made by the version before, never played
+    const again = await start(t, { dataDir: srv.dataDir, sim });
+    for (const [i, id] of ids.entries()) { const { msg: { S } } = await enter(again.port, `player-number-${i}`, id); assert.deepEqual(S.layouts, i === 3 ? {} : infos[i].layouts); }
   }
-  assert.ok(layouts.size > 1);
 });
 
 test('walking against what stands elsewhere: the phone and the server agree about it', () => {

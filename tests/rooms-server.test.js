@@ -194,7 +194,8 @@ test('rooms are listed the first first, then by age, without codes', async (t) =
   assert.deepEqual(res.json.rooms.map(({ id, name, locked, first }) => [id, name, locked, first]), [
     ['first', FIRST_ROOM_NAME, false, true], [a, 'Bamboo', true, false], [b, 'Bamboo', false, false],
   ]);
-  assert.deepEqual(await readJson(dataDir, 'rooms', a, 'room.json'), { version: 1, id: a, name: 'Bamboo', code: CODE, madeAt: 4000 });
+  const { layouts, ...written } = await readJson(dataDir, 'rooms', a, 'room.json'); assert.match(layouts.summer, /^\d+\.\d+$/);
+  assert.deepEqual(written, { version: 1, id: a, name: 'Bamboo', code: CODE, madeAt: 4000 });
   assert.deepEqual(await fs.readdir(path.join(dataDir, 'rooms', a)), ['room.json'], 'no temporary file left');
 });
 

@@ -1,5 +1,5 @@
 // Walking and collisions, identical in the browser (prediction) and on the server (validation).
-import { STATIONS, PLAYER_RADIUS, isOpen, placeOf } from './config.js';
+import { STATIONS, PLAYER_RADIUS, placeOf } from './config.js';
 
 // Pushes a circle out of walls and the solids of unlocked stations. Returns a new {x, z}.
 export function resolve(S, x, z, r = PLAYER_RADIUS) {
@@ -7,7 +7,7 @@ export function resolve(S, x, z, r = PLAYER_RADIUS) {
   for (let pass = 0; pass < 2; pass++) {
     for (const id in stations) {
       const s = stations[id];
-      if (!s.solid || !isOpen(S, id)) continue;
+      if (!s.solid || s.unlock && !S.unlocked[s.unlock]) continue;
       const hw = s.solid.w / 2, hd = s.solid.d / 2;
       const dx = x - s.x, dz = z - s.z;
       const cx = Math.max(-hw, Math.min(hw, dx)), cz = Math.max(-hd, Math.min(hd, dz));
