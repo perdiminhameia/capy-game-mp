@@ -211,6 +211,7 @@ test('after a restart rooms are locked and still know who made them', async (t) 
   assert.equal((await visit(next.port, 'visitor-one', key)).msg.code, 'locked');
   const owner = await enter(next.port, OWNER, id);
   assert.deepEqual([owner.msg.room.open, owner.msg.room.owner], [false, true]);
+  await next.srv.close(); // no save may rename a file while they are read
   assert.ok(!JSON.stringify(await allFiles(dataDir)).includes(OWNER));
   const files = await readJson(dataDir, 'rooms', id, 'room.json');
   assert.match(files.owner, /^[0-9a-f]{16}:[0-9a-f]{64}$/);
@@ -322,7 +323,7 @@ test('small phones: both buttons and the warning are seen without scrolling', as
   const { port, id } = await openRoom(t, { sim: realSim, origin: 'http://127.0.0.1' });
   const browser = await launch('webkit');
   t.after(() => browser.close());
-  for (const [width, height] of [[320, 568], [375, 553], [375, 667], [390, 740]]) {
+  for (const [width, height] of [[320, 480], [320, 568], [320, 640], [375, 553], [375, 667], [390, 740]]) {
     const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, bypassCSP: true })).newPage();
     const seen = async (...ids) => {
       const bottom = await page.locator('#join').evaluate((card) => Math.min(innerHeight, card.getBoundingClientRect().bottom));
@@ -335,6 +336,8 @@ test('small phones: both buttons and the warning are seen without scrolling', as
     await page.locator('.open-room-row').waitFor();
     await page.screenshot({ path: `tests/out/open-${width}x${height}.png` });
     await seen('.open-room-row', '#play', '#playOpen', '#playOpenHint');
+    await page.evaluate(() => { document.querySelector('#roomMessage').textContent = 'Essa sala foi trancada ou ficou vazia. Escolha outra ou comece a sua.'; });
+    if (height >= 640) await seen('#play', '#playOpen', '#playOpenHint');
     await page.evaluate((room) => localStorage.setItem('myRooms', JSON.stringify([room])), { id, name: ROOM });
     await page.reload();
     await page.locator('.open-room-row').waitFor();

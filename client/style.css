@@ -884,9 +884,16 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
 @media (max-height: 740px) {
   html[data-open-rooms="on"] #start .hero, html[data-open-rooms="on"] #start .eyebrow, html[data-open-rooms="on"] #start .intro { display: none; }
 }
-@media (max-height: 620px) {
+@media (max-height: 660px) {
   html[data-open-rooms="on"] #openRoomList { height: 54px; }
   html[data-open-rooms="on"] #start h1 { font-size: 24px; }
   html[data-open-rooms="on"] #start h1 br { display: none; }
   html[data-open-rooms="on"] #start .play-hint { margin: 2px 0 4px; font-size: 12px; }
+}
+@media (max-height: 540px) {
+  html[data-open-rooms="on"] #start h1 { display: none; }
+  html[data-open-rooms="on"] #start label { margin: 3px 0 1px; }
+  html[data-open-rooms="on"] #start .card { padding-top: 6px; }
+  html[data-open-rooms="on"] #playHint { display: none; }
+  html[data-open-rooms="on"] #playOpen { min-height: 44px; margin-top: 10px; }
 }
