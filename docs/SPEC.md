@@ -44,6 +44,7 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Trucks, nets and parasols are not in saves: arriving and loading begin with a full truck on its way, a full net and parasols on their marks, like the full trees. Nothing somebody has paid
   or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
 - Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income (`tests/places-balance.test.js`).
+- The beach's ending: golden hour and fireworks for about 20 s; the camera looks up to the sea for the first 8 s, walking brings it back.
 - `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
 - `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
   `flies` lists the roles that go straight, over everything (the macaw).

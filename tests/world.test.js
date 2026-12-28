@@ -3,6 +3,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launch } from '../scripts/pw.mjs';
 import { serve, openWorld } from '../scripts/shot-world.mjs';
+import { PLACES } from '../shared/config.js';
 
 let site; const browsers = {};
 before(async () => { site = await serve(); for (const n of ['webkit', 'chromium']) browsers[n] = await launch(n); });
@@ -252,7 +253,7 @@ test('the beach’s second half: every station, seated guests, the net, the truc
   });
   assert.deepEqual(errors, []); assert.deepEqual(r.icons, []); assert.equal(r.acai, 'acaiBar'); assert.deepEqual(r.kitchen, [1, 1, 1, 1]); assert.deepEqual([r.breading, r.skewer, r.castle], [1, 1, 1]);
   assert.equal(r.chairs, 2); assert.equal(r.water, 3, 'no water under the chairs'); assert.equal(r.parasols, 2); assert.ok(r.seated === 6 && r.sat && r.legs === 6, JSON.stringify(r));
-  assert.deepEqual(r.truck, [1, 4, 11, 1]); assert.ok(r.seen, 'the truck is in the picture from the fence'); assert.equal(r.fewer, 8); assert.equal(r.honk, 1); assert.equal(r.quiet, 0);
+  assert.deepEqual(r.truck, [1, 4, PLACES.summer.stations.truck.load - 1, 1]); assert.ok(r.seen, 'the truck is in the picture from the fence'); assert.equal(r.fewer, PLACES.summer.stations.truck.load - 4); assert.equal(r.honk, 1); assert.equal(r.quiet, 0);
   assert.ok(r.coming > 0 && r.going < 0, 'wheels ' + r.coming + ' ' + r.going); assert.deepEqual(r.away, [0, 0, 0, 1]);
   assert.ok(r.hauled > 0.9 && r.rest < 0.1 && r.shrimps >= 7, JSON.stringify(r)); assert.equal(r.flights, 3); assert.deepEqual(r.half, [0, 0, 0, 0, 0, 0]); await page.close();
 });
