@@ -11,9 +11,9 @@ const hooks = registerHooks({ resolve(id, ctx, next) {
   return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx);
 } });
 const [{ BEACH_CREATURES, BEACH_TOP }, { BEACH_GOODS }, { guest, helper, GUEST_TOP, HELPER_TOP }, { itemGeometry, ITEM_MODELS }, { BONE: B, clearKit },
-  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }] = await Promise.all([
+  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }, { castle, THING_MODELS }] = await Promise.all([
   import('../client/world/beach-creatures.js'), import('../client/world/beach-goods.js'), import('../client/world/animals.js'),
-  import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'),
+  import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'), import('../client/world/beach-things.js'),
 ]).finally(() => hooks.deregister());
 
 const triangles = (g) => g.index.count / 3;
@@ -173,4 +173,17 @@ test('the wardrobe has a picture of the sandcastle', () => {
   const read = (id) => readFileSync(new URL(`../client/art/clothes/${id}.png`, import.meta.url));
   assert.ok(!read('sandcastle').equals(read('beach')), 'still the beach hat');
   assert.deepEqual([...read('sandcastle').subarray(1, 4)], [...Buffer.from('PNG')]);
+});
+
+
+test('all castle pieces fit the footprint and the completed sculpture budget', (t) => {
+  const full = THING_MODELS.castle[0](), budget = triangles(full); let previous = 0;
+  for (let n = 0; n <= 16; n++) {
+    const g = castle(0, n, n < 9), count = triangles(g); g.computeBoundingBox();
+    assert.ok(count <= budget * 1.05, `${n}: ${count} / ${budget}`);
+    assert.ok(g.boundingBox.min.x >= -1.16 && g.boundingBox.max.x <= 1.16 && g.boundingBox.min.z >= -1.16 && g.boundingBox.max.z <= 1.16, String(n));
+    if (n && n !== 9) assert.ok(count > previous, `${n}: ${count} after ${previous}`);
+    if (n === 16) assert.deepEqual(g.attributes.position.array, full.attributes.position.array);
+    previous = count; t.diagnostic(`${n}: ${count} triangles`);
+  }
 });

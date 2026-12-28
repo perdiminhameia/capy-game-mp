@@ -1,4 +1,4 @@
-import { PLACES, TRIP_SECONDS, isOpen, handsStuck, playerCapacity, placeOf } from '/shared/config.js';
+import { PLACES, TRIP_SECONDS, isOpen, handsStuck, padLimit, padVisible, playerCapacity, placeOf } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
 import { CLOTHES, JOBS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
@@ -11,15 +11,16 @@ const guides = {
   spring: ['Arraste o dedo para andar', 'Pare na árvore para pegar laranjas', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
   summer: ['Arraste o dedo para andar', 'Pare no coqueiro para pegar cocos', 'Pare no balcão e espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
 };
-// Said once per phone when the thing is there, by what it looks like: a station's model, or the animal that helps.
+// Said once per phone when the thing is there, by what it looks like: a station's model, the animal that helps, or the savings box.
 const notes = {
   vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
   acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
-  chairs: 'Fique atrás das cadeiras para empurrar o guarda-sol até a marca',
+  chairs: 'Fique parado na marca da areia para trazer o guarda-sol',
   truck: 'O caminhão espera até o último queijo. Espete, asse e sirva!',
   net: 'Pare no fim do píer: a rede de camarão enche mais rápido',
   jaguar: 'A onça chegou! Ela ajuda a empurrar o guarda-sol',
+  savings: 'Sobraram moedas? Guarde no castelo de areia, ou deixe para o fim',
 };
 const endings = {
   spring: { title: 'Que lugar maravilhoso!', text: 'Vocês criaram algo muito especial.' },
@@ -76,7 +77,7 @@ export class HUD {
   }
   setPlace(S, roomId) {
     const id = placeId(S);
-    if (this.place === id && this.roomId === roomId) return;
+    if (this.roomId === roomId && this.config === placeOf(S)) return;
     this.roomId = roomId;
     this.place = id;
     const { stations, unlocks, upgrades, first } = this.config = placeOf(S);
@@ -91,6 +92,8 @@ export class HUD {
     const things = [
       ...Object.entries(stations).map(([stationId, s]) => [s.model, S => isOpen(S, stationId) && S.movers?.[stationId]?.here !== false]),
       ...Object.entries(unlocks).filter(([, u]) => u.helper).map(([unlockId, u]) => [this.config.helpers[u.helper], S => !!S.unlocked[unlockId]]),
+      // not before people know what coins are for
+      ...Object.entries(unlocks).filter(([, u]) => u.fills).map(([id]) => ['savings', S => Object.keys(S.unlocked).length > 3 && padVisible(S, id) && padLimit(S, id) > (S.pads[id] || 0)]),
     ];
     this.note = null;
     this.notes = Object.entries(notes).flatMap(([look, message]) => {
@@ -203,6 +206,7 @@ export class HUD {
       const message = {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
+        piece: 'O castelo ganhou mais um pedaço!',
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];

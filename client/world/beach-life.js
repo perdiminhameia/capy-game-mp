@@ -1,16 +1,17 @@
 // What moves at the beach's second half: the truck, the net, the parasols with their marks, the castle going up and the
 // ending at sunset. One per visit of the beach; World calls it from its own frame. Nothing is allocated per frame.
 import * as THREE from 'three';
-import { SHADE, PLAYER_RADIUS } from '/shared/config.js';
+import { SHADE, padPieces } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
 import { Batch } from './kit.js';
-import { MOVING_MODELS, SHRIMP, parasolGeometry } from './beach-things.js';
+import { MOVING_MODELS, SHRIMP, parasolGeometry, castle } from './beach-things.js';
 import { Fireworks } from './fireworks.js';
 
 const PARASOLS = [[0xf2604a, 0xfff1d6], [0x2aa6b4, 0xfff1d6], [0xf3a934, 0xfff6dc]];
 const DAY = { sun: new THREE.Color(0xffe9cb), sky: new THREE.Color(0xfdf6ee) };
 // Golden hour: a low gold sun, lavender in the shadows, peach from the sand, a violet-pink sky.
 const EVE = { sun: new THREE.Color(0xffdc92), sky: new THREE.Color(0xe6d0ee), ground: new THREE.Color(0xe8ab80), air: new THREE.Color(0xdca0d4) };
+const EMPTY = {};
 const SHADOW = [0.16, 0.12, 0.34], GLINT = [[-0.27, 0.02], [0.27, 0], [0, 0.2], [0.03, 0.02]];
 const DUSK = 20;                                       // seconds of sunset after the ending
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -29,12 +30,13 @@ export class BeachLife {
       this.shades.push(p); this.byPool[id] = p;
     }
     this.fireworks = new Fireworks(land, world.atlas);
-    this.busy = { x: 0, t: 0 };
+    this.busy = { x: 0, t: 0 }; this.castleView = { place: 'summer', pads: { castle: 0 }, unlocked: {} };
     this.reset();
   }
   reset() {
     this.fireworks.clear(); for (const p of this.shades) { p.known = false; p.faded = 1; }
     this.truckX = null; this.spin = 0; this.road = 0; this.honking = 0; this.evening = 0; this.watching = 0; this.look = 0; this.gone = false; this.level = 0; this.next = 0.2; this.shot = 0; this.later = 8;
+    this.castleStep = -1; this.castleAge = 2; this.castleFrom = 0;
     this.light(0);
   }
 
@@ -50,16 +52,17 @@ export class BeachLife {
       const was = p.x, k = 1 - Math.exp(-dt * 10); p.x += (x - p.x) * k; p.mark += (mark - p.mark) * k; p.ok = q.ok !== false;
       if (Math.abs(p.x - was) > dt * 0.15 && Math.random() < dt * 9) this.world.particles.burst('sand', p.s.x + p.x, 0.08, p.back, 1);
     }
+    if (here) this.castleUpdate(V, dt);
     this.sunset(V, dt, here);
   }
   draw(dt) { this.wheels.end(); this.bays.end(); this.fireworks.update(dt); }
 
   // ---- shade ------------------------------------------------------------------------------------------------------
-  // Does somebody at (x, z) stand where the parasol can be pushed from?
-  pushes(x, z) {
+  // Is somebody at (x, z) at work on a parasol: at its foot, or on the mark while it is on its way there?
+  pushes(x, z, foot) {
     for (let i = 0; i < this.shades.length; i++) {
-      const p = this.shades[i]; if (!p.known || !p.mesh.visible || z > p.back + 0.05) continue;
-      if (Math.hypot(x - p.s.x - p.x, z - p.back) <= SHADE.reach + PLAYER_RADIUS * 0.5) return true;
+      const p = this.shades[i]; if (!p.known || !p.mesh.visible || !foot && Math.abs(p.mark - p.x) < 0.05) continue;
+      if (foot ? z < p.back + 0.05 && Math.hypot(x - p.s.x - p.x, z - p.back) <= 1.4 : Math.hypot(x - p.s.x - p.mark, z - p.back + SHADE.back) <= SHADE.reach) return true;
     }
     return false;
   }
@@ -90,7 +93,7 @@ export class BeachLife {
     if (close) return;
     this.coins(V, p);
     // one sign for the mark, glowing on the sand behind the chairs; a little sun by each guest who has no shade
-    const mx = s.x + p.mark, mz = p.back - 0.95, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
+    const mx = s.x + p.mark, mz = p.back - SHADE.back, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
     g.push(p.ok ? at.shadeOk : at.shadeMark, mx, 0.06, mz, 0, 0, size, size);
     if (p.ok) return;
     for (let i = 0; i < V.guests.length; i++) {
@@ -159,14 +162,46 @@ export class BeachLife {
   }
 
   // ---- castle -------------------------------------------------------------------------------------------------------
-  // Going up is a moment: it rises out of the sand in three pushes, in clouds.
-  castle(s, place, batch, dt) {
-    const w = this.world, t = place.age / 3;
-    if (t >= 1) { batch.push(s.x, 0, s.z); if (Math.random() < dt * 1.6) w.particles.burst('glint', s.x + (Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 1.4, s.z + 0.5); return; }
-    const stage = Math.min(2, Math.floor(t * 3)), u = t * 3 - stage;
-    const rise = clamp((stage + 1 - Math.pow(1 - u, 3) + Math.sin(u * 9) * Math.exp(-u * 4) * 0.25) / 3 + 0.03, 0.03, 1.08);
-    batch.push(s.x, 0, s.z, 0, 0, 0, 0.82 + 0.18 * Math.min(1, t * 2), rise);
-    if (Math.random() < dt * 22) { const a = Math.random() * 6.283; w.particles.burst('sand', s.x + Math.cos(a) * 1.15, 0.15 + Math.random() * rise, s.z + Math.sin(a) * 1.05, 2); }
+  // Geometry is replaced only when the saved count changes, never during an ordinary frame.
+  castleGeometry(batch, geo) {
+    const old = batch.mesh.geometry;
+    geo.setAttribute('iAnim', old.getAttribute('iAnim')); geo.setAttribute('iMisc', old.getAttribute('iMisc'));
+    const mesh = batch.mesh; mesh.geometry = geo; old.dispose();
+    mesh.onBeforeShadow = () => { const g = mesh.geometry; if (g.userData.casting) g.drawRange.count = g.userData.casting; };
+    mesh.onAfterShadow = () => { mesh.geometry.drawRange.count = Infinity; };
+  }
+  castleUpdate(V, dt) {
+    const w = this.world, q = this.castleView, value = own(V.pads, 'castle');
+    q.pads.castle = Number.isFinite(value) ? Math.max(0, value) : 0; q.unlocked = V.unlocked || EMPTY;
+    const now = own(q.unlocked, 'castle') ? 16 : padPieces(q, 'castle'), old = this.castleStep;
+    // What is still rising gets to its place first; the next pieces follow.
+    const n = !w.fresh && old >= 0 && this.castleAge < (old === 16 ? 1.5 : 0.8) ? old : now;
+    if (old !== n || w.fresh) {
+      const animate = old >= 0 && n > old && !w.fresh;
+      this.castleFrom = animate ? old : n; this.castleAge = animate ? 0 : 2;
+      this.castleGeometry(w.batches.castle, castle(0, this.castleFrom, n < 9));
+      if (animate) {
+        this.castleGeometry(w.batches.castlePiece, castle(old, n, false, false));
+        const s = w.cfg.stations.castle;
+        if (w.sees(s.x, s.z, 2.6)) {
+          w.particles.burst('sand', s.x, 0.45, s.z, n === 16 ? 14 : 5);
+          w.particles.burst('spark', s.x, 0.75, s.z, n === 16 ? 9 : 3);
+          if (n === 16) w.particles.burst('confetti', s.x, 1.2, s.z, 12);
+        }
+      }
+      this.castleStep = n;
+    }
+    const length = n === 16 ? 1.5 : 0.8, before = this.castleAge;
+    this.castleAge = Math.min(length, this.castleAge + dt);
+    if (before < length && this.castleAge >= length) this.castleGeometry(w.batches.castle, castle(0, n, n < 9));
+  }
+  castle(s, dt) {
+    const B = this.world.batches, length = this.castleStep === 16 ? 1.5 : 0.8;
+    B.castle.push(s.x, 0, s.z);
+    if (this.castleAge < length) {
+      const t = this.castleAge / length, y = -1.1 * Math.pow(1 - t, 3) + Math.sin(t * Math.PI * 3) * Math.exp(-t * 5) * 0.11;
+      B.castlePiece.push(s.x, y, s.z);
+    } else if (this.castleStep === 16 && Math.random() < dt * 1.6) this.world.particles.burst('glint', s.x + (Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 1.4, s.z + 0.5);
   }
 
   // ---- ending -------------------------------------------------------------------------------------------------------
@@ -180,7 +215,7 @@ export class BeachLife {
   }
   honk() {
     const w = this.world, s = this.truckId && w.cfg.stations[this.truckId]; if (!s) return;
-    this.honking = 2.2; const q = this.truckX === null ? s.x : this.truckX; w.particles.burst('note', q - 1.3, 1.9, s.z + 0.5, 4);
+    this.honking = 2.2; const q = this.truckX === null ? s.x : this.truckX; if (Math.abs(q - s.x) < 1) w.particles.burst('note', q - 1.3, 1.9, s.z + 0.5, 4);
   }
   sunset(V, dt, here) {
     const w = this.world, on = this.evening > 0 && here;

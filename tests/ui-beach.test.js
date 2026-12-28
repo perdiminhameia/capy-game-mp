@@ -17,7 +17,7 @@ const show = (page, id) => page.locator(id).isVisible();
 const read = (page, id) => page.locator(id).textContent();
 const stored = (page, key) => page.evaluate(k => localStorage.getItem(k), key);
 const closet = async page => JSON.parse(await stored(page, 'closet'));
-const NOTES = ['vendor', 'freezer', 'acaiBar', 'chairs', 'truck', 'net', 'jaguar'];
+const NOTES = ['vendor', 'freezer', 'acaiBar', 'chairs', 'truck', 'net', 'jaguar', 'savings'];
 async function shot(page, name) {
   if (!process.env.CAPY_SHOTS) return;
   await mkdir('tests/out/places', { recursive: true });
@@ -246,7 +246,7 @@ test('the hints about new things: one at a time, each once, never over a trip, a
   const toast = () => read(p, '#toast');
   const words = {
     acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
-    chairs: 'Fique atrás das cadeiras para empurrar o guarda-sol até a marca',
+    chairs: 'Fique parado na marca da areia para trazer o guarda-sol',
     truck: 'O caminhão espera até o último queijo. Espete, asse e sirva!',
     net: 'Pare no fim do píer: a rede de camarão enche mais rápido',
     jaguar: 'A onça chegou! Ela ajuda a empurrar o guarda-sol',
@@ -298,6 +298,18 @@ test('the hints about new things: one at a time, each once, never over a trip, a
   },
 }));
 
+test('the sandcastle explains itself once, when coins are nothing new any more', () => using(async (c, p) => {
+  await quickNotes(p);
+  await p.reload();
+  await veteran(p, NOTES.filter(note => note !== 'savings'));
+  await c.join(); await arrived(c);
+  await wait(1200);
+  assert.equal(await read(p, '#toast'), '', 'not among the first things');
+  c.state.unlocked.vendor = c.state.unlocked.freezer = true; c.snap();
+  await until(async () => await read(p, '#toast') === 'Sobraram moedas? Guarde no castelo de areia, ou deixe para o fim', 'the hint');
+  await until(async () => await stored(p, 'guideNote:summer:savings') === '1', 'told');
+}, { welcomeState: () => { const S = beach(); S.unlocked = { palm2: true, tideB: true }; S.guests = []; return S; } }));
+
 test('every half-made food has somewhere to go, until that machine is full', () => {
   const S = beach();
   S.guests = [];
@@ -333,7 +345,7 @@ test('hints wait for the first steps and the compost basket; half-made food has 
   } finally { clearInterval(flow); }
 }, { welcomeState: () => { const S = beach(); S.guests = []; return S; } }));
 
-test('the truck says fom fom once and softer from far, grill and fryer sizzle, the ending has fireworks, and mute is mute', () => using(async (c, p) => {
+test('the truck says bip bip, loud all over the beach, grill and fryer sizzle, the ending has fireworks, and mute is mute', () => using(async (c, p) => {
   await p.evaluate(async () => {
     const { Audio } = await import('/audio.js');
     window.heard = [];
@@ -351,23 +363,22 @@ test('the truck says fom fom once and softer from far, grill and fryer sizzle, t
   await until(() => p.evaluate(() => window.gameAudio?.playing), 'sound on');
   const of = name => p.evaluate(n => heard.filter(h => h[0] === n).map(h => h.slice(1)), name);
   const clear = () => p.evaluate(() => { heard.length = 0; });
-  const horn = async () => (await of('tone')).filter(tone => tone[4] === 'triangle');
+  const horn = async () => (await of('tone')).filter(tone => tone[4] === 'square');
   const loudest = async () => Math.max(0, ...(await horn()).map(([, , volume]) => volume));
   await clear();
   c.snap([{ e: 'made', item: 'aguaCoco', at: 'opener' }]);
   c.snap([{ e: 'honk', x: me(c).x, z: me(c).z + 2 }]);
   await until(async () => (await of('honk')).length, 'honk');
   const near = await loudest();
-  assert.equal((await horn()).length, 4, 'fom fom');
+  assert.equal((await horn()).length, 4, 'bip bip');
   assert.equal((await of('hiss')).length, 0, 'the other machines are quiet');
   await wait(1100);
   assert.equal((await of('honk')).length, 1, 'once');
-  assert.ok((await of('honk'))[0][0] < 4);
   await clear();
   c.snap([{ e: 'honk', x: me(c).x, z: me(c).z + 30 }]);
   await until(async () => (await of('honk')).length, 'far honk');
   const far = await loudest();
-  assert.ok(far > 0 && far < near / 2 && near <= 0.04, `${near} ${far}`);
+  assert.ok(far === near && near > 0.035, `as loud from far, and louder than anything else: ${near} ${far}`);
   for (const at of ['grill', 'fryer']) {
     await wait(1000); await clear();
     c.snap([{ e: 'made', item: at, at }]);

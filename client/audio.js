@@ -92,7 +92,8 @@ export class Audio {
     }
     return this.muted;
   }
-  tone(frequency = 440, duration = 0.12, volume = 0.035, delay = 0, type = 'sine') {
+  // `hold`: seconds at full volume before it fades.
+  tone(frequency = 440, duration = 0.12, volume = 0.035, delay = 0, type = 'sine', hold = 0) {
     if (!this.playing || !this.effects) return;
     const c = this.ctx, time = c.currentTime + delay;
     const oscillator = c.createOscillator(), gain = c.createGain();
@@ -100,6 +101,7 @@ export class Audio {
     oscillator.frequency.setValueAtTime(frequency, time);
     gain.gain.setValueAtTime(0.0001, time);
     gain.gain.exponentialRampToValueAtTime(volume, time + 0.01);
+    if (hold) gain.gain.setValueAtTime(volume, time + hold);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
     oscillator.connect(gain).connect(this.effects);
     oscillator.start(time);
@@ -130,13 +132,17 @@ export class Audio {
     source.start(time, Math.random() * 0.5);
     source.stop(time + duration + 0.01);
   }
-  // The truck's friendly "fom fom", softer from far away.
-  honk(distance) {
-    const volume = 0.03 * Math.max(0.2, 1 / (1 + (distance / 12) ** 2));
-    for (const delay of [0, 0.26]) {
-      this.tone(311, 0.2, volume, delay, 'triangle');
-      this.tone(392, 0.2, volume * 0.7, delay, 'triangle');
+  // The truck's "bip bip": the loudest sound of the game, the same all over the beach, as people wait for it.
+  honk() {
+    for (const delay of [0, 0.24]) {
+      this.tone(740, 0.17, 0.055, delay, 'square', 0.12);
+      this.tone(932, 0.17, 0.045, delay, 'square', 0.12);
     }
+  }
+  // Another piece of the sandcastle: pat, pat, and a little rise.
+  piece() {
+    for (const delay of [0, 0.13]) this.hiss(0.1, 0.03, { type: 'lowpass', from: 900, to: 300, delay });
+    [523, 659, 784].forEach((note, i) => this.tone(note, 0.22, 0.03, 0.26 + i * 0.09));
   }
   sizzle() { this.hiss(0.9, 0.012, { from: 3800, crackle: true, attack: 0.08 }); }
   // Soft rockets while the sky is lit: a whoosh going up and a little sparkle.
@@ -148,23 +154,23 @@ export class Audio {
       this.tone([1047, 1319, 1175, 1568][i % 4], 0.5, 0.007, 0.85);
     }, at * 1000));
   }
-  // What has a sound of its own. `me`: where the local player stands.
-  special(event, me) {
-    const sound = event.e === 'honk' ? 'honk' : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
+  // What has a sound of its own.
+  special(event) {
+    const sound = event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
       : event.e === 'done' && this.place === 'summer' ? 'fireworks' : null;
     if (!sound) return false;
     const now = performance.now();
     if (now - (this.last[sound] || -Infinity) >= 900) {
       this.last[sound] = now;
-      this[sound](sound === 'honk' && me ? Math.hypot(me.x - event.x, me.z - event.z) || 0 : 0);
+      this[sound]();
     }
     return true;
   }
-  events(events, pid, me) {
+  events(events, pid) {
     // Handle local events first so a simultaneous helper cannot suppress them.
     const ordered = [...events].sort((a, b) => Number(b.pid === pid) - Number(a.pid === pid));
     for (const event of ordered) {
-      if (this.special(event, me)) continue;
+      if (this.special(event)) continue;
       const now = performance.now();
       const local = event.pid === pid;
       const key = `${event.e}:${local ? 'local' : 'other'}`;

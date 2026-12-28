@@ -194,6 +194,18 @@ test('a welcome after a disconnected crossing selects the beach even if the worl
   assert.equal(await read(p, '#arrivalTitle'), 'Verão · Médio');
 }, { sharedRoom: true, welcomeState: S1 }));
 
+test('a room of the same season that stands differently is drawn anew, one that stands the same is not', () => using(async (c, p) => {
+  await c.join();
+  await until(async () => (await view(p))?.view?.place === 'summer', 'at the beach');
+  const changes = async () => (await view(p)).changes.length, before = await changes();
+  assert.deepEqual((await view(p)).layouts, { summer: '3.2' });
+  await welcome(c); await wait(300); assert.equal(await changes(), before);
+  c.state = { ...c.state, layouts: { summer: '1.1' } }; await welcome(c);
+  await until(async () => (await changes()) === before + 1, 'drawn anew'); assert.deepEqual((await view(p)).layouts, { summer: '1.1' });
+  assert.equal(await p.locator('#arrival').isHidden() || (await read(p, '#arrivalTitle')) === 'Verão · Médio', true);
+  c.state = { ...c.state, layouts: {} }; await welcome(c); await until(async () => (await changes()) === before + 2, 'a room from before layouts');
+}, { welcomeState: () => beach('3.2') }));
+
 async function welcome(c) {
   c.socket.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: me(c).id, S: c.state, away: 0 }));
 }

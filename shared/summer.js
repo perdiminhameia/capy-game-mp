@@ -44,15 +44,17 @@ export const SUMMER_STATIONS = {
   // `tip`: what guests in the shade add to their tip, as part of the price
   chairsA: { type: 'pool', model: 'chairs', x: 6.8, z: -7.4,  solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 5.6, z: -5.3 }, shade: true, tip: 1.2, unlock: 'chairsA' },
   chairsB: { type: 'pool', model: 'chairs', x: 6.8, z: -12.0, solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 7.8, z: -10.0 }, shade: true, tip: 2.8, unlock: 'chairsB' },
-  castle:  { type: 'decor', model: 'castle', x: -3.0, z: 8.2, solid: { w: 2.2, d: 2.2 }, reach: 0, unlock: 'castle' },
+  // there from the start as a heap of sand that grows with what is paid; its pad lies in front of it
+  castle:  { type: 'decor', model: 'castle', x: -3.0, z: 8.2, solid: { w: 2.2, d: 2.2 }, reach: 0 },
   // the sea on both sides of the pier (x 4.2 to 7.0): only collision boxes, drawn with the scenery
   seaLeft:  { type: 'sea', x: -2.6, z: -17.6, solid: { w: 13.6, d: 4.0 }, reach: 0 },
   seaRight: { type: 'sea', x: 8.2,  z: -17.6, solid: { w: 2.4,  d: 4.0 }, reach: 0 },
   compost: { type: 'compost', model: 'compost', x: -8.35, z: 11.95, solid: { w: 1.3, d: 1.3 }, reach: 1.2 },
 };
 
-// The mark on the sand moves slowly to and fro; the parasol shades the chairs while it stands within `near` of it.
-export const SHADE = { period: 480, swing: 1.5, near: 0.9, push: 0.9, reach: 1.2 };   // s, m, m, m/s per pusher, m
+// The mark on the sand, `back` behind the chairs, moves slowly to and fro; the parasol shades the chairs while it stands within `near` of it.
+// Whoever stands within `reach` of the mark brings the parasol there.
+export const SHADE = { period: 480, swing: 1.5, near: 0.9, push: 0.9, back: 0.95, reach: 1.0 };   // s, m, m, m/s per pusher, m, m
 
 export const SUMMER_UNLOCKS = {
   palm2:    { name: 'Coqueiro',             cost: 60,   pad: { x: -7.2, z: 1.8 },  after: [] },
@@ -71,7 +73,11 @@ export const SUMMER_UNLOCKS = {
   onca:     { name: 'Onça do guarda-sol',   cost: 6000, pad: { x: 0.6,  z: 9.8 },  after: ['arara', 'chairsB'], helper: 'shader' },
   net:      { name: 'Camarão do píer',      cost: 7200, pad: { x: 5.6,  z: -17.4 }, after: ['chairsB'] },
   caramela: { name: 'Caramela garçonete',   cost: 8700, pad: { x: 3.2,  z: 9.8 },  after: ['net', 'caramelo'], helper: 'waiter' },
-  castle:   { name: 'Castelo de areia',     cost: 10500, pad: { x: -3.0, z: 8.2 },  after: ['palm3', 'onca', 'caramela'] },
+  // a savings box for everything that is left over: nobody has to, before the end
+  castle:   { name: 'Castelo de areia',     cost: 31500, pad: { x: -3.0, z: 10.6 }, after: ['palm2'], fills: {
+    palm2: 100, tideB: 100, vendor: 100, freezer: 150, palm3: 150, arara: 200, tideC: 300, mico: 400, acai: 500, chairsA: 600, caramelo: 800,
+    truck: 2000, chairsB: 2700, onca: 3400, net: 4000,
+  } },
 };
 
 // The same six ids and effects as in spring; what they are called and cost may differ.

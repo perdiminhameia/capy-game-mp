@@ -1,7 +1,7 @@
 // The list of rooms: loading them at the start, making and deleting them, and their codes.
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
-import { MAX_ROOMS, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.js';
+import { MAX_ROOMS, FIRST_ROOM_NAME, ROOM_NAME_MAX, newLayouts } from '../shared/config.js';
 import { beginsAt, createRoom, isPlainObject, isFiniteNumber, roomPlace } from './room.js';
 import { readPatiently, fsyncDir } from './files.js';
 
@@ -79,7 +79,7 @@ export function createRoomFolders({ dataDir, idLength, now, fsp, log }) {
     if (typeof info.name !== 'string' || roomName(info.name) !== info.name || !isRoomCode(info.code)) return unusable;
     const owner = typeof info.owner === 'string' && OWNER_RE.test(info.owner) ? { owner: info.owner } : {};
     // A place this version doesn't know (or nonsense) is no reason to lose a room: it is taken as one that began in spring.
-    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt, ...owner, ...beginsAt(roomPlace(info.place)) } };
+    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt, ...owner, ...beginsAt(roomPlace(info.place)), ...(isPlainObject(info.layouts) && { layouts: info.layouts }) } };
   }
 
   async function clearMaking() {
@@ -240,7 +240,7 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     if (rooms.size + making >= MAX_ROOMS) return { error: 'max' };
     making += 1;
     try {
-      const room = await track(writeRoom({ id: '', name, code, madeAt: now(), ...beginsAt(place) }));
+      const room = await track(writeRoom({ id: '', name, code, madeAt: now(), ...beginsAt(place), layouts: newLayouts() }));
       rooms.set(room.id, room);
       return { id: room.id };
     } catch (err) {

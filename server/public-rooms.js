@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
-import { MAX_PLAYERS } from '../shared/config.js';
+import { MAX_PLAYERS, newLayouts } from '../shared/config.js';
 import { beginsAt, createRoom, isFiniteNumber, isSave, roomPlace, sendJson } from './room.js';
 import { createRoomFolders } from './rooms.js';
 import { readPatiently } from './files.js';
@@ -323,7 +323,7 @@ export async function createPublicRooms({
     if (rooms.size + making >= maxRooms) return { error: 'max' };
     making += 1;
     try {
-      const info = await track(folders.write({ id: '', name, code: null, madeAt: now(), ...beginsAt(place), ...(playerId ? { owner: ownerOf(playerId) } : {}) }));
+      const info = await track(folders.write({ id: '', name, code: null, madeAt: now(), ...beginsAt(place), layouts: newLayouts(), ...(playerId ? { owner: ownerOf(playerId) } : {}) }));
       add(info, null);
       return { id: info.id };
     } catch (err) {

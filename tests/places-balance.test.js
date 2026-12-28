@@ -20,23 +20,36 @@ for (let seed = 1; seed <= SEEDS; seed++) test(`the beach: solo, co-op and unloc
   for (const run of [solo, duo, plain]) assert.equal(run.S.done, true);
   const first = solo.purchases.find((p) => p.e === 'unlock').time, pays = 1 - solo.time / plain.time;
   assert.ok(first <= 75, `first unlock ${first}`);
-  assert.ok(solo.time >= 33 * 60 && solo.time <= 42 * 60, `solo time ${solo.time}`);
-  assert.ok(solo.gap <= 150, `longest gap ${solo.gap}`);
+  assert.ok(solo.time >= 34 * 60 && solo.time <= 44 * 60, `solo time ${solo.time}`);
+  // Everything else comes as quickly as ever; only the savings box, left to the end here, is a longer wait.
+  const [last, before] = solo.purchases.toReversed(), wait = last.time - before.time;
+  assert.equal(last.id, 'castle'); assert.ok(wait <= 400, `the wait for the castle ${wait}`);
+  const gap = Math.max(...solo.purchases.slice(0, -1).map((p, i) => p.time - (solo.purchases[i - 1]?.time ?? 0)));
+  assert.ok(gap <= 165, `longest gap ${gap}`);
   assert.ok(duo.time <= 0.8 * solo.time, `co-op ${duo.time} of ${solo.time}`);
   assert.ok(pays >= 0.1, `upgrades gain ${pays}`);
   assert.ok(solo.tosses + duo.tosses <= 3, `hands seldom fill with what nobody wants: ${solo.tosses}, ${duo.tosses}`);
-  games.push({ solo: solo.time, duo: duo.time, purchases: solo.purchases });
-  t.diagnostic(`solo ${seconds(solo.time)}; co-op ${seconds(duo.time)}; unlock-only ${seconds(plain.time)}; first ${first.toFixed(0)} s; gaps ${solo.gap.toFixed(0)}, ${duo.gap.toFixed(0)}, ${plain.gap.toFixed(0)} s`);
+  games.push({ wait, solo: solo.time, duo: duo.time, purchases: solo.purchases });
+  t.diagnostic(`solo ${seconds(solo.time)}; co-op ${seconds(duo.time)}; unlock-only ${seconds(plain.time)}; first ${first.toFixed(0)} s; gap ${gap.toFixed(0)} s; for the castle ${wait.toFixed(0)}, ${duo.gap.toFixed(0)}, ${plain.gap.toFixed(0)} s`);
 });
 
-test('the whole beach takes one player 35 to 40 minutes, two at least a quarter less, and something new comes about every two minutes', (t) => {
+test('the whole beach takes one player about 40 minutes with everything paid at the end, two at least a quarter less, and something new comes about every two minutes', (t) => {
   assert.equal(games.length, SEEDS);
   const mean = (list) => list.reduce((a, b) => a + b) / list.length, solo = mean(games.map((g) => g.solo)), gain = mean(games.map((g) => 1 - g.duo / g.solo));
-  assert.ok(solo >= 35 * 60 && solo <= 40 * 60, `${solo}`);
+  assert.ok(solo >= 36 * 60 && solo <= 42 * 60, `${solo}`);
+  assert.ok(mean(games.map((g) => g.wait)) <= 340, 'the last wait');
   assert.ok(gain >= 0.25, `${gain}`);
   const between = games.flatMap(({ purchases }) => purchases.map((p, i) => p.time - (purchases[i - 1]?.time ?? 0)));
   assert.ok(between.filter((n) => n <= 120).length >= 0.85 * between.length, `${between.filter((n) => n > 120).length} of ${between.length} waits over two minutes`);
   t.diagnostic(`on average ${seconds(solo)}, two ${(gain * 100).toFixed(0)} % sooner; ${between.filter((n) => n > 120).length} of ${between.length} waits over two minutes`);
+});
+
+test('whoever puts everything into the sandcastle as early as it takes it still gets through, only later', (t) => {
+  for (const count of [1, 2]) {
+    const run = play({ place, count, seed: 2, saves: true, limit: 4000 });
+    assert.equal(run.S.done, true); assert.ok(run.time <= (count === 1 ? 52 : 32) * 60, `${run.time}`); assert.ok(run.gap <= 270, `${run.gap}`);
+    assert.equal(run.purchases.at(-1).id, 'castle'); t.diagnostic(`${count} playing: ${seconds(run.time)}, longest wait ${seconds(run.gap)}`);
+  }
 });
 
 test('at the beach too the helpers alone earn less than half of what they and one busy player earn', (t) => {
