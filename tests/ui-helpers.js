@@ -19,7 +19,8 @@ export async function setup({ publicMode = false } = {}) {
   let joinError = null;
   let suppressWelcome = false;
   let forceDelete = null;
-  let kept = null, keepFails = false, keepSaves = 0;
+  let kept = null, keepFails = false, keepSaves = 0, keepHangs = null;
+  let owed = [], hearsGot = true;
   const httpLog = [];
   const readBody = (req) => new Promise((resolve) => {
     const chunks = [];
@@ -58,6 +59,8 @@ export async function setup({ publicMode = false } = {}) {
       }
       if (path === '/api/keep') {
         if (keepFails) return sendJson(res, 503, {});
+        if (keepHangs === 'silent') return;
+        if (keepHangs === 'halfway') { res.writeHead(200, { 'content-type': 'application/json' }); return res.write('{'); }
         if (req.method === 'GET') return sendJson(res, 200, { data: kept });
         kept = JSON.parse(await readBody(req)).data; keepSaves++;
         return sendJson(res, 200, {});
@@ -109,10 +112,11 @@ export async function setup({ publicMode = false } = {}) {
         if (room.players >= room.places) return refuse(ws, { code: 'full' });
         state = early();
         state.wallet = 1000;
-        state.players = { [message.id]: { ...state.players.p1, id: message.id, name: message.name, color: message.color, look: message.look, jobs: 0 } };
+        state.players = { [message.id]: { ...state.players.p1, id: message.id, name: message.name, color: message.color, look: message.look, jobs: 0, pay: [...owed] } };
         ws.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: message.id, S: state, away: 0, room: { id: room.id, name: room.name, code: room.locked ? roomCodes[room.id] : null }, lan }));
       }
       if (message.t === 'move' && state?.players[Object.keys(state.players)[0]]) Object.assign(state.players[Object.keys(state.players)[0]], message);
+      if (message.t === 'got' && hearsGot) { owed = owed.filter((p) => !message.n.includes(p.n)); for (const p of Object.values(state.players)) if (p.pay) p.pay = p.pay.filter(({ n }) => !message.n.includes(n)); }
       if (message.t === 'ping' && respondToPing) ws.send(JSON.stringify({ t: 'pong', n: message.n }));
     });
   });
@@ -145,6 +149,11 @@ export async function setup({ publicMode = false } = {}) {
     set kept(value) { kept = value; },
     get keepSaves() { return keepSaves; },
     set keepFails(value) { keepFails = value; },
+    set keepHangs(value) { keepHangs = value; },
+    // what the server owes the local player; without `hearsGot` it goes on offering it
+    set owed(value) { owed = value; if (state) Object.values(state.players)[0].pay = [...value]; },
+    get owed() { return owed; },
+    set hearsGot(value) { hearsGot = value; },
     snap(events = [], steps = 2) { state.time = Math.round((state.time + steps / 24) * 100) / 100; socket.send(JSON.stringify({ t: 'snap', S: state, ev: events })); },
     async join(name = 'Ana') {
       await page.locator('#name').fill(name);

@@ -67,12 +67,17 @@ closet.changed = () => {
   if (told !== JSON.stringify(look)) net.send({ t: "wear", look });
 };
 whenRestored(() => { closet.load(); closet.changed(); });
-// Shells count as soon as they are heard of, whatever becomes of the picture; the snapshot being shown brings the news of it.
-function earn(events) {
-  for (const event of events || []) {
-    if (event.e === "shells" && Array.isArray(event.pids) && event.pids.includes(pid)) closet.earn(event.amount);
-    if (event.e === "done") closet.give(PRIZE);
+// Shells and the prize count as soon as they are heard of, whatever becomes of the picture. The server offers a payment until it hears
+// that it arrived; the prize also waits for those who helped and were away at the end.
+function receive(S, events = []) {
+  const pay = S.players[pid]?.pay, room = currentRoom?.id;
+  if (Array.isArray(pay) && pay.length) {
+    const amount = closet.collect(pay, room);
+    if (amount) hud.paid(amount);
+    net.send({ t: "got", n: pay.map((p) => p.n) });
   }
+  const ending = events.some((event) => event.e === "done");
+  if ((ending || S.done && closet.helped.includes(room)) && closet.give(PRIZE) && !ending) hud.toast("Vocês terminaram! Seu Chapéu de praia está no guarda-roupa");
 }
 function error(title, text) {
   $("errorTitle").textContent = title;
@@ -181,11 +186,12 @@ function startGame({ room = null, code = null } = {}) {
       world.reset();
       predictor.place(m.S.players[pid]);
       hud.setRoom(currentRoom.id);
+      receive(m.S);
       if (m.away) hud.toast(`Enquanto você descansava: +${m.away} moedas`);
     }
     if (m.t === "snap") {
       latest = m.S;
-      earn(m.ev);
+      receive(m.S, m.ev);
       interp.push(m.S, m.ev);
     }
   }, (status) => $("reconnecting").hidden = !status);

@@ -863,3 +863,4 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
   .cloth img { max-width: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { #shellsPop, #closet.news { animation: none; } }
+.prize { display: flex; align-items: center; gap: 10px; text-align: left; background: #ffeec2; border-radius: 16px; padding: 4px 14px 4px 6px; color: #594132; }

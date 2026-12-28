@@ -56,7 +56,7 @@ export class World {
     this.batches = {}; const add = (key, geo, max, o) => (this.batches[key] = new Batch(scene, geo, look, max, o));
     add('capy', capybara({ bare: true }), 20, { rig: true });
     // clothes: the body's own shadow is enough for shirts and shoes
-    this.clothes = {}; for (const id in CLOTHES) this.clothes[id] = add('wear ' + id, clothesGeometry(id), id === 'ducks' ? 24 : 8, { rig: true, cast: CLOTHES[id].slot === 'hat' });
+    this.clothes = {}; for (const id in CLOTHES) this.clothes[id] = add('wear ' + id, clothesGeometry(id), id === 'ducks' ? 24 : 8, { rig: true, cast: CLOTHES[id].slot === 'hat' && id !== 'ducks' });
     for (const k of GUEST_KINDS) add(k, guest(k), 32, { rig: true }).casters = 0;
     for (const k of Object.values(ROLE_KIND)) add(k, helper(k), 8, { rig: true });
     for (const id in ITEMS) add(id, itemGeometry(id), 200, { cast: false });
@@ -78,7 +78,7 @@ export class World {
     for (const id of STATION_IDS) this.places[id] = { open: false, age: 9, hit: 9, phase: seedOf(id) * 6, work: 0 };
     for (const id of PAD_IDS) this.pads[id] = { age: 0, fill: 0, on: false, hit: 9, aside: 0 };
     for (const id of STATION_IDS) if (STATIONS[id].type === 'pool') this.piles[id] = { n: 0, hit: 9 };
-    this.time = 0; this.frame = 0; this.fresh = true; this.openMask = 0; this.pools = 0; this.warned = false; this.pid = null; this.at = new THREE.Vector3(0, 0, -4); this.party = 0; this.closeUp = null; this.near = 0; this.spot = { x: 0, y: 0, d: 10 };
+    this.time = 0; this.frame = 0; this.fresh = true; this.openMask = 0; this.pools = 0; this.warned = false; this.pid = null; this.at = new THREE.Vector3(0, 0, -4); this.party = 0; this.closeUp = null; this.near = 0; this.spot = { x: 0, z: 0, px: 0, py: 0, d: 10 };
     this.last = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
     this.crowds = [this.players, this.helpers, this.guests];
     this.leave = (a, id, crowd) => { if (a.seen === this.frame) return; if (this.sees(a.x, a.z, 1)) this.particles.burst('pop', a.x, 0.6, a.z, 4, 3); crowd.delete(id); };
@@ -171,6 +171,9 @@ export class World {
     }
   }
 
+  // Close to the local player, whatever stands between them and the camera is left out.
+  inTheWay(x, z) { const s = this.spot; return this.near > 0.3 && z > s.z + 0.3 && z < s.z + 10 && Math.abs(x - s.x) < 4.5; }
+
   // ---- frame ------------------------------------------------------------------------------------------------------
   render(V, dt) {
     dt = clamp(dt || 0, 0, 0.1); this.time += dt; this.frame++; this.look.time.value = this.time % 3600;
@@ -181,6 +184,7 @@ export class World {
     if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 9) this.particles.burst('confetti', this.at.x + (Math.random() - 0.5) * 7, 1 + Math.random() * 3, this.at.z + (Math.random() - 0.5) * 9, 14); }
     this.flights.update(dt, this.batches); this.particles.update(dt, this.overlay); this.drawEmotes(V);
     for (const b of this.batchList) b.end(); this.onGround.end(); this.overlay.end();
+    this.steam.visible = this.steam.geometry.instanceCount > 0 && this.near < 0.3;
     this.fresh = false;
     const info = this.renderer.info; info.autoReset = false; info.reset();     // counted by hand, so the shadow pass is included
     this.renderer.render(this.scene, this.camera);
@@ -196,9 +200,9 @@ export class World {
     const cam = this.camera, c0 = this.near, c1 = (this.near = this.closeUp && me ? (this.fresh ? 1 : Math.min(1, c0 + dt / 0.45)) : this.fresh ? 0 : Math.max(0, c0 - dt / 0.35)), n = c1 * c1 * (3 - 2 * c1);
     let pitch = PITCH, dist = this.dist, x = this.at.x, y = 0.5, z = this.at.z;
     if (c1 > 0 && me) { // close to the local player, in the middle of the free part of the screen
-      const f = this.closeUp, s = this.spot; if (f) { s.x = this.w / 2 - f.x; s.y = this.h / 2 - f.y; s.d = (Math.max(2.5 / Math.max(80, f.h), 1.9 / Math.max(80, f.w)) * this.h) / 2 / Math.tan((FOV * Math.PI) / 360); }
+      const f = this.closeUp, s = this.spot; s.x = me.x; s.z = me.z; if (f) { s.px = this.w / 2 - f.x; s.py = this.h / 2 - f.y; s.d = (Math.max(2.5 / Math.max(80, f.h), 1.9 / Math.max(80, f.w)) * this.h) / 2 / Math.tan((FOV * Math.PI) / 360); }
       pitch += (CLOSE_PITCH - pitch) * n; dist += (Math.min(dist, s.d) - dist) * n; x += (me.x - x) * n; y += (0.95 - y) * n; z += (me.z - z) * n;
-      cam.near = dist * (0.3 + 0.45 * n); cam.setViewOffset(this.w, this.h, s.x * n, s.y * n, this.w, this.h);
+      cam.near = dist * 0.3; cam.setViewOffset(this.w, this.h, s.px * n, s.py * n, this.w, this.h);
     } else if (cam.view && cam.view.enabled) { cam.near = this.dist * 0.3; cam.clearViewOffset(); }
     cam.position.set(x, y + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist); cam.rotation.set(-pitch, 0, 0);
     cam.updateMatrixWorld(); this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.garden.update(this.at);
@@ -217,8 +221,9 @@ export class World {
   drawStation(V, id, dt) {
     const B = this.batches, s = STATIONS[id], p = this.places[id], open = isOpen(V, id);
     if (open && !p.open) p.age = this.fresh ? 9 : 0; p.open = open; p.age += dt; p.hit += dt; if (!open) return;
-    const see = this.sees(s.x, s.z, 2.6), model = MODELS[id], grow = p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, hit = p.hit > 0 && p.hit < 0.5 ? Math.sin(p.hit * 20) * Math.exp(-p.hit * 8) * 0.1 : 0;
+    const see = this.sees(s.x, s.z, 2.6) && !this.inTheWay(s.x, s.z), model = MODELS[id], grow = p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, hit = p.hit > 0 && p.hit < 0.5 ? Math.sin(p.hit * 20) * Math.exp(-p.hit * 8) * 0.1 : 0;
     const sx = grow * (1 - hit * 0.6), sy = grow * (1 + hit), batch = B[model];
+    if (s.type === 'pool' && this.inTheWay(s.x, s.z)) return;
     if (s.type === 'pool') { this.water.setMatrixAt(this.pools++, this.m4.makeScale(sx, 1, sx).setPosition(s.x, WATER_Y * Math.min(1, grow), s.z)); if (see) batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); return; }
     if (!see) return;
     if (s.type === 'decor') { batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); B.gold.push(s.x, 0.62 * sy, s.z, 0, 0, 0, sx * 1.12, sy * 1.12, sx * 1.12).anim(0, 0, 0, -0.12); if (Math.random() < dt * 3) this.particles.burst('glint', s.x, 1.2 + Math.random(), s.z + 0.4); return; }
@@ -253,7 +258,7 @@ export class World {
     this.steam.geometry.instanceCount = n / 4; this.seeds.needsUpdate = true; this.steam.visible = n > 0;
   }
 
-  drawPads(V, dt) { for (let i = 0; i < PAD_IDS.length; i++) try { this.drawPad(V, PAD_IDS[i], dt); } catch (e) { this.trouble(e); } }
+  drawPads(V, dt) { if (this.near > 0.3) return; for (let i = 0; i < PAD_IDS.length; i++) try { this.drawPad(V, PAD_IDS[i], dt); } catch (e) { this.trouble(e); } }
   // The frame lies on the ground; icon, price and name go first into the top layer, so no scenery or passer-by hides them
   // and the guests' bubbles still come out above. While somebody is on the pad, the icon makes room in its corner.
   drawPad(V, id, dt) {
@@ -291,11 +296,11 @@ export class World {
     for (let i = 0; i < V.helpers.length; i++) try { this.drawHelper(V.helpers[i], dt); } catch (e) { this.trouble(e); }
   }
   drawPlayer(V, id, q, dt) {
-    const a = this.actor(this.players, id, q, capyTop(q), dt); if (!a || !this.sees(a.x, a.z, 1.2)) return;
+    const a = this.actor(this.players, id, q, capyTop(q), dt); if (!a || !this.sees(a.x, a.z, 1.2) || (id !== this.pid && this.inTheWay(a.x, a.z))) return;
     const carry = q.carry || NOTHING, emote = emoteOf(V, q), hop = emote === 'laugh' ? Math.abs(Math.sin(this.time * 11)) * 0.09 : 0;
     const joy = emote === 'laugh' || emote === 'heart' ? 1 : 0; this.drawWalker(a, this.batches.capy, 1, own(TINT, q.color) || TINT.caramel, -0.1, joy); this.drawClothes(a, q, joy, dt); a.y += hop;
     if (id === this.pid) { const s = 1.5 + Math.sin(this.time * 3) * 0.05; this.onGround.push(this.atlas.at.marker, a.x, 0.075, a.z, 0, 0, s, s, null, 0.85); }
-    if (q.name && !this.onPad(V, a) && !(this.near > 0 && id === this.pid)) { const t = this.atlas.nameSlot(q.name).rect, h = 0.5; this.overlay.push(t, a.x, 0, a.z, 0, -0.5, h * t.aspect, h, null, id === this.pid ? 0.8 : 1); }
+    if (q.name && !this.onPad(V, a) && !(this.near > 0)) { const t = this.atlas.nameSlot(q.name).rect, h = 0.5; this.overlay.push(t, a.x, 0, a.z, 0, -0.5, h * t.aspect, h, null, id === this.pid ? 0.8 : 1); }
     if (emote === 'wave' && !carry.length) a.arms = Math.max(a.arms, 0.72 + Math.sin(this.time * 13) * 0.16); else this.drawCarry(a, carry, dt);
   }
   drawClothes(a, q, joy, dt) {
@@ -313,7 +318,7 @@ export class World {
     a.trail -= dt; if (a.trail > 0) return; a.trail = 0.2; this.particles.burst(trail, a.x - Math.sin(a.ry) * 0.25, 0.1, a.z - Math.cos(a.ry) * 0.25);
   }
   drawHelper(q, dt) {
-    const kind = own(ROLE_KIND, q.role); if (!kind) return; const a = this.actor(this.helpers, q.id, q, HELPER_TOP[kind], dt); if (!a || !this.sees(a.x, a.z, 1.2)) return;
+    const kind = own(ROLE_KIND, q.role); if (!kind) return; const a = this.actor(this.helpers, q.id, q, HELPER_TOP[kind], dt); if (!a || !this.sees(a.x, a.z, 1.2) || this.inTheWay(a.x, a.z)) return;
     this.drawWalker(a, this.batches[kind], 0.94, null, -0.08); this.drawCarry(a, q.carry || NOTHING, dt);
   }
   drawGuests(V, dt) {
@@ -331,7 +336,7 @@ export class World {
     return a;
   }
   drawGuest(q, a, dt) {
-    if (!this.sees(a.x, a.z, 1.2)) return;
+    if (!this.sees(a.x, a.z, 1.2) || this.inTheWay(a.x, a.z)) return;
     const batch = this.batches[q.kind], top = a.top, w = a.wet, hop = w > 0 && w < 1 ? Math.sin(w * Math.PI) * 0.75 : 0, joy = q.st === 'happy' ? 1 : 0;
     const s = this.spring(a), hit = a.hit < 0.6 ? Math.sin(a.hit * 20) * Math.exp(-a.hit * 7) * 0.14 : 0, step = Math.sin(a.phase), bob = Math.sin(this.time * 1.5 + a.seed * 12) * 0.022 * w;
     const y = (a.y = WET * w * w + hop + bob + Math.abs(step) * 0.07 * a.walk);
@@ -341,7 +346,7 @@ export class World {
     a.hand = top + 0.1;
     if (w > 0.5) { const back = 0.27 * w + 0.02; this.batches.towel.push(a.x - Math.sin(a.ry) * back, y + top - 0.02, a.z - Math.cos(a.ry) * back, a.ry + (a.seed - 0.5) * 0.3, -0.3, 0, s * 0.95).color(TOWELS[Math.floor(a.seed * 5)]); }
     if (joy) { a.love -= dt; if (a.love <= 0) { a.love = 0.8 + Math.random() * 0.5; this.particles.burst('heart', a.x, y + top + 0.2, a.z, 1); } }
-    if (q.st === 'wait' && q.want && w > 0.9) this.bubble(a, q.want, clamp(num(q.mood, 1), 0, 1), top, y - bob);
+    if (q.st === 'wait' && q.want && w > 0.9 && this.near < 0.3) this.bubble(a, q.want, clamp(num(q.mood, 1), 0, 1), top, y - bob);
   }
   // What a guest is waiting for: the item, how many are left, and the mood as a ring that slowly empties.
   bubble(a, want, m, top, y) {
@@ -353,6 +358,7 @@ export class World {
     o.push(at.badge, a.x, by, a.z, 0.4 * s, 0.33 * s, 0.44 * s, 0.44 * s); o.number(left, a.x, by, a.z, 0.4 * s, 0.33 * s, 0.38 * s);
   }
   drawEmotes(V) {
+    if (this.near > 0.3) return;
     const o = this.overlay, at = this.atlas.at;
     for (const id in V.players) {
       const a = this.players.get(id), k = a && a.seen === this.frame ? emoteOf(V, V.players[id]) : ''; if (!k || !this.sees(a.x, a.z, 0.8)) continue; const icon = at[k];

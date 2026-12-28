@@ -14,7 +14,9 @@ async function until(check, what = 'condition', limit = 8000) {
 }
 const closet = (c) => c.page.evaluate(() => JSON.parse(localStorage.getItem('closet')));
 const me = (c) => c.messages.findLast((m) => m.t === 'join').id;
-const pay = (c, amount, pids = [me(c)]) => c.snap([{ e: 'shells', x: 0, z: 0, pids, amount }]);
+let number = 0;
+const pay = (c, amount, open = 1) => { c.owed = [...c.owed, { n: `run-${++number}`, amount, open }]; c.snap(); };
+const money = ({ shells, owned, look }) => ({ shells, owned, look });
 const label = (c, id) => c.page.locator(`[data-id=${id}]`).getAttribute('aria-label');
 const wears = (c) => c.messages.filter((m) => m.t === 'wear');
 const reload = async (c) => { await c.page.reload(); await c.page.waitForFunction(() => !document.querySelector('#play').disabled); };
@@ -22,8 +24,15 @@ const reload = async (c) => { await c.page.reload(); await c.page.waitForFunctio
 test('shells come in, a hat is tried on, bought and worn; others hear only of what is worn', () => withClient(async (c) => {
   await c.join();
   assert.deepEqual(c.messages.find((m) => m.t === 'join').look, { hat: 'orange', shirt: null, shoes: null });
-  await pay(c, 50); await pay(c, 60, ['somebody']); await pay(c, 110);
-  await until(async () => (await closet(c))?.shells === 160, 'only my own shells');
+  c.hearsGot = false;
+  pay(c, 50); for (let i = 0; i < 5; i++) c.snap();
+  await until(() => c.messages.filter((m) => m.t === 'got').length >= 3, 'says so until the server hears it');
+  assert.equal((await closet(c)).shells, 50, 'once');
+  await c.page.evaluate(() => { const other = JSON.parse(localStorage.getItem('closet')); other.shells = 0; localStorage.setItem('closet', JSON.stringify(other)); }); // spent in another tab
+  c.hearsGot = true; c.state.players.other = { ...c.state.players[me(c)], id: 'other', pay: [{ n: 'his', amount: 500, open: 1 }] };
+  pay(c, 50); pay(c, 110);
+  await until(async () => (await closet(c))?.shells === 160 && !c.owed.length, 'only my own shells, on top of what the other tab left');
+  delete c.state.players.other;
   await until(async () => (await c.page.locator('#shellsPop').textContent()).includes('+110 conchinhas'));
   assert.equal(await c.page.locator('#shells').textContent(), '160');
   c.state.players[me(c)].jobs = 2; c.snap();
@@ -44,7 +53,7 @@ test('shells come in, a hat is tried on, bought and worn; others hear only of wh
   await c.page.locator('#closetAction').click();
   await until(() => wears(c).length === 1, 'told the server');
   assert.deepEqual(wears(c)[0].look, { hat: 'cap', shirt: null, shoes: null });
-  assert.deepEqual(await closet(c), { shells: 10, owned: ['cap'], look: { hat: 'cap', shirt: null, shoes: null } });
+  assert.deepEqual(money(await closet(c)), { shells: 10, owned: ['cap'], look: { hat: 'cap', shirt: null, shoes: null } });
   assert.equal(await c.page.locator('#closetAction').isHidden(), true, 'a second tap buys nothing');
   await c.page.locator('[data-slot=shirt]').click();
   await c.page.locator('[data-id=striped]').click();
@@ -65,12 +74,49 @@ test('finishing a spring gives the beach hat, once and for good; so does an endi
   await c.join();
   c.snap([{ e: 'done', x: 0, z: 1.8 }]);
   await until(async () => (await closet(c))?.owned.includes('beach'), 'the prize');
+  await until(() => c.page.locator('#celebration .prize').isVisible());
   c.snap([{ e: 'done', x: 0, z: 1.8 }]);
   await wait(200);
   assert.deepEqual((await closet(c)).owned, ['beach']);
   await c.page.evaluate(() => { localStorage.removeItem('closet'); localStorage.setItem('celebrated:abc', '1'); });
   await reload(c);
   assert.deepEqual((await closet(c)).owned, ['beach']);
+}));
+
+test('who helped and was away at the end finds the hat; a visitor of a finished spring does not', () => withClient(async (c) => {
+  await c.join();
+  c.state.done = true; pay(c, 20, 0);
+  await until(async () => (await closet(c))?.shells === 20);
+  assert.deepEqual((await closet(c)).owned, [], 'a payment after the ending is no help with it');
+  c.state.done = false; pay(c, 50);
+  await until(async () => (await closet(c)).shells === 70);
+  assert.deepEqual((await closet(c)).owned, []);
+  c.state.done = true; c.snap();
+  await until(async () => (await closet(c)).owned.includes('beach'), 'the prize');
+  await until(async () => (await c.page.locator('#toast').textContent()).includes('Chapéu de praia'));
+}));
+
+test('a stalled answer to the safety copy delays the start only a little, and a tap meanwhile counts', () => withClient(async (c) => {
+  for (const how of ['silent', 'halfway']) {
+    c.keepHangs = how;
+    await c.page.evaluate(() => { localStorage.clear(); localStorage.setItem('name', 'Ana'); });
+    const joins = c.messages.filter((m) => m.t === 'join').length;
+    await c.page.goto(c.page.url(), { waitUntil: 'commit' });
+    await until(async () => (await c.page.locator('.color').count()) === 6, 'colours to choose from at once', 2000);
+    await c.page.locator('#play').click();
+    assert.equal(c.messages.filter((m) => m.t === 'join').length, joins, 'still waiting');
+    await until(() => c.messages.filter((m) => m.t === 'join').length === joins + 1, how, 5000);
+  }
+}));
+
+test('what changed just before the page is hidden is copied at once', () => withClient(async (c) => {
+  await c.join(); await until(() => c.keepSaves > 0);
+  const before = c.keepSaves, at = Date.now();
+  pay(c, 50); await until(async () => (await closet(c))?.shells === 50);
+  await c.page.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await until(() => c.keepSaves > before);
+  assert.ok(Date.now() - at < 900, 'without the usual wait');
+  assert.equal(JSON.parse(Buffer.from(c.kept, 'base64url')).s, 50);
 }));
 
 test('nonsense in the storage leaves a working wardrobe without what was never bought', () => withClient(async (c) => {
@@ -101,7 +147,7 @@ test('what the browser forgot comes back: who, shells, clothes and rooms', () =>
   await c.page.evaluate(() => localStorage.clear());
   await c.page.goto(new URL('/', c.page.url()).href);
   await c.page.waitForFunction(() => document.querySelector('#play').textContent.includes('Lua'));
-  assert.deepEqual(await closet(c), { shells: 50, owned: ['cap'], look: { hat: 'cap', shirt: null, shoes: null } });
+  assert.deepEqual(money(await closet(c)), { shells: 50, owned: ['cap'], look: { hat: 'cap', shirt: null, shoes: null } });
   await c.page.locator('#play').click();
   await until(() => c.messages.filter((m) => m.t === 'join').length === 2);
   const after = c.messages.findLast((m) => m.t === 'join');
@@ -111,7 +157,7 @@ test('what the browser forgot comes back: who, shells, clothes and rooms', () =>
 }, { publicMode: true }));
 
 test('a copy that cannot be read just now is never written over, and is joined with what was earned meanwhile', () => withClient(async (c) => {
-  const copy = Buffer.from(JSON.stringify({ id: 'f'.repeat(32), s: 1500, o: ['frog', 'beach'], l: { hat: 'frog' }, r: [] })).toString('base64url');
+  const copy = Buffer.from(JSON.stringify({ id: 'f'.repeat(32), n: 'Riky', c: 'sky', s: 1500, o: ['frog', 'beach'], l: { hat: 'frog' }, r: [] })).toString('base64url');
   c.kept = copy; c.keepFails = true;
   await c.page.evaluate(() => localStorage.clear());
   await reload(c); await c.join();
@@ -125,12 +171,13 @@ test('a copy that cannot be read just now is never written over, and is joined w
   await until(async () => (await c.page.locator('#shells').textContent()) === '1.610', 'and shown');
   await until(() => c.kept !== copy);
   const data = JSON.parse(Buffer.from(c.kept, 'base64url'));
-  assert.deepEqual([data.s, data.o], [1610, ['frog', 'beach']]);
+  assert.deepEqual([data.s, data.o, data.l.hat, data.id, data.n, data.c], [1610, ['frog', 'beach'], 'frog', 'f'.repeat(32), 'Riky', 'sky'], 'nobody becomes somebody else');
+  await until(() => wears(c).at(-1)?.look.hat === 'frog', 'dressed again');
 }));
 
 test('on small and sideways screens every item can be reached and the capybara stays in view', () => withClient(async (c) => {
   await c.join();
-  for (const [width, height] of [[320, 568], [375, 667], [667, 375], [844, 390]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [667, 375], [844, 390], [768, 1024], [820, 1180]]) {
     await c.page.setViewportSize({ width, height });
     await c.page.locator('#closet').click();
     for (const slot of ['hat', 'shirt', 'shoes']) {
@@ -140,6 +187,8 @@ test('on small and sideways screens every item can be reached and the capybara s
       const box = await c.page.locator('#closetSheet .sheet').boundingBox(), card = await last.boundingBox(), foot = await c.page.locator('.closet-foot').boundingBox();
       assert.ok(card.y + card.height <= foot.y + 1 && foot.y + foot.height <= height, `${width} ${slot}`);
       assert.ok(width > height ? box.x > width * 0.35 : box.y > height * 0.3, `${width}: room for the capybara`);
+      const free = await c.page.evaluate(() => { const s = document.querySelector('.sheet.closet-sheet').getBoundingClientRect(); return s.right > innerWidth - 2 && s.left > 60; });
+      assert.equal(free, width > height, 'beside it only where the sheet stands at the side');
       if (await c.page.locator('#closetAction').isVisible()) { const b = await c.page.locator('#closetAction').boundingBox(); assert.ok(b.x >= box.x && b.x + b.width <= width && b.height >= 44, `${width} button`); }
       else await last.click();
     }

@@ -27,7 +27,8 @@ S = {
   unlocked: {[unlockId]: true}, pads: {[unlockId]: paid},   // paid: coins poured so far (integers)
   upgrades: {[upgradeId]: level},
   players: {[pid]: {id, name, color, x, z, ry, moving, carry: [itemId…], emote: null | {k, until},
-             look: {hat, shirt, shoes}, jobs}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful jobs since the last shells
+             look: {hat, shirt, shoes}, jobs, pay: [{n, amount, open}]}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful
+             // jobs since the last payment; pay: payments the phone has not confirmed yet (n: its own name for ever; open: number of the thing opened, 0 after the ending)
   helpers: [{id, role: 'cashier'|'picker'|'waiter', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
   guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood}], // mood 1→0
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
@@ -42,8 +43,9 @@ fields prefixed `_` (private to the simulation), never sent to clients.
 ## `shared/sim.js` (task SIM)
 ```
 createState(saved?) → S            // saved: result of serialize(); tolerates missing/unknown/invalid fields
-addPlayer(S, {id, name, color, look}); removePlayer(S, id) // a leaver's carried items simply vanish, the jobs done count on when they return
+addPlayer(S, {id, name, color, look}); removePlayer(S, id) // a leaver's carried items simply vanish, jobs and pay are there again when they return
 wear(S, id, look)                  // unknown clothes are left out
+gotShells(S, id, [n…])             // the phone has these payments
 movePlayer(S, id, {x, z, ry, moving})  // accepts a client's position; clamps by speed since the last accepted one and by resolve()
 buyUpgrade(S, upgradeId) → boolean
 dropCarry(S, id)                   // empties the player's hands into the compost basket; ignored away from it
@@ -74,7 +76,7 @@ Rules
   playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
 Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
-`toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `shells{pids,amount}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
+`toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
 ## Rooms
 Up to `MAX_ROOMS` (5) rooms; each is a spring of its own (coins, progress, save) for up to `MAX_PLAYERS` (4) players.
@@ -101,22 +103,25 @@ A room is open, or locked with a code of exactly 4 digits. Rooms stay until some
 ## Wardrobe
 Shells ("conchinhas") buy clothes (`shared/wardrobe.js`: 18 pieces for hat, shirt and shoes; free, 150, 400, 600, 800, one of 3000, and a
 beach hat that is a prize). Clothes only look nice. No real money, no surprise boxes, nothing that is bought makes anybody faster.
-- Useful jobs are serving an item, putting one into a machine and collecting a pile. Picking and throwing away are not (else picking
+- Useful jobs are serving an item, putting one into a machine and collecting a pile, by somebody who is playing (`PLAYING`): much of it happens by
+  itself to a phone put down in the right place. Picking and throwing away are not (else picking
   and composting would pay). Three of them (`JOBS`) since the last payment make somebody ready; more do not count.
 - Whenever the players open something, everybody ready gets the same: 50 for the first thing, 10 more for each further one, 200 for the 16th,
   2000 for a whole spring. After the ending: 20 at most once a minute, after at least 5 happy guests. Who is not ready keeps
   counting for the next time. What a load unlocks pays nothing.
-- The simulation only says who earned how much (`shells`). Shells, clothes and what is worn belong to the person and live on the phone, as there are
-  no accounts; the client adds them the moment the snapshot arrives. The server checks that worn clothes exist, not that they were earned: a
+- Shells, clothes and what is worn belong to the person and live on the phone, as there are no accounts. The simulation offers a payment in the
+  player's `pay` until the phone confirms it (`got`); the phone remembers the last 100 names (`seen`), so nothing is lost or counted twice. Jobs and
+  payments of the last 20 people who left are remembered in memory; in public also while the room's state is let go, not over a restart. The server checks that worn clothes exist, not that they were earned: a
   cheat only gets a hat.
-- The prize comes with the `done` event, and to phones that saw an ending before there was a wardrobe (`celebrated…`).
-- Trying on shows only on one's own screen. While the wardrobe is open the camera comes close to the local player.
+- The prize comes with the `done` event, to those who were paid for opening something in that room (`helped`) when they next see it finished, and to phones that saw an ending before there was a wardrobe (`celebrated…`).
+- Trying on shows only on one's own screen. While the wardrobe is open the camera comes close to the local player and
+  whatever stands in front, all pads and bubbles are left out.
 - Special shoes leave a trail, the crown glitters. A tray rests on top of the hat (`HAT_TOP`).
 - The pictures `client/art/clothes/<id>.png` are made by `scripts/shot-art.mjs` from the models in `client/world/clothes.js`: run it after changing them.
 - Safety copy (`client/keep.js`): Safari erases localStorage after 7 days of use without a visit to the page. The phone therefore gives
   the server a copy of its id, name, color, shells, clothes and rooms, which comes straight back as a cookie that scripts cannot read
   (`HttpOnly`, one year, only sent to `/api/keep`); the server keeps and logs nothing of it. `kept` in localStorage says that storage and copy have met: without it the copy is
-  fetched and joined with what is there (shells add up) before anything is written over it. It does not help on another phone or after clearing the browser.
+  fetched and joined with what is there before anything is written over it: shells add up, id, name and color are those of the copy. It does not help on another phone or after clearing the browser.
 
 ## HTTP API (JSON; everything else on HTTP is the client's files)
 `GET /api/rooms` → 200 `{max, rooms: [{id, name, locked, players, places, first}]}` the first room first, then by `madeAt`; never the codes
@@ -134,7 +139,7 @@ some systems cannot do it at all). When `save.json` is good, `save.bak.json` is 
 Client → server
 `{t:'join', v, id, name, color, look, room, code}` id: random, kept in localStorage; the same id reconnecting replaces the old socket;
 room: a room's id, left out: the first room; code: needed when locked, otherwise ignored
-`{t:'move', x, z, ry, moving}` up to 20/s · `{t:'buy', id}` · `{t:'drop'}` · `{t:'emote', k}` · `{t:'wear', look}` · `{t:'ping', n}`
+`{t:'move', x, z, ry, moving}` up to 20/s · `{t:'buy', id}` · `{t:'drop'}` · `{t:'emote', k}` · `{t:'wear', look}` · `{t:'got', n: [n…]}` at most 100 · `{t:'ping', n}`
 Server → client
 `{t:'welcome', v, you, S, away, room: {id, name, code}, lan}` away: coins earned while nobody played (0 if none); code: null when open;
 lan: `http://<address>:<port>` for other phones, or null · `{t:'snap', S, ev}` 12/s · `{t:'pong', n}`
@@ -162,5 +167,5 @@ coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are D
 index.html, style.css, main.js, net.js, rooms.js, input.js, hud.js, audio.js, closet.js, wardrobe.js, keep.js. `tests/fixtures.js` has ready-made views.
 - `rooms.js`: the room list of the start screen, making and deleting rooms, and the invitation. An invitation link offers its room first.
 - "Melhorias" is orange while some upgrade is affordable, else cream; the first time on a phone, after the first steps, a hint points at it.
-- localStorage: `closet` `{shells, owned, look}`, `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
+- localStorage: `closet` `{shells, owned, look, seen, helped}`, `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
 - "Invite" opens `https://wa.me/?text=…`: the only address outside the game, and only when somebody taps it.

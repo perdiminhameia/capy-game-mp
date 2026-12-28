@@ -89,9 +89,8 @@ export class HUD {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 3500);
   }
-  events(events, pid) {
+  events(events) {
     for (const event of events) {
-      if (event.e === 'shells' && event.pids?.includes(pid)) this.paid(event.amount);
       if (event.e === 'serve') this.served = true;
       if (event.e === 'collect') this.collected = true;
       const celebratedKey = this.roomId && this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';

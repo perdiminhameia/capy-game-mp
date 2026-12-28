@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 332 tests, 0 skipped, about 90 s, more on a busy computer)
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 338 tests, 0 skipped, about 90 s, more on a busy computer)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art, also the wardrobe's pictures: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
@@ -34,7 +34,8 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 - Saving (`server/room.js`, `server/rooms.js`) is the sensitive part: never leave a moment without a valid `save.json`, never overwrite an
   unreadable save, log every failure. Changes need tests that fail without them and an independent review.
 - What is shown at one moment belongs together: events reach `World.events` with the state that includes them.
-- Drawing stays within about 120 draw calls and 150k triangles (`world.stats()`, two players), without per-frame allocations. Four players in full dress add at most 12k.
+- Drawing stays within about 120 draw calls and 150k triangles (`world.stats()`, two players in orange), without per-frame allocations. Four players in
+  the heaviest clothes add at most 12k.
 - Clothes and shells never change how the game plays, are never sold for money and never drawn by luck.
 - After balance changes: one practice player finishes in 22-32 minutes, no purchase gap over 150 s, two players finish
   30 to 40 % sooner, upgrades pay off, and late in the game (upgrades at 2 or more) the helpers alone

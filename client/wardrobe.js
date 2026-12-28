@@ -25,7 +25,7 @@ export class Wardrobe {
   // The part of the screen the sheet leaves free, in CSS pixels.
   get free() {
     const box = $('closetSheet').querySelector('.sheet').getBoundingClientRect();
-    return box.left > 60 ? { x: box.left / 2, y: innerHeight / 2, w: box.left, h: innerHeight } : { x: innerWidth / 2, y: (box.top + 60) / 2, w: innerWidth, h: box.top - 60 };
+    return box.left > 60 && box.right > innerWidth - 2 ? { x: box.left / 2, y: innerHeight / 2, w: box.left, h: innerHeight } : { x: innerWidth / 2, y: (box.top + 60) / 2, w: innerWidth, h: box.top - 60 };
   }
   open() {
     if (!this.built) this.build();

@@ -2,6 +2,8 @@
 // pages store after a week without a visit; the copy lies in a cookie set by the server (/api/keep), which stays.
 // `kept` in localStorage says that this storage and the copy have met. Without it the storage is new or was erased: the copy is
 // fetched and joined with what there is before anything is written over it.
+import { cleanLook } from '/shared/wardrobe.js';
+
 const SAVE_AFTER = 1000, TRY_AGAIN = 30000, PATIENCE = 2500;
 const ROOM_ID = /^[a-z0-9]{16}$/, PLAYER_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -20,9 +22,13 @@ function unpack(data) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch { return null; }
 }
+// The whole answer in time, or an error.
 async function ask(options) {
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), PATIENCE);
-  try { return await fetch('/api/keep', { signal: controller.signal, ...options }); } finally { clearTimeout(timer); }
+  try {
+    const response = await fetch('/api/keep', { signal: controller.signal, ...options });
+    return { status: response.status, body: response.ok ? await response.json() : null };
+  } finally { clearTimeout(timer); }
 }
 
 // Resolves to whether storage and copy have met. Never throws.
@@ -30,18 +36,20 @@ export async function restore() {
   if (localStorage.getItem('kept') === '1') return true;
   let data;
   try {
-    const response = await ask();
-    if (!response.ok) return false;
-    ({ data } = await response.json());
+    const { body } = await ask();
+    if (!body) return false;
+    ({ data } = body);
   } catch { return false; }
   if (localStorage.getItem('kept') === '1') return true; // another tab was quicker
   const copy = typeof data === 'string' ? unpack(data) : null;
   if (copy) {
-    if (!localStorage.getItem('id') && PLAYER_ID.test(copy.id)) localStorage.setItem('id', copy.id);
-    for (const [key, value] of [['name', copy.n], ['color', copy.c]]) if (!localStorage.getItem(key) && text(value)) localStorage.setItem(key, value);
-    // Earned here before the copy was found again: that comes on top.
+    // Who somebody was counts for more than what an empty page has made up meanwhile.
+    if (PLAYER_ID.test(copy.id)) localStorage.setItem('id', copy.id);
+    for (const [key, value] of [['name', copy.n], ['color', copy.c]]) if (text(value)) localStorage.setItem(key, value);
+    // Earned here before the copy was found again: that comes on top. Clothes put on here meanwhile stay on.
     const here = read('closet', null), shells = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
-    localStorage.setItem('closet', JSON.stringify({ shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], look: here?.look ?? copy.l }));
+    const chosen = here?.look && JSON.stringify(cleanLook(here.look)) !== JSON.stringify(cleanLook());
+    localStorage.setItem('closet', JSON.stringify({ ...here, shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], look: chosen ? here.look : copy.l }));
     const rooms = list(read('myRooms', []));
     for (const id of list(copy.r)) if (ROOM_ID.test(id) && rooms.length < 8 && !rooms.some((room) => room?.id === id)) rooms.push({ id, name: 'Sua sala' }); // the lookup brings the name
     if (rooms.length) localStorage.setItem('myRooms', JSON.stringify(rooms));

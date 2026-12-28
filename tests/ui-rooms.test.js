@@ -71,6 +71,7 @@ test('a remembered code enters a locked room in one tap', () => withClient(async
   await until(async () => (await c.page.locator('#roomList .room-row').count()) >= 2, 'rooms load');
   await row(c, 'Spring do Leo').click();
   await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined');
+  await until(() => c.messages.some(m => m.t === 'join'), 'the join arrives');
   assert.equal(await c.page.locator('#codePrompt').isHidden(), true);
   const join = c.messages.filter(m => m.t === 'join').at(-1);
   assert.equal(join.room, 'ab12cd34');

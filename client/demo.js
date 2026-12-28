@@ -49,7 +49,7 @@ const step = (dt) => {
     for (const h of V.helpers) { h.x += Math.sin(h.ry) * dt * 2; h.z += Math.cos(h.ry) * dt * 2; if (Math.abs(h.x) > 1.7 || h.z > 8 || h.z < -8) h.ry = Math.atan2(-h.x, -h.z); } }
   world.render(V, dt);
 };
-Object.assign(window, { world, step, sample, views, STATIONS, UNLOCKS });   // for scripts/shot-world.mjs and tests/world.test.js
+Object.assign(window, { world, step, sample, views, STATIONS, UNLOCKS, CLOTHES });   // for scripts/shot-world.mjs and tests/world.test.js
 Object.defineProperty(window, 'V', { get: () => V, set: (v) => { V = v; } });
 if (!q.get('bare')) {
   const bar = document.getElementById('bar'), button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; bar.append(b); };

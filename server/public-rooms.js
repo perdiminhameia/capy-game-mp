@@ -120,8 +120,9 @@ export async function createPublicRooms({
       if (at !== undefined) entry.lastPlayedAt = at;
       entry.onDiskAt = at;
       const played = at !== null;
+      entry.left ??= Object.create(null); // jobs and payments of people who left stay while the state comes and goes
       entry.room = await createRoom({
-        info, dataDir: folders.of(entry.id), fresh: !played, mustLoad: played, sim, now, mono, fsp, log: createLog(entry.ref),
+        info, dataDir: folders.of(entry.id), fresh: !played, mustLoad: played, left: entry.left, sim, now, mono, fsp, log: createLog(entry.ref),
       });
       return true;
     } catch (err) {

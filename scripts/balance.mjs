@@ -1,6 +1,6 @@
 import { COLORS, ITEMS, STATIONS, UNLOCKS, UPGRADES, isOpen, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
-import { addPlayer, buyUpgrade, createState, movePlayer, step } from '../shared/sim.js';
+import { addPlayer, buyUpgrade, createState, gotShells, movePlayer, step } from '../shared/sim.js';
 
 const dt = 1 / 24;
 const stations = Object.entries(STATIONS);
@@ -225,7 +225,9 @@ export function play({ saved, count = 1, seed = 1, upgrades = true, padsToo = tr
     }
     for (const e of step(S, dt, rng))
       if (e.e === 'unlock' || e.e === 'upgrade') purchases.push({ time: S.time, ...e });
-      else if (e.e === 'shells') shells.push({ time: S.time, ...e });
+    const paid = Object.values(S.players).filter(p => p.pay.length);
+    if (paid.length) shells.push({ time: S.time, amount: paid[0].pay[0].amount, pids: paid.map(p => p.id) });
+    for (const p of paid) gotShells(S, p.id, p.pay.map(({ n }) => n));
     if (debug && S.time >= debugAt) {
       debugAt += 30;
       console.error(stamp(S.time), 'wallet/earned', S.wallet, S.earned, bots.map(b => `${b.action?.type}/${b.action?.id} ${S.players[b.id].carry}`),

@@ -28,8 +28,9 @@ export function sendJson(socket, obj) {
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // info: {id, name, code, madeAt}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
+// left: what the simulation remembers of people who left, where it outlives this state;
 // mustLoad: without a save or backup that can be used, fail and touch nothing instead of starting anew.
-export async function createRoom({ info, dataDir, fresh = false, mustLoad = false, sim, now, mono, fsp, log }) {
+export async function createRoom({ info, dataDir, fresh = false, mustLoad = false, left = null, sim, now, mono, fsp, log }) {
   const savePath = path.join(dataDir, 'save.json');
   const bakPath = path.join(dataDir, 'save.bak.json');
 
@@ -557,6 +558,11 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
         try { collectEvents(sim.emote(S, pid, msg.k)); } catch { return false; }
         return true;
       }
+      case 'got': {
+        if (!Array.isArray(msg.n) || msg.n.length > 100 || !msg.n.every((n) => typeof n === 'string')) return false;
+        try { sim.gotShells(S, pid, msg.n); } catch { return false; }
+        return true;
+      }
       case 'wear': {
         if (!isPlainObject(msg.look)) return false;
         try { collectEvents(sim.wear(S, pid, msg.look)); } catch { return false; }
@@ -586,6 +592,8 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
   if (fresh) S = sim.createState();
   else await load();
+
+  if (left) S._left = left;
 
   return {
     ...info,
