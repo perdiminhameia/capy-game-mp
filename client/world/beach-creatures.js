@@ -272,6 +272,65 @@ const MODELS = {
     b.add(cyl(0.230, 0.239, 0.042, 12, true), 0x328e8b, H({ p: [-0.006, 1.308, -0.071], r: [-0.22, 0, 0.09] }));
     b.add(tuft(0.075, 0.199, 0.067, 0.062), f, tail([0, 0.214, -0.462], [-1.76, 0, -0.15], [0, 0.273, -0.31]));
   },
+  // A black jaguar, not a black cat: wide jaw, big muzzle, small round ears set apart, heavy paws and a thick tail.
+  jaguar(b) {
+    const f = 0x4f3c39, d = 0x1f171b, l = 0xb89b88, c = 0x977a6b, red = 0xe8483d, cream = 0xfff3db;
+    b.add(blob(0.355, 0.375, 0.29, { w: 10, h: 6, n: 2.25 }), f, { p: [0, 0.49, 0] });
+    b.add(blob(0.21, 0.2, 0.09, S8), c, { p: [0, 0.37, 0.212], r: [-0.1, 0, 0] });
+    // The lifeguard's vest: red with a pale hem and a little swim ring as its badge.
+    b.add(lathe([[0.378, 0.43], [0.392, 0.52], [0.355, 0.66], [0.275, 0.775], [0.17, 0.825]], 10), red, { s: [1, 1, 0.86] });
+    b.add(torus(0.381, 0.024, 10, 3), cream, { p: [0, 0.437, 0], r: [PI / 2, 0, 0], s: [1, 0.86, 1] });
+    b.add(torus(0.05, 0.022, 7, 3), (_, v) => (v > 0.615 ? 0xfffaf0 : 0xffd23f), { p: [0.11, 0.6, 0.322], r: [-0.3, 0.3, 0] });
+    b.pair(blob(0.156, 0.098, 0.195, S8), f, { p: [0.185, 0.095, 0.085], r: [0, 0.12, 0], b: B.legL, v: [0.185, 0.37, 0] });
+    for (const x of [-0.055, 0.055]) b.pair(blob(0.028, 0.045, 0.045, { w: 4, h: 3 }), c,
+      { p: [0.19 + x, 0.085, 0.238], r: [-0.3, 0, 0], b: B.legL, v: [0.185, 0.37, 0] });
+    const arm = { b: B.armL, v: [0.31, 0.73, 0.03] };
+    b.pair(blob(0.11, 0.21, 0.115, S8), f, { p: [0.362, 0.55, 0.05], r: [0, 0, 0.22], ...arm });
+    b.pair(blob(0.125, 0.108, 0.135, S8), f, { p: [0.412, 0.37, 0.085], ...arm });
+    // Big soft pads under the paws.
+    b.pair(blob(0.066, 0.042, 0.062, DETAIL), c, { p: [0.414, 0.297, 0.142], r: [0.5, 0, 0], ...arm });
+    // Head: fuller below the eyes.
+    b.add(blob(0.358, 0.285, 0.29, { w: 10, h: 7, n: 2.3, f: (v) => { v.x *= 1 - 0.3 * v.y; } }), f, H({ p: [0, 1.085, 0.01] }));
+    b.pair(blob(0.112, 0.108, 0.07, S8), f, ear([0.285, 1.325, -0.03], [-0.1, 0.25, -0.42], [0.24, 1.25, -0.03]));
+    b.pair(blob(0.064, 0.064, 0.026, DETAIL), 0xd29088, ear([0.288, 1.327, 0.036], [-0.1, 0.25, -0.42], [0.24, 1.25, -0.03]));
+    b.add(blob(0.1, 0.062, 0.08, DETAIL), l, H({ p: [0, 0.905, 0.25] }));
+    b.pair(blob(0.122, 0.092, 0.092, S8), l, H({ p: [0.09, 0.978, 0.29], r: [0, 0.2, 0] }));
+    b.add(blob(0.076, 0.082, 0.07, DETAIL), f, H({ p: [0, 1.085, 0.285], r: [0.4, 0, 0] }));
+    b.add(blob(0.088, 0.05, 0.048, { ...S8, f: (v) => { v.x *= 1 + Math.min(0, v.y) * 9; } }), 0xe08a86, H({ p: [0, 1.038, 0.377], r: [-0.1, 0, 0] }));
+    b.pair(torus(0.042, 0.011, 5, 3, PI * 0.84), INK, H({ p: [0.043, 0.952, 0.382], r: [0.15, 0, PI * 1.08] }));
+    // Golden-green eyes in dark liner; happy arcs light enough to read on the fur.
+    const x = 0.158, y = 1.142, z = 0.282, eye = { b: B.eye, v: [x, y, z] };
+    b.pair(blob(0.081, 0.087, 0.03, DETAIL), d, { p: [x, y, z - 0.014], r: [-0.1, 0.34, 0], ...eye });
+    b.pair(blob(0.066, 0.072, 0.033, S8), (_, v) => (v < 1.135 ? 0xe9d24a : 0xb4d655), { p: [x, y, z], r: [-0.1, 0.34, 0], ...eye });
+    b.pair(blob(0.033, 0.047, 0.018, DETAIL), INK, { p: [x + 0.004, y, z + 0.029], r: [-0.1, 0.34, 0], ...eye });
+    b.pair(blob(0.019, 0.019, 0.012, { w: 4, h: 3 }), 0xffffff, { p: [x + 0.022, y + 0.024, z + 0.044], ...eye });
+    b.pair(torus(0.062, 0.018, 6, 3, PI), 0xe4d67c, { p: [x, y - 0.025, z + 0.03], r: [-0.1, 0.34, 0], b: B.joy, v: [x, y, z] });
+    b.pair(blob(0.045, 0.02, 0.018, { w: 4, h: 3 }), c, H({ p: [0.165, 1.255, 0.25], r: [-0.4, 0.4, -0.12] }));
+    // Rosettes: open dark rings lying on the fur, just visible.
+    const rose = (cx, cy, cz, rx, ry, rz, n, az, el, size, turn, o) => {
+      let dx = Math.sin(az) * Math.cos(el), dy = Math.sin(el), dz = Math.cos(az) * Math.cos(el);
+      const k = (Math.abs(dx) ** n + Math.abs(dy) ** n + Math.abs(dz) ** n) ** (-1 / n);
+      const px = dx * k * rx, py = dy * k * ry, pz = dz * k * rz;
+      dx /= rx; dy /= ry; dz /= rz;
+      const len = Math.hypot(dx, dy, dz);
+      b.add(torus(0.043, 0.0145, 4, 3, PI * 1.5), d, { p: [cx + px * 1.015, cy + py * 1.015, cz + pz * 1.015],
+        r: [Math.atan2(-dy, dz), Math.asin(dx / len), turn], s: [size, size, size * 0.6], ...o });
+    };
+    for (const [az, el, size, turn] of [[2.5, -0.55, 1.15, 0], [-2.5, -0.55, 1.15, 2], [PI, -0.4, 1.2, 4]])
+      rose(0, 0.49, 0, 0.355, 0.375, 0.29, 2.25, az, el, size, turn);
+    b.pair(torus(0.043, 0.0145, 4, 3, PI * 1.5), d, { p: [0.468, 0.53, 0.05], r: [0, PI / 2, 1], s: [1, 1, 0.6], ...arm });
+    for (const [az, el, size, turn] of [[-0.02, 0.92, 0.75, 1.8], [0.6, 0.8, 0.8, 0.5], [-0.65, 0.75, 0.75, 3.5],
+      [2.6, 0.45, 1.1, 2.5], [-2.55, 0.3, 1.1, 5], [PI, 0.6, 1.1, 1]]) rose(0, 1.085, 0.01, 0.358 * (1 - 0.3 * Math.sin(el) * 0.285), 0.285, 0.29, 2.3, az, el, size, turn, { b: B.head });
+    // The tail sweeps out to one side and curls up thick, with a dark tip.
+    const g = lathe([[0, 0.22], [0.07, 0.25], [0.077, 0.36], [0.075, 0.48], [0.074, 0.6], [0.076, 0.72], [0.078, 0.82], [0.07, 0.9], [0, 0.94]], 7).clone();
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = (p.getY(i) - 0.22) / 0.72;
+      p.setX(i, p.getX(i) + 0.46 * Math.sin(u * 1.65)); p.setZ(i, p.getZ(i) - 0.22 - 0.3 * Math.sin(u * 2.5));
+    }
+    g.computeVertexNormals();
+    b.add(g, (_, v) => (v > 0.8 || (v > 0.55 && v < 0.62) ? d : f), tail([0, 0, 0], [0, 0, 0], [0, 0.26, -0.22]));
+  },
 };
 
 const build = (make) => { const b = new Builder(); make(b); return b.build({ ao: 0.25, y0: 0, y1: 0.6, rig: true }); };
@@ -282,4 +341,3 @@ export const BEACH_TOP = {
   sloth: 1.30, anteater: 1.27, wolf: 1.35, toucan: 1.35, coati: 1.28, turtle: 0.94,
   macaw: 1.39, tamarin: 1.43, dog: 1.40, vendor: 1.44, jaguar: 1.40,
 };
-BEACH_CREATURES.jaguar = BEACH_CREATURES.dog;   // placeholder
