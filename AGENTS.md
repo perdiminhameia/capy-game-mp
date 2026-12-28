@@ -5,15 +5,15 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 341 tests, 0 skipped, about 90 s, more on a busy computer)
-- Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 409 tests, 0 skipped, about 90 s, more on a busy computer)
+- Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players (`--place summer`: the beach)
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art, also the wardrobe's pictures: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
 - `.runtime/` (git-ignored) holds Node, esbuild and Playwright with WebKit and Chromium. Without it, plain Node runs the
   game and the tests that need no browser.
 
 ## Structure
-- `shared/`: `config.js` layout and balance, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `sim.js` the simulation (server only)
+- `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `sim.js` the simulation (server only)
 - `server/`: `app.js` HTTP files, the rooms API and WebSocket; `rooms.js` the list of rooms, making, deleting and codes; `room.js` one
   room: its loop, players and saving; `files.js` patient reads and folder syncs; `server.js` the command line entry
 - The public server (`docs/PUBLIC.md`): `server/public.js` start, pages, API and socket rules; `public-rooms.js` a room's life cycle; `limits.js`; `admin.js`,

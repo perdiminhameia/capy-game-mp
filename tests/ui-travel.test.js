@@ -217,7 +217,7 @@ test('the beach teaches its own loop, announces vendor and ice pops once, and us
   c.state.unlocked.palm2 = true; Object.assign(me(c), PLACES.summer.unlocks.palm2.pad); await welcome(c);
   await until(async () => await stored(p, 'guideDone:summer') === '1', 'beach tutorial remembered');
   assert.equal(await stored(p, 'guideDone'), null);
-  const vendor = 'O vendedor para quando você chega perto';
+  const vendor = 'Pare ao lado do vendedor';
   c.state.unlocked.vendor = true; c.snap();
   await until(async () => (await read(p, '#toast')).includes(vendor), 'vendor note');
   await shot(p, '10-vendor-hint');

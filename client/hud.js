@@ -11,7 +11,7 @@ const guides = {
   summer: ['Arraste o dedo para andar', 'Pegue cocos no coqueiro', 'Abra os cocos no balcão. Espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
 };
 const notes = {
-  vendor: 'O vendedor para quando você chega perto. Pegue biscoitos com ele!',
+  vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
 };
 
