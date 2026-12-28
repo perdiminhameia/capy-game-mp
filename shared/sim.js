@@ -871,7 +871,7 @@ export function serialize(S) {
 }
 
 export function view(S) {
-  function project(value, ids = false) { // 12 times a second for every room
+  function project(value, ids = false) { // 12 times a second for every room; numbers to the nearest hundredth, halves either way
     if (typeof value === 'number') return Number.isInteger(value) ? value : Math.round(value * 100) / 100;
     if (!value || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map(v => project(v));
