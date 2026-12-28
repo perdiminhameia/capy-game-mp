@@ -32,7 +32,10 @@ const SHOTS = {
   clothes: ['view=clothes&run=0&x=0&z=-1.6'], dressed: ['view=dressed&run=0'], 'dressed-walking': ['view=dressed', { steps: 90 }],
   kinds: ['view=kinds&run=0&x=0&z=8.3'], early: ['view=early&run=0'], 'early-pads': ['view=early&run=0&x=-3.6&z=-11'], middle: ['view=middle&run=0&x=-1&z=-3.6'], 'middle-south': ['view=middle&run=0&x=1&z=6'],
   late: ['view=late&run=0'], 'late-west': ['view=late&run=0&x=-7.2&z=2'], 'late-east': ['view=late&run=0&x=7.2&z=-4'], 'late-north': ['view=late&run=0&x=2&z=-13'], 'late-south': ['view=late&run=0&x=0&z=9'],
-  compost: ['view=late&run=0&x=-5.6&z=10'],   walking: ['view=late', { steps: 90 }], effects: ['view=middle&run=0&x=-2.6&z=-4', { effects: true }], desktop: ['view=late&run=0&x=0&z=-2', { desktop: true }], landscape: ['view=late&run=0&x=-2&z=0', { landscape: true }],
+  compost: ['view=late&run=0&x=-5.6&z=10'],   walking: ['view=late', { steps: 90 }], effects: ['view=middle&run=0&x=-2.6&z=-4', { effects: true }], desktop: ['view=late&run=0&x=0&z=-2', { desktop: true }], 'spring-landscape': ['view=late&run=0&x=-2&z=0', { landscape: true }],
+  beach: ['view=beach&run=0'], 'beach-north': ['view=beach&run=0&x=5.6&z=-18'], 'beach-south': ['view=beach&run=0&x=0&z=11'],
+  'beach-west': ['view=beach&run=0&x=-8&z=1'], 'beach-east': ['view=beach&run=0&x=8&z=-2'], 'beach-early': ['view=beach-early&run=0&x=-5&z=1'],
+  landscape: ['view=beach&run=0&x=-2&z=-6', { landscape: true }],
 };
 async function main(args) {
   if (args[0] === '--serve') { const s = await serve(+args[1] || 8099, '0.0.0.0'); console.log('gallery on', s.url); return; }

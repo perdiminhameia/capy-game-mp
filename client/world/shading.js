@@ -12,6 +12,13 @@ void rig(inout vec3 p, inout vec3 n) {
   vec3 v = aRig.yzw; mat3 R; float s = sin(iAnim.x);
   if (b < 2.5) R = rigX((b < 1.5 ? s : -s) * .75 * iAnim.y);
   else if (b < 4.5) { float d = b < 3.5 ? 1. : -1.; R = rigX(mix(-d * s * .6 * iAnim.y, -2.75, iAnim.z)) * rigZ(d * .12 * (1. - iAnim.z)); }
+  else if (b > 15.5) {
+    vec2 span = p.xz - v.xz;
+    p.xz -= span * iMisc.y * .53; p.y += length(span) * iMisc.y * .38;
+    p.x += sin(uTime * 1.4 + instanceMatrix[3].z) * span.y * .029;
+    return;
+  }
+  else if (b > 13.5) R = rigZ((b < 14.5 ? 1. : -1.) * s * .72 * iAnim.y);
   else if (b < 5.5 || b > 11.5) {
     if (b > 12.5) p = v + (p - v) * step(.5, iMisc.x);
     else if (b > 11.5) { if (iMisc.x > .5) p = v; else p.y = v.y + (p.y - v.y) * (1. - iMisc.x * 1.9); }

@@ -1,6 +1,7 @@
 // Flat things: one painted atlas and two instanced sprite layers (on the ground, and always on top).
 import * as THREE from 'three';
-import { UNLOCKS } from '/shared/config.js';
+import { PLACES } from '/shared/config.js';
+import { BEACH_PAINT } from './beach-paint.js';
 
 const SIZE = 1024, TAU = Math.PI * 2, INK = '#4b3027';
 const FONT = 'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Nunito", "Varela Round", system-ui, sans-serif';
@@ -72,11 +73,18 @@ const PAINT = {
 };
 export const PAD_ICON = (id) => ({ tree: 'tree', pool: 'pool', juicer: 'press', otter: 'otter', eggs: 'hen', monkey: 'monkey', tanuki: 'tanuki', coop: 'hen', melons: 'melonIce', melon: 'melon', statue: 'statue' }[id.startsWith('pool') ? 'pool' : id.replace(/\d+$/, '')] || 'spark');
 
+const TOOLS = { pen, oval, poly, box, shine, heart, face, INK };
+const SPRING_PAINT = new Set(['orange', 'juice', 'egg', 'onsenEgg', 'melon', 'melonIce', 'pool', 'tree', 'press', 'hen', 'ice', 'statue', 'otter', 'monkey', 'tanuki']);
+
 export class Atlas {
-  constructor() {
-    const c = document.createElement('canvas'); c.width = c.height = SIZE; this.g = c.getContext('2d');
+  constructor(unlocks = PLACES.spring.unlocks, beach = false) {
+    const c = document.createElement('canvas'); c.width = SIZE; c.height = this.height = beach ? 1152 : SIZE; this.g = c.getContext('2d');
     this.at = {}; this.x = this.y = this.row = 0; this.glyphs = {};
-    for (const k in PAINT) if (k !== 'ice') this.paint(k, 112, 112, (g) => { g.scale(112 / 128, 112 / 128); g.lineJoin = 'round'; PAINT[k](g); });
+    for (const k in PAINT) if (k !== 'ice' && !(beach && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
+    if (beach) {
+      for (const k in BEACH_PAINT) this.icon(k, BEACH_PAINT[k]);
+      this.speech('vendorCall', 'Olha o biscoito!');
+    }
     // the bubble: white disc with a tail, and a pale track for the mood ring
     for (const kind of ['bubble', 'say']) this.paint(kind, 132, 152, (g) => {
       g.beginPath(); g.arc(66, 66, 58, Math.PI * 0.62, Math.PI * 0.38); g.lineTo(66, 146); g.closePath(); g.lineJoin = 'round'; pen(g, '#fffdf6', 7, 'rgba(75,48,39,.85)');
@@ -87,18 +95,27 @@ export class Atlas {
     this.paint('pill', 132, 64, (g) => { g.fillStyle = '#4b3027'; g.beginPath(); g.roundRect(2, 2, 128, 60, 30); g.fill(); });
     for (const ch of '0123456789') this.text('n' + ch, ch, 62, 0, 8, this.glyphs);
     this.names = {};
-    for (const id in UNLOCKS) { const n = UNLOCKS[id].name; if (!this.names[n]) this.names[n] = this.text('t' + n, n, 34, 0, 7); }
+    for (const id in unlocks) { const n = unlocks[id].name; if (!this.names[n]) this.names[n] = this.text('t' + n, n, 34, 0, 7); }
     // slots for players' names, painted when somebody new appears
     this.slots = []; for (let i = 0; i < 8; i++) this.slots.push({ rect: this.place(250, 50), text: null, w: 0, used: 0 });
     this.tick = 0;
     this.texture = new THREE.CanvasTexture(c); this.texture.colorSpace = THREE.NoColorSpace; this.texture.premultiplyAlpha = true;
     this.texture.anisotropy = 4; this.texture.minFilter = THREE.LinearMipmapLinearFilter;
   }
+  icon(k, paint) { this.paint(k, 112, 112, (g) => { g.scale(112 / 128, 112 / 128); g.lineJoin = 'round'; paint(g, TOOLS); }); }
+  speech(k, text) {
+    const px = 32, h = 65; this.g.font = `800 ${px}px ${FONT}`; const w = Math.ceil(this.g.measureText(text).width + 30);
+    this.paint(k, w, h, (g) => {
+      g.beginPath(); g.roundRect(3, 3, w - 6, 45, 21); pen(g, '#fffdf6', 5);
+      poly(g, [[w / 2 - 10, 46], [w / 2, 61], [w / 2 + 10, 46]], '#fffdf6', 5);
+      g.fillRect(w / 2 - 11, 42, 22, 6); g.font = `800 ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText(text, w / 2, 27);
+    });
+  }
   place(w, h) {
     if (this.x + w + 6 > SIZE) { this.x = 0; this.y += this.row; this.row = 0; }
-    const r = { x: this.x + 3, y: this.y + 3, w, h, uv: new Float32Array([(this.x + 3) / SIZE, 1 - (this.y + 3 + h) / SIZE, w / SIZE, h / SIZE]), aspect: w / h };
+    const r = { x: this.x + 3, y: this.y + 3, w, h, uv: new Float32Array([(this.x + 3) / SIZE, 1 - (this.y + 3 + h) / this.height, w / SIZE, h / this.height]), aspect: w / h };
     this.x += w + 6; this.row = Math.max(this.row, h + 6);
-    if (this.y + this.row > SIZE) throw new Error('sprite atlas is full'); return r;
+    if (this.y + this.row > this.height) throw new Error('sprite atlas is full'); return r;
   }
   draw(r, fn) { const g = this.g; g.save(); g.beginPath(); g.rect(r.x - 3, r.y - 3, r.w + 6, r.h + 6); g.clip(); g.clearRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6); g.translate(r.x, r.y); fn(g); g.restore(); }
   paint(name, w, h, fn) { const r = (this.at[name] = this.place(w, h)); this.draw(r, fn); return r; }
