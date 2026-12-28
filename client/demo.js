@@ -67,8 +67,13 @@ export function beachAway() {
   const S = beachLate(), truck = PLACES.summer.stations.truck; S.movers.truck = { x: truck.from, z: truck.z, ry: -Math.PI / 2, moving: false, here: false }; S.sources.truck.n = 0;
   return S;
 }
-const castleView = (paid, done = false) => { const S = beachHalf(); S.pads.castle = paid; S.done = done; if (done) S.unlocked.castle = true; S.players.p1.carry = []; delete S.players.p2; S.guests = []; S.helpers = []; return S; };
-const views = { 'castle-0': () => castleView(0), 'castle-1400': () => castleView(1400), 'castle-walls': () => castleView(1500), 'castle-towers': () => castleView(5400), 'castle-flags': () => castleView(15500), 'castle-done': () => castleView(31500, true), early, middle, late, kinds, clothes, dressed, beach: beachHere, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
+const castleView = (n) => {
+  const S = beachHalf(), fills = PLACES.summer.unlocks.castle.fills, ids = Object.keys(fills);
+  S.unlocked = Object.fromEntries(ids.map((id) => [id, true])); S.pads.castle = ids.slice(0, Math.min(n, 15)).reduce((a, id) => a + fills[id], 0);
+  S.done = n === 16; if (S.done) S.unlocked.castle = true;
+  S.players.p1.carry = []; delete S.players.p2; S.guests = []; S.helpers = []; return S;
+};
+const views = { ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, () => castleView(i)])), 'castle-done': () => castleView(16), early, middle, late, kinds, clothes, dressed, beach: beachHere, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
 if (q.get('bare')) document.body.className = 'bare';
 let V = (views[q.get('view')] || late)(), run = q.get('run') !== '0', t = 0; const world = new World(canvas, V.place, V.layouts); world.setLocal('p1');
 const place = () => { const p = V.players.p1; if (q.has('x')) p.x = +q.get('x'); if (q.has('z')) p.z = +q.get('z'); }; place();
@@ -104,7 +109,7 @@ Object.assign(window, { world, step, sample, views, travel, STATIONS, UNLOCKS, C
 Object.defineProperty(window, 'V', { get: () => V, set: (v) => { V = v; } });
 if (!q.get('bare')) {
   const bar = document.getElementById('bar'), button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; bar.append(b); };
-  const labels = { 'castle-0': 'Castelo: começo', 'castle-1400': 'Castelo: montinho', 'castle-walls': 'Castelo: muros', 'castle-towers': 'Castelo: torres', 'castle-flags': 'Castelo: bandeiras', 'castle-done': 'Castelo: pronto', early: 'Começo', middle: 'Meio', late: 'Quase no fim', kinds: 'Bichos', clothes: 'Roupas', dressed: 'Desfile', beach: 'Praia', 'beach-early': 'Começo na praia', 'beach-late': 'Praia cheia', 'beach-half': 'Meia praia', 'beach-sun': 'Sol nas cadeiras', 'beach-away': 'Sem caminhão' };
+  const labels = { ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, 'Castelo: ' + i])), 'castle-done': 'Castelo: pronto', early: 'Começo', middle: 'Meio', late: 'Quase no fim', kinds: 'Bichos', clothes: 'Roupas', dressed: 'Desfile', beach: 'Praia', 'beach-early': 'Começo na praia', 'beach-late': 'Praia cheia', 'beach-half': 'Meia praia', 'beach-sun': 'Sol nas cadeiras', 'beach-away': 'Sem caminhão' };
   const actions = { pick: 'Pegar', put: 'Pôr', serve: 'Servir', pay: 'Pagar', collect: 'Recolher', made: 'Pronto', unlock: 'Abrir', upgrade: 'Melhorar', emote: 'Carinho', pour: 'Despejar', toss: 'Compostar', done: 'Festa', honk: 'Buzina', join: 'Entrou', leave: 'Saiu', trip: 'Convite', stay: 'Ficar', arrive: 'Chegada' };
   for (const k in views) button(labels[k], () => show(views[k]())); button('Viajar', travel); button('Andar', () => { run = !run; });
   for (const k in actions) button(actions[k], () => world.events([sample()[k]], V));

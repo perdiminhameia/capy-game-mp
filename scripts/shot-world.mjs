@@ -29,7 +29,8 @@ export async function openWorld(browser, base, query = '', { desktop = false, sc
 }
 
 const SHOTS = {
-  ...Object.fromEntries(['0', '1400', 'walls', 'towers', 'flags', 'done'].map((id) => ['castle-' + id, ['view=castle-' + id + '&run=0&x=-1&z=10']])),
+  ...Object.fromEntries([...Array.from({ length: 16 }, (_, i) => String(i)), 'done'].map((id) => ['castle-' + id, ['view=castle-' + id + '&run=0&x=-1&z=10']])),
+  'castle-animation': ['view=castle-8&run=0&x=-1&z=10', { piece: 9 }],
   clothes: ['view=clothes&run=0&x=0&z=-1.6'], dressed: ['view=dressed&run=0'], 'dressed-walking': ['view=dressed', { steps: 90 }],
   kinds: ['view=kinds&run=0&x=0&z=8.3'], early: ['view=early&run=0'], 'early-pads': ['view=early&run=0&x=-3.6&z=-11'], middle: ['view=middle&run=0&x=-1&z=-3.6'], 'middle-south': ['view=middle&run=0&x=1&z=6'],
   late: ['view=late&run=0'], 'late-west': ['view=late&run=0&x=-7.2&z=2'], 'late-east': ['view=late&run=0&x=7.2&z=-4'], 'late-north': ['view=late&run=0&x=2&z=-13'], 'late-south': ['view=late&run=0&x=0&z=9'],
@@ -44,7 +45,25 @@ const SHOTS = {
   ending: ['view=beach-late&run=0&x=-1&z=8', { done: 1.9 }], 'ending-sea': ['view=beach-late&run=0&x=-1&z=8', { done: 6.4 }], 'ending-bursts': ['view=beach-late&run=0&x=-1&z=8', { done: 8.3 }], 'ending-back': ['view=beach-late&run=0&x=-1&z=8', { done: 14 }],
   'truck-landscape': ['view=beach-late&run=0&x=5&z=11', { landscape: true }],
 };
+async function castleSheet() {
+  const names = [...Array.from({ length: 16 }, (_, i) => String(i)), 'done', 'animation'];
+  const images = await Promise.all(names.map(async (n) => 'data:image/png;base64,' + (await readFile(out + 'world-castle-' + n + '.png')).toString('base64')));
+  const browser = await launch('webkit');
+  try {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1410 }, deviceScaleFactor: 1 });
+    await page.setContent('<body style="margin:0;background:#fff4df"><canvas width="1600" height="1410"></canvas></body>');
+    await page.evaluate(async ({ images, names }) => {
+      const g = document.querySelector('canvas').getContext('2d'); g.fillStyle = '#fff4df'; g.fillRect(0, 0, 1600, 1410); g.font = 'bold 22px sans-serif';
+      for (let i = 0; i < images.length; i++) {
+        const img = new Image(); img.src = images[i]; await img.decode(); const x = (i % 5) * 320, y = Math.floor(i / 5) * 350;
+        g.drawImage(img, 145, 1180, 400, 380, x, y + 28, 300, 285); g.fillStyle = '#573d29'; g.fillText(names[i], x + 10, y + 23);
+      }
+    }, { images, names });
+    await page.screenshot({ path: out + 'world-castle-sheet.png' }); await page.close(); console.log('castle sheet:', out + 'world-castle-sheet.png');
+  } finally { await browser.close(); }
+}
 async function main(args) {
+  if (args[0] === '--castle-sheet') { await castleSheet(); return; }
   if (args[0] === '--serve') { const s = await serve(+args[1] || 8099, '0.0.0.0'); console.log('gallery on', s.url); return; }
   const engine = ['webkit', 'chromium'].includes(args[0]) ? args.shift() : 'webkit', names = args.length ? args : Object.keys(SHOTS); await mkdir(out, { recursive: true });
   const s = await serve(), browser = await launch(engine); let bad = 0;
@@ -52,7 +71,8 @@ async function main(args) {
     for (const name of names) {
       const [query, o = {}] = SHOTS[name], { page, errors } = await openWorld(browser, s.url, query, o);
       if (o.landscape) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForFunction(() => world.w === 844); }
-      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done }) => { for (let i = 0; i < steps; i++) step(1 / 30);
+      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done, piece }) => { for (let i = 0; i < steps; i++) step(1 / 30);
+        if (piece) { V = views['castle-' + piece](); V.players.p1.x = -1; V.players.p1.z = 10; for (let i = 0; i < 8; i++) step(1 / 30); }
         if (honk) { world.events([sample().honk], V); for (let i = 0; i < 9; i++) step(1 / 30); }
         if (build) { delete V.unlocked.castle; step(1 / 30); V.unlocked.castle = true; for (let i = 0; i < build * 30; i++) step(1 / 30); }
         if (done) { world.events([sample().done], V); for (let i = 0; i < done * 30; i++) step(1 / 30); }

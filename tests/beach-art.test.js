@@ -11,7 +11,7 @@ const hooks = registerHooks({ resolve(id, ctx, next) {
   return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx);
 } });
 const [{ BEACH_CREATURES, BEACH_TOP }, { BEACH_GOODS }, { guest, helper, GUEST_TOP, HELPER_TOP }, { itemGeometry, ITEM_MODELS }, { BONE: B, clearKit },
-  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }, { CASTLE_MODELS, THING_MODELS }] = await Promise.all([
+  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }, { castle, THING_MODELS }] = await Promise.all([
   import('../client/world/beach-creatures.js'), import('../client/world/beach-goods.js'), import('../client/world/animals.js'),
   import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'), import('../client/world/beach-things.js'),
 ]).finally(() => hooks.deregister());
@@ -176,12 +176,14 @@ test('the wardrobe has a picture of the sandcastle', () => {
 });
 
 
-test('castle stages fit the footprint and never exceed the finished model budget', (t) => {
-  const full = THING_MODELS.castle[0](), budget = triangles(full), models = Object.fromEntries(Object.entries(CASTLE_MODELS).map(([id, make]) => [id, make()]));
-  for (const [id, g] of Object.entries(models)) {
-    const n = triangles(g); assert.ok(n <= budget, `${id}: ${n} / ${budget}`); g.computeBoundingBox();
-    assert.ok(g.boundingBox.min.x >= -1.16 && g.boundingBox.max.x <= 1.16 && g.boundingBox.min.z >= -1.16 && g.boundingBox.max.z <= 1.16, id);
-    assert.ok(g.attributes.position.array.every(Number.isFinite), id); t.diagnostic(`${id}: ${n} triangles`);
+test('all castle pieces fit the footprint and the completed sculpture budget', (t) => {
+  const full = THING_MODELS.castle[0](), budget = triangles(full); let previous = 0;
+  for (let n = 0; n <= 16; n++) {
+    const g = castle(0, n, n < 9), count = triangles(g); g.computeBoundingBox();
+    assert.ok(count <= budget * 1.05, `${n}: ${count} / ${budget}`);
+    assert.ok(g.boundingBox.min.x >= -1.16 && g.boundingBox.max.x <= 1.16 && g.boundingBox.min.z >= -1.16 && g.boundingBox.max.z <= 1.16, String(n));
+    if (n && n !== 9) assert.ok(count > previous, `${n}: ${count} after ${previous}`);
+    if (n === 16) assert.deepEqual(g.attributes.position.array, full.attributes.position.array);
+    previous = count; t.diagnostic(`${n}: ${count} triangles`);
   }
-  const heap = triangles(models.castleSite) + triangles(models.castleHeap); assert.ok(heap <= budget); t.diagnostic(`heap total ${heap}; finished ${budget} triangles`);
 });

@@ -13,7 +13,7 @@ import { STATION_MODELS, SLOTS, modelOf, inSlot, outSlot, waterGeometry, WATER_Y
 import { Garden } from './world/garden.js';
 import { Beach, tideMaterial } from './world/beach.js';
 import { BEACH_MODELS, BOWLS, COCONUTS, PACKETS, tideGeometry } from './world/beach-stations.js';
-import { THING_MODELS, CASTLE_MODELS, SEAT_Y } from './world/beach-things.js';
+import { THING_MODELS, castle, SEAT_Y } from './world/beach-things.js';
 import { BeachLife } from './world/beach-life.js';
 import { BEACH_CREATURES, BEACH_TOP } from './world/beach-creatures.js';
 import { BEACH_GOODS } from './world/beach-goods.js';
@@ -109,7 +109,7 @@ export class World {
       if (s.type === 'pool') { this.piles[id] = { hit: 9 }; if (model !== 'chairs') pools++; }
     }
     for (const id in spec.models) { const [make, rig] = spec.models[id]; if (counts[id]) add(id, make(), counts[id], { rig }); }
-    if (place === 'summer') for (const id in CASTLE_MODELS) add(id, CASTLE_MODELS[id](), 1, { rig: id !== 'castleSite' && id !== 'castleHeap' });
+    if (place === 'summer') add('castlePiece', castle(0, 0, true), 1, { rig: true });
     if (cfg.stations[cfg.ending]?.type === 'decor') add('gold', capybara({ gold: true }), 1, { rig: true });
     for (const id of this.padIds) this.pads[id] = { age: 0, fill: 0, on: false, hit: 9, aside: 0 };
     this.batchList = Object.values(B); clearKit();

@@ -274,7 +274,7 @@ test('the beach’s second half: every station, seated guests, the net, the truc
   assert.equal(r.chairs, 2); assert.equal(r.water, 3, 'no water under the chairs'); assert.equal(r.parasols, 2); assert.ok(r.seated === 6 && r.sat && r.legs === 6, JSON.stringify(r));
   assert.deepEqual(r.truck, [1, 4, PLACES.summer.stations.truck.load - 1, 1]); assert.ok(r.seen, 'the truck is in the picture from the fence'); assert.equal(r.fewer, PLACES.summer.stations.truck.load - 4); assert.equal(r.honk, 1); assert.equal(r.quiet, 0);
   assert.ok(r.coming > 0 && r.going < 0, 'wheels ' + r.coming + ' ' + r.going); assert.deepEqual(r.away, [0, 0, 0, 1]);
-  assert.ok(r.hauled > 0.9 && r.rest < 0.1 && r.shrimps >= 7, JSON.stringify(r)); assert.equal(r.flights, 3); assert.deepEqual(r.half, [0, 0, 0, 0, 0, 0]); await page.close();
+  assert.ok(r.hauled > 0.9 && r.rest < 0.1 && r.shrimps >= 7, JSON.stringify(r)); assert.equal(r.flights, 3); assert.deepEqual(r.half, [0, 0, 1, 0, 0, 0]); await page.close();
 });
 
 test('shade: the parasol glides, one mark and a sun per guest tell, and the pushers raise their arms', async () => {
@@ -299,33 +299,44 @@ test('shade: the parasol glides, one mark and a sun per guest tell, and the push
   assert.ok(r.clear[0] > 0.95 && r.over[0] > 0.95 && r.over[1] - r.clear[1] === 4, JSON.stringify(r)); assert.deepEqual(r.good, [0, 2, 0]); assert.ok(r.jaguar > 0.9 && r.walking < 0.1, JSON.stringify(r)); await page.close();
 });
 
-test('castle savings show each stage, grow, pop only on changes, and survive odd paid values', async () => {
-  const { page, errors } = await open('webkit', 'view=castle-0&run=0&x=-1&z=10');
-  const r = await page.evaluate(() => {
-    const ids = ['castleSite', 'castleHeap', 'castleWalls', 'castleTowers', 'castleFlags', 'castle'], drawn = () => ids.filter((id) => world.batches[id].n), out = {};
-    world.reset(); step(1 / 30); out.zero = drawn(); out.small = world.batches.castleHeap.m[5];
-    V.pads.castle = 1400; step(1 / 30); out.large = world.batches.castleHeap.m[5];
-    out.stages = []; for (const paid of [1500, 5400, 15500]) { V.pads.castle = paid; step(1 / 30); out.stages.push([drawn(), world.life.castlePop]); }
-    V.unlocked.castle = true; step(1 / 30); out.finishing = [drawn(), world.batches.castle.m[5]];
-    for (let i = 0; i < 100; i++) step(1 / 30); out.finished = world.batches.castle.m[5];
-    world.reset(); step(1 / 30); out.freshDone = world.batches.castle.m[5];
-    delete V.unlocked.castle; V.pads.castle = 5400; world.reset(); step(1 / 30); out.freshHalf = [drawn(), world.life.castlePop, +world.batches.castleTowers.m[5].toFixed(3)];
-    delete V.unlocked.palm2; out.bad = []; world.life.castleUpdate({ pads: undefined, unlocked: {} }, 0); out.missing = world.life.castleStep;
-    for (const paid of [undefined, NaN, -1, 1e30]) { V.pads = paid === undefined ? {} : { castle: paid }; world.reset(); step(1 / 30); out.bad.push(drawn()); }
+test('castle pieces follow savings, animate alone, settle, reset, jump and tolerate odd pads', async () => {
+  const { page, errors } = await open('webkit', 'view=castle-0&run=0&x=-1&z=10&layout=3.2');
+  const r = await page.evaluate(async () => {
+    const out = { stages: [], times: [] }, run = (n) => { for (let i = 0; i < n; i++) step(1 / 30); }, at = (n) => { V = views[n === 16 ? 'castle-done' : 'castle-' + n](); V.players.p1.x = -1; V.players.p1.z = 10; };
+    for (let n = 0; n <= 16; n++) {
+      at(n); world.reset(); step(1 / 30);
+      out.stages.push([world.life.castleStep, world.batches.castle.n, world.batches.castlePiece.n, world.batches.castle.m[5], world.batches.castle.m[12], world.batches.castle.m[14]]);
+    }
+    at(0); world.reset(); step(1 / 30); out.memory = [];
+    for (let n = 1; n <= 16; n++) {
+      at(n); if (n === 1) world.events([{ e: 'piece', id: 'castle', n, x: -3, z: 8.2 }], V); const t = performance.now(); step(1 / 30); out.times.push(performance.now() - t);
+      if (n === 1) out.started = [world.batches.castle.m[13], world.batches.castlePiece.n, world.batches.castlePiece.m[13], world.life.castleAge, world.batches.castlePiece.mesh.geometry.index.count / 3];
+      if (n === 16) out.finish = [world.batches.castlePiece.n, world.life.castleAge];
+      run(n === 16 ? 47 : 26); if (n === 1) out.rest = [world.batches.castlePiece.n, world.batches.castle.m[13], world.batches.castle.m[5]];
+      out.memory.push(world.renderer.info.memory.geometries);
+    }
+    at(0); world.reset(); step(1 / 30); for (let n = 1; n <= 4; n++) { at(n); step(1 / 30); run(26); out.memory.push(world.renderer.info.memory.geometries); }
+    const mesh = world.batches.castle.mesh; mesh.onBeforeShadow(); out.shadow = [mesh.geometry.drawRange.count, mesh.geometry.userData.casting]; mesh.onAfterShadow(); out.shadowAfter = mesh.geometry.drawRange.count;
+    at(2); world.reset(); step(1 / 30); at(8); step(1 / 30); out.jump = [world.life.castleStep, world.life.castleFrom, world.batches.castlePiece.n];
+    at(8); world.reset(); step(1 / 30); out.reset = [world.life.castleStep, world.batches.castlePiece.n];
+    out.bad = []; for (const value of [undefined, NaN, -1, 1e30]) { at(0); V.pads = value === undefined ? undefined : { castle: value }; world.reset(); step(1 / 30); out.bad.push(world.life.castleStep); }
+    const { castle } = await import('/world/beach-things.js'); out.build = [];
+    for (let pass = 0; pass < 4; pass++) for (let n = 1; n <= 16; n++) { const t = performance.now(); world.life.castleGeometry(world.batches.castle, castle(0, n - 1, n < 9)); world.life.castleGeometry(world.batches.castlePiece, castle(n - 1, n, false, false)); if (pass) out.build.push(performance.now() - t); }
     return out;
   });
-  assert.deepEqual(errors, []); assert.deepEqual(r.zero, ['castleSite', 'castleHeap']); assert.ok(r.large > r.small);
-  assert.deepEqual(r.stages.map((a) => a[0]), [['castleHeap', 'castleWalls'], ['castleHeap', 'castleTowers'], ['castleFlags']]); assert.ok(r.stages.every((a) => a[1] < 0.1));
-  assert.deepEqual(r.finishing[0], ['castle']); assert.ok(r.finishing[1] < 0.3); assert.equal(r.finished, 1); assert.equal(r.freshDone, 1);
-  assert.equal(r.missing, 0); assert.deepEqual(r.freshHalf, [['castleHeap', 'castleTowers'], 1, 0.88]); assert.deepEqual(r.bad, [['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleFlags']]); await page.close();
+  assert.deepEqual(errors, []); for (let n = 0; n <= 16; n++) assert.deepEqual(r.stages[n], [n, 1, 0, 1, -3, 8.2].map((v, i) => i === 5 ? Math.fround(v) : v));
+  assert.equal(r.started[0], 0); assert.equal(r.started[1], 1); assert.ok(r.started[2] < -0.5 && r.started[3] < 0.1); assert.equal(r.started[4], 12);
+  assert.deepEqual(r.rest, [0, 0, 1]); assert.deepEqual(r.jump, [8, 2, 1]); assert.deepEqual(r.reset, [8, 0]); assert.equal(r.finish[0], 1); assert.ok(r.finish[1] < 0.1);
+  assert.equal(r.shadow[0], r.shadow[1]); assert.equal(r.shadowAfter, Infinity);
+  assert.deepEqual(r.bad, [0, 0, 0, 15]); assert.ok(Math.max(...r.memory.slice(2)) - Math.min(...r.memory.slice(2)) <= 1, JSON.stringify(r.memory));
+  console.log('castle step frame ms', JSON.stringify(r.times), 'geometry-only ms', JSON.stringify(r.build)); await page.close();
 });
 
-test('the castle goes up, the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {
+test('the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {
   const { page, errors } = await open('webkit', 'view=beach-late&run=0');
   const r = await page.evaluate(() => {
     const light = () => [world.scene.background.getHex(), world.sun.color.getHex(), world.sun.intensity, world.skyLight.color.getHex(), world.skyLight.groundColor.getHex(), world.skyLight.intensity, world.look.dusk.value, world.sunDir.y], run = (s) => { for (let i = 0; i < s * 30; i++) step(1 / 30); }, out = {};
-    V.players.p1.x = -1; V.players.p1.z = 8; V.done = false; delete V.unlocked.castle; world.reset(); step(1 / 30); out.none = world.batches.castle.n;
-    V.unlocked.castle = true; run(0.5); const height = () => world.batches.castle.m[5]; out.low = height(); run(3); out.high = height();
+    V.players.p1.x = -1; V.players.p1.z = 8; V.done = false; world.reset(); step(1 / 30); out.height = world.batches.castle.m[5];
     out.day = light(); const z = world.at.z; V.done = true; world.events([sample().done], V); run(6);
     out.eve = light(); out.bursts = world.life.fireworks.count; out.looked = z - world.at.z;
     V.players.p1.moving = true; run(2); out.back = Math.abs(world.at.z - z); V.players.p1.moving = false; run(2); out.stays = Math.abs(world.at.z - z);
@@ -335,7 +346,7 @@ test('the castle goes up, the ending turns the beach to golden hour with firewor
     world.events([sample().done], V); step(1 / 30); run(4); world.setPlace('spring'); V = views.late(); step(1 / 30); out.spring = light();
     V = views.late(); world.events([sample().done], V); run(1); out.party = world.party; out.springDone = light(); return out;
   });
-  assert.deepEqual(errors, []); assert.equal(r.none, 0); assert.ok(r.low < r.high * 0.6 && Math.abs(r.high - 1) < 0.01, `castle ${r.low} ${r.high}`);
+  assert.deepEqual(errors, []); assert.equal(r.height, 1);
   assert.ok(r.eve[6] > 0.99 && r.eve[7] < r.day[7] - 0.2 && r.eve[0] !== r.day[0], JSON.stringify(r.eve)); assert.ok(r.bursts >= 3, 'bursts ' + r.bursts);
   assert.ok(r.looked > 8, 'the camera looks to the sea ' + r.looked); assert.ok(r.back < 0.2 && r.stays < 0.2, 'whoever walks on keeps the camera ' + r.back + ' ' + r.stays);
   assert.deepEqual(r.after, r.day); assert.ok(r.later >= 1); assert.deepEqual(r.reset, r.day);
