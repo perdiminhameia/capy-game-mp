@@ -5,6 +5,7 @@ const LOST = 0.6;           // seconds of difference beyond which playback jumps
 const PAUSED = 1.5;         // seconds without a drawn frame: the page was hidden
 const MAX_FRAMES = 40;
 const MAX_MISSED = 200;
+const JUMP = 5;             // metres: a mover farther from itself than this is shown where it was, never slid across
 
 export function angle(a, b, t) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -109,7 +110,17 @@ export class Interpolator {
     for (const id in a.S.players) V.players[id] = between(a.S.players[id], b.S.players[id], t);
     if (a.S.movers) {
       V.movers = {};
-      for (const id in a.S.movers) V.movers[id] = between(a.S.movers[id], b.S.movers?.[id], t);
+      for (const id in a.S.movers) {
+        const mover = a.S.movers[id], next = b.S.movers?.[id];
+        V.movers[id] = next && Math.hypot(next.x - mover.x, next.z - mover.z) > JUMP ? mover : between(mover, next, t);
+      }
+    }
+    if (a.S.shades) { // parasol and mark slide; `ok` belongs to the snapshot shown
+      V.shades = {};
+      for (const id in a.S.shades) {
+        const shade = a.S.shades[id], next = b.S.shades?.[id];
+        V.shades[id] = next ? { ...shade, x: shade.x + (next.x - shade.x) * t, mark: shade.mark + (next.mark - shade.mark) * t } : shade;
+      }
     }
     for (const key of ['helpers', 'guests']) {
       const next = new Map(b.S[key].map((entity) => [entity.id, entity]));

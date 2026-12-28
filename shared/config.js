@@ -96,7 +96,7 @@ export const capacity = (lvl) => 4 + 2 * lvl;
 // Station and unlock ids differ between the places, except `compost` and the six upgrades.
 export const PLACES = {
   spring: {
-    name: 'Primavera', level: 'Fácil', about: 'Uma fonte termal com suco, ovos e sorvete', after: null,
+    name: 'Primavera', number: 1, level: 'Fácil', about: 'Uma fonte termal com suco, ovos e sorvete', after: null,
     world: WORLD, gate: GATE, spawn: SPAWN, stations: STATIONS, unlocks: UNLOCKS, upgrades: UPGRADES,
     menu: ['orange', 'juice', 'onsenEgg', 'melonIce'], first: 'orange', many: { 3: 'eggs', 4: 'melons' }, ending: 'statue', prize: 'beach', fetches: ['orange', 'egg', 'melon'],
     guests: GUEST_KINDS, helpers: { cashier: 'otter', picker: 'monkey', waiter: 'tanuki' },

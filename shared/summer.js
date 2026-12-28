@@ -85,7 +85,7 @@ export const SUMMER_UPGRADES = {
 };
 
 export const SUMMER = {
-  name: 'Verão', level: 'Médio', about: 'Uma praia com coco, açaí, queijo coalho e camarão',
+  name: 'Verão', number: 2, level: 'Médio', about: 'Uma praia com coco, açaí, queijo coalho e camarão',
   after: 'spring',                            // the place that must be finished first
   world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: -4, z: 1.35 },
   stations: SUMMER_STATIONS, unlocks: SUMMER_UNLOCKS, upgrades: SUMMER_UPGRADES,

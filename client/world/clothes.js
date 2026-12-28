@@ -80,6 +80,26 @@ const make = {
     for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; b.add(blob(0.03, 0.062, 0.02, { w: 5, h: 3 }), 0xff7f6b, H({ p: [0.14 - Math.sin(a) * 0.055, 1.44 + Math.cos(a) * 0.055, 0.185], r: [-0.2, 0.3, a] })); }
     b.add(blob(0.03, 0.03, 0.022, { w: 5, h: 3 }), 0xffc3b5, H({ p: [0.14, 1.44, 0.195] }));
   },
+  // the beach's prize: a little castle of sand, with the sea around its foot, a flag and a shell
+  sandcastle(b) {
+    const sand = 0xf7d98e, pale = 0xffe9ad, deep = 0xd9a85a, door = 0x8a5a36, red = 0xf0554a, T = { w: 8, h: 4 };
+    b.add(lathe([[0.285, 0], [0.275, 0.05], [0.22, 0.09], [0, 0.1]], 12), sand, H({ p: [0, 1.31, 0.01] }));
+    b.add(torus(0.283, 0.024, 12, 3), 0x58c3d6, H({ p: [0, 1.325, 0.01], r: [FLAT, 0, 0] }));
+    b.add(cyl(0.125, 0.145, 0.22, 9), pale, H({ p: [0, 1.5, -0.01] }));
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.63; b.add(cyl(0.032, 0.035, 0.062, 4), sand, H({ p: [Math.sin(a) * 0.103, 1.64, -0.01 + Math.cos(a) * 0.103], r: [0, a + FLAT / 2, 0] })); }
+    for (const x of [-0.17, 0.17]) {
+      b.add(cyl(0.066, 0.076, 0.16, 7), sand, H({ p: [x, 1.45, 0.06] }));
+      b.add(cyl(0.004, 0.092, 0.11, 7), deep, H({ p: [x, 1.58, 0.06] }));
+    }
+    b.add(blob(0.042, 0.066, 0.02, { w: 6, h: 4 }), door, H({ p: [0, 1.45, 0.128], r: [-0.08, 0, 0] }));
+    b.pair(disc(0.017, 6), door, H({ p: [0.055, 1.555, 0.121], r: [0, 0.45, 0] }));
+    b.add(cyl(0.009, 0.009, 0.2, 4), door, H({ p: [0, 1.71, -0.01] }));
+    b.add(cyl(0.001, 0.056, 0.15, 3), red, H({ p: [0.078, 1.765, -0.01], r: [0, 0, -FLAT], s: [1, 1, 0.3] }));
+    // a scallop shell leaning against the sand in front
+    b.add(blob(0.075, 0.068, 0.026, { w: 12, h: 5, f: (v) => { const a = Math.atan2(v.y + 0.05, v.x), k = 1 + 0.13 * Math.cos(a * 11); v.x *= k * (0.55 + 0.45 * Math.min(1, (v.y + 0.068) / 0.09)); v.y *= k; } }),
+      (x, y) => (Math.cos(Math.atan2(y - 1.33, x + 0.09) * 9) > 0 ? 0xff9f9a : 0xffd0c2), H({ p: [-0.09, 1.385, 0.262], r: [-0.32, -0.25, 0.1] }));
+    b.add(blob(0.034, 0.018, 0.02, T), 0xff9f9a, H({ p: [-0.09, 1.33, 0.272] }));
+  },
 
   striped(b) {
     shirt(b, 0xfffaf0); sleeves(b, 0x3d7fc4);
@@ -144,9 +164,8 @@ const make = {
     for (const k of [1, -1]) flower(b, [k * 0.18, 0.22, 0.17], [-FLAT + 0.55, 0, 0], 0xff8fb0, 0xffd34f, { s: 1.75, b: k > 0 ? B.legL : B.legR, v: [k * 0.17, 0.38, 0] });
   },
 };
-make.sandcastle = make.beach;   // placeholder
 export const clothesGeometry = (id) => { const b = new Builder(); make[id](b); return b.build({ rig: true }); };
 // Where a tray rests on each hat, or on the bare head.
-export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58, sandcastle: 1.58 };
+export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58, sandcastle: 1.81 };
 export const BARE_TOP = 1.44;
 export const DUCKS = { n: 3, y: 1.32, step: 0.285, size: 1 };

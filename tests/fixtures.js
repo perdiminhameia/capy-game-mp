@@ -42,7 +42,7 @@ export function beach() {
     const s = stations[id];
     if (['source', 'vendor', 'truck', 'net'].includes(s.type)) S.sources[id] = { n: (s.max || s.load) - 1, p: 0.5 };
     if (s.shade) S.shades[id] = { x: 0.6, mark: 0.9, ok: true };
-    if (s.type === 'truck') S.movers[id] = { x: s.x, z: s.z, ry: Math.PI / 2, moving: false, here: true };
+    if (s.type === 'truck') S.movers[id] = { x: s.x, z: s.z, ry: -Math.PI / 2, moving: false, here: true };
     if (s.type === 'vendor') S.movers[id] = { x: 1, z: s.z, ry: Math.PI / 2, moving: true };
     if (s.type === 'machine') S.machines[id] = { in: 5, out: 4, p: 0.6 };
     if (s.type === 'pool') { S.piles[id] = 60; s.seats.forEach(([dx, dz], seat) => { const i = n++;

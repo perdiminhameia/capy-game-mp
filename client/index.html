@@ -209,14 +209,15 @@
 <div id="tripStatus" class="sr-only" role="status"></div>
 <div id="toast" role="status"></div>
 <div id="celebration" class="overlay" hidden>
-<div class="card" role="dialog" aria-labelledby="celebrationTitle">
+<div class="card" role="dialog" aria-labelledby="celebrationTitle" aria-describedby="celebrationText celebrationPrize">
 <img class="hero" src="/art/capybara.png" alt="" width="150" height="160">
 <h2 id="celebrationTitle">Que lugar maravilhoso!</h2>
-<p>Vocês criaram algo muito especial.</p>
-<p class="prize" id="celebrationPrize" hidden><img src="/art/clothes/beach.png" alt="" width="72" height="72"><b>Vocês ganharam o Chapéu de praia! Está no guarda-roupa.</b></p>
+<p id="celebrationText">Vocês criaram algo muito especial.</p>
+<p class="prize" id="celebrationPrize" hidden><img id="celebrationHat" src="/art/clothes/beach.png" alt="" width="72" height="72"><b id="celebrationPrizeText">Vocês ganharam o Chapéu de praia! Está no guarda-roupa.</b></p>
 <div class="celebration-actions">
 <button id="keep" class="secondary" type="button">Continuar jogando</button>
 <button id="goBeach" class="primary" type="button" hidden>Ir para a praia</button>
+<button id="goSpring" class="primary" type="button" hidden>Voltar à Primavera</button>
 </div>
 </div>
 </div>

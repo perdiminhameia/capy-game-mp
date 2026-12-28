@@ -1,6 +1,6 @@
 // The beach around the stations. Unwalkable scenery follows the bounds, the deck follows the gap between the sea boxes.
 import * as THREE from 'three';
-import { Builder, blob, rbox, cyl, torus } from './kit.js';
+import { Builder, blob, box, rbox, cyl, torus, shadowParts } from './kit.js';
 import { makeRandom } from './garden.js';
 import { palm } from './beach-stations.js';
 
@@ -97,10 +97,11 @@ function sand(bounds, gate, shore, pierX) {
 }
 
 const color = '#include <colorspace_fragment>';
-const seaMaterial = (time, shore) => new THREE.ShaderMaterial({
-  uniforms: { uTime: time, uShore: { value: shore } },
+// At sunset the water turns warm, and a path of glitter runs towards the low sun in the west.
+const seaMaterial = (time, dusk, shore) => new THREE.ShaderMaterial({
+  uniforms: { uTime: time, uDusk: dusk, uShore: { value: shore } },
   vertexShader: `varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-  fragmentShader: `uniform float uTime, uShore; varying vec2 vP;
+  fragmentShader: `uniform float uTime, uShore, uDusk; varying vec2 vP;
     void main() {
       float t = uTime * .72, x = vP.x, d = uShore - vP.y;
       float lip = d + sin(x * 1.8 + t) * .09 + sin(x * .73 - t * .8) * .17;
@@ -117,16 +118,30 @@ const seaMaterial = (time, shore) => new THREE.ShaderMaterial({
       float curl = sin(lip * 14. + t * 2.95 + cos(x * 1.4 - .8 * t) * 1.2);
       float shore = (smoothstep(.58, 1., curl + spots * .12) * (1. - smoothstep(.1, 1.28, lip))) * .51;
       col = mix(col, vec3(.92,.99,.94), max(edge * .94, shore));
+      if (uDusk > 0.) {
+        // peach near the sand, then rose, then the violet of the sky far out
+        vec3 warm = mix(vec3(.96,.66,.52), vec3(.74,.39,.62), smoothstep(.4, 4., d));
+        warm = mix(warm, vec3(.34,.23,.58), smoothstep(3.5, 13., d));
+        warm = mix(col, warm, .86) + swell * .04;
+        // the low sun's path: short broken dashes of gold, and a few white sparkles everywhere, never in a pattern
+        float path = exp(-pow((x + 1.5 + d * .16 + sin(d * 2.3 - t * 2.) * .16) / (.9 + d * .14), 2.)) * smoothstep(.3, 2., d);
+        float row = d * 7.5 - t * .9 + sin(x * 1.9) * .45;
+        vec2 c = vec2(x * 2.6 + sin(d * 3.1) * .7 + fract(floor(row) * .618) * 1.7, row), f = fract(c) - .5; float h = fract(sin(dot(floor(c), vec2(12.99, 78.23))) * 43758.55);
+        float dash = smoothstep(.5, .25, abs(f.x + (h - .5) * .3)) * smoothstep(.42, .12, abs(f.y)) * step(.5, h) * (.55 + .45 * sin(t * 5. + h * 60.));
+        float spark = smoothstep(.34, .1, length(f)) * step(.965, h) * max(0., sin(t * 4. + h * 190.));
+        warm += vec3(1., .66, .25) * path * (.2 + 1.3 * dash) + vec3(1., .9, .7) * spark * .8 + vec3(.3,.14,.2) * crest;
+        col = mix(col, warm, uDusk);
+      }
       gl_FragColor = vec4(col, 1.);
       ${color}
     }`,
 });
 
-export const tideMaterial = (time) => new THREE.ShaderMaterial({
-  uniforms: { uTime: time }, transparent: true, depthWrite: false,
+export const tideMaterial = (time, dusk) => new THREE.ShaderMaterial({
+  uniforms: { uTime: time, uDusk: dusk }, transparent: true, depthWrite: false,
   vertexShader: `varying vec2 vP; varying vec2 vW;
     void main() { vP = position.xz; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform float uTime; varying vec2 vP; varying vec2 vW;
+  fragmentShader: `uniform float uTime, uDusk; varying vec2 vP; varying vec2 vW;
     void main() {
       vec2 q = abs(vP) - vec2(1.72,1.02);
       float d = .44 - (length(max(q,0.)) + min(max(q.x,q.y),0.));
@@ -138,6 +153,7 @@ export const tideMaterial = (time) => new THREE.ShaderMaterial({
       col += lines * vec3(.1,.19,.15);
       float edge = (1. - smoothstep(.016,.115,d)) * (.42 + .3 * sin(a.x * 1.8 + a.y * 1.6 + t));
       col = mix(col, vec3(.89,1.,.94), edge);
+      col = mix(col, col * vec3(1.06,.84,.9) + vec3(.22,.1,.08), uDusk);
       gl_FragColor = vec4(col, .86);
       ${color}
     }`,
@@ -152,22 +168,23 @@ function cord(b, a, c, r, col) {
 function fence(b, x0, z0, x1, z1, last = false) {
   const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.85), at = (i, h) => [mix(x0, x1, i / n), h, mix(z0, z1, i / n)];
   for (let i = 0; i < n + +last; i++) {
-    b.add(cyl(0.075, 0.092, 0.66, 8), WOOD, { p: at(i, 0.33) }); b.add(blob(0.076, 0.029, 0.076, S), 0xe1b383, { p: at(i, 0.656) });
-    b.add(torus(0.085, 0.016, 8, 3), ROPE, { p: at(i, 0.485), r: UP });
+    b.add(cyl(0.075, 0.092, 0.66, 8), WOOD, { p: at(i, 0.33) }); b.add(blob(0.076, 0.029, 0.076, { w: 6, h: 3 }), 0xe1b383, { p: at(i, 0.656) });
+    b.add(torus(0.085, 0.016, 6, 3), ROPE, { p: at(i, 0.485), r: UP });
   }
   for (let i = 0; i < n; i++) for (const h of [0.27, 0.49]) { cord(b, at(i, h), at(i + 0.5, h - 0.108), 0.024, ROPE); cord(b, at(i + 0.5, h - 0.108), at(i + 1, h), 0.024, ROPE); }
 }
 
 function pier(b, left, right, z0, shore) {
-  const wid = right - left, mid = (left + right) / 2, end = z0 - 0.36, start = shore + 0.65, n = Math.ceil((start - end) / 0.33), d = (start - end) / n;
+  const wid = right - left, mid = (left + right) / 2, end = z0 - 0.14, start = shore + 0.65, n = Math.ceil((start - end) / 0.33), d = (start - end) / n;
+  for (const x of [left - 0.10, right + 0.10]) fence(b, x, end, x, shore, true);
+  fence(b, left - 0.10, end, right + 0.10, end + 0.005, true);
+  b.details();                                        // the deck lies on the water: nothing to throw a shadow on
   b.add(rbox(wid, 0.18, start - end, 0.065), 0xa27850, { p: [mid, -0.112, (start + end) / 2] });
   for (let i = 0; i < n; i++) {
     const z = end + (i + 0.5) * d;
-    b.add(rbox(wid - 0.028, 0.057, d - 0.018, 0.019), WOODS[i * 7 % 5], { p: [mid, 0.006, z] });
+    b.add(box(wid - 0.028, 0.057, d - 0.018), WOODS[i * 7 % 5], { p: [mid, 0.006, z] });
     for (const x of [left + 0.12, right - 0.12]) b.add(cyl(0.02, 0.02, 0.009, 5), 0x826348, { p: [x, 0.039, z] });
   }
-  for (const x of [left - 0.10, right + 0.10]) fence(b, x, end, x, shore, true);
-  fence(b, left - 0.10, end, right + 0.10, end + 0.005, true);
   // A little orange life ring on the end post, not in the path.
   b.add(torus(0.22, 0.057, 14, 5), 0xf07e5b, { p: [left - 0.1, 0.53, end + 0.14] });
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; b.add(torus(0.22, 0.06, 4, 5, 0.36), 0xfff4d1, { p: [left - 0.1, 0.53, end + 0.145], r: [0, 0, a] }); }
@@ -192,6 +209,7 @@ function gate(b, g, bounds) {
     });
   }
   const y = (t) => 2.37 - 0.43 * Math.sin(t * Math.PI);
+  b.details();   // posts and boards cast; the string of little flags need not
   for (let i = 0; i < 9; i++) {
     const t = i / 9, n = (i + 1) / 9, x = mix(x0, x1, t), xx = mix(x0, x1, n), h = y(t), hh = y(n);
     cord(b, [x, h, pz], [xx, hh, pz], 0.022, 0xbb9069);
@@ -266,12 +284,12 @@ export class Beach {
     plane.receiveShadow = true; scene.add(plane);
     const far = new THREE.Mesh(new THREE.PlaneGeometry(160, 120).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xe9cfa3 })); far.position.y = -0.09; scene.add(far);
     const geoSea = new THREE.PlaneGeometry(160, 65).rotateX(-Math.PI / 2).translate(0, 0.01, shore - 31.3);
-    const sea = new THREE.Mesh(geoSea, seaMaterial(look.time, shore)); scene.add(sea);
+    const sea = new THREE.Mesh(geoSea, seaMaterial(look.time, look.dusk, shore)); scene.add(sea);
     // Each section casts a single shadow and goes away in a close view if it is in front of the player.
-    const props = (z, fn, cast = true) => {
+    const props = (z, fn, cast = true, hides = cast) => {
       const p = new Builder(); fn(p); const m = new THREE.InstancedMesh(p.build({ ao: 0.25, y0: 0, y1: 0.54 }), look.plain, 1);
-      m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m);
-      if (cast) this.front.push({ z, m });
+      m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); shadowParts(m); scene.add(m);
+      if (hides) this.front.push({ z, m });
     };
     this.front = []; const rnd = makeRandom(78), edge = b.maxZ + 0.12, x0 = b.minX - 0.14, x1 = b.maxX + 0.14;
     props(-Infinity, (p) => islands(p, b, shore), false);
@@ -283,11 +301,11 @@ export class Beach {
       for (const s of [-1, 1]) {
         const x = s < 0 ? x0 : x1, treeX = x + s * (1.29 + rnd() * 0.62), tz = z - 0.95 + 1.9 * rnd();
         props(from, (p) => {
-          fence(p, x, from, x, to);
           if ((i + (s < 0 ? 1 : 0)) % 3) p.group([treeX, 0, tz], [0, (i + s) * 1.7, 0], 0.94 + rnd() * 0.38, () => palm(p));
           else almond(p, treeX + s * 0.28, tz, 0.91 + rnd() * 0.25, i * 2.2);
+          p.details(); fence(p, x, from, x, to);
           if (i === 3 && s > 0) volley(p, x + 0.9, z + 0.32);
-        });
+        }, s < 0, true);   // the sun stands in the west: on the east side every shadow falls away from the beach
         props(from, (p) => {
           if (i === 1 && s > 0) kite(p, x, z);
           for (let k = 0; k < 6; k++) duneGrass(p, x + s * (0.2 + rnd() * 1.1), mix(from, to, rnd()), 0.63 + rnd() * 0.61, rnd);
