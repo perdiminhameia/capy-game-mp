@@ -25,11 +25,14 @@ try {
       section { width: max-content; } header, article { display: grid; grid-template-columns: 108px repeat(5, 170px); align-items: center; }
       header { padding-block: 5px; text-align: center; } article { border-top: 1px solid #e5d0b4; }
       article span { padding: 8px; } canvas { display: block; } #tamarin-icon { padding: 10px; }
+      #pictures { display: grid; grid-template-columns: repeat(5, 196px); gap: 6px; }
+      figure { display: grid; grid-template-columns: 112px 40px 25px; gap: 6px; align-items: end; margin: 0; }
+      figcaption { grid-column: 1 / -1; }
     </style><body></body></html>` }));
   await page.goto(url);
   await page.evaluate(paint);
   await mkdir(out, { recursive: true });
-  for (const id of ['guests', 'helpers', 'goods', 'tamarin-icon']) {
+  for (const id of ['guests', 'helpers', 'goods', 'pictures', 'tamarin-icon']) {
     const file = `${out}beach-${id}${engine === 'webkit' ? '' : '-' + engine}.png`;
     await page.locator(`#${id}`).screenshot({ path: file, timeout: 30000 });
     console.log(file);
@@ -70,14 +73,14 @@ async function paint() {
   };
   const cell = (row) => {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = HEIGHT;
-    const g = canvas.getContext('2d'); g.fillStyle = '#f8e6cb'; g.fillRect(0, 0, W, HEIGHT); g.imageSmoothingQuality = 'high';
+    const g = canvas.getContext('2d'); g.fillStyle = row.dataset.ground || '#f8e6cb'; g.fillRect(0, 0, W, HEIGHT); g.imageSmoothingQuality = 'high';
     g.drawImage(renderer.domElement, 0, 0, W, HEIGHT); row.append(canvas);
   };
-  const put = (section, name, geometry, { id, top, rig = true, carrying = false } = {}) => {
-    const row = document.createElement('article'), label = document.createElement('span'); label.textContent = name; row.append(label); section.append(row);
+  const put = (section, name, geometry, { id, top, rig = true, carrying = false, pushing = false, ground: under = '' } = {}) => {
+    const row = document.createElement('article'), label = document.createElement('span'); label.textContent = name; row.dataset.ground = under; row.append(label); section.append(row);
     const model = new Batch(scene, geometry, look, 6, { rig });
     for (let col = 0; col < 5; col++) {
-      const game = col === 2 || col === 3, moving = col === 3, accessory = col === 4 && top;
+      const game = col === 2 || col === 3, moving = col === 3, accessory = col === 4 && top && !pushing;
       const stacked = !rig && col >= 3, pitch = col >= 2 ? PITCH : col ? 0.38 : 0.05;
       let y = moving && id === 'macaw' ? 0.44 : moving && rig ? 0.064 : 0;
       if (accessory && !carrying) y = -0.025; // expose the head/towel contact instead of hiding it behind pool water
@@ -87,7 +90,7 @@ async function paint() {
       model.begin();
       model.push(0, y, 0, heading, moving && rig ? 0.05 : 0, moving && rig ? 0.085 : 0);
       if (id === 'capy') model.color(caramel);
-      if (rig) model.anim(phase, moving ? 1 : 0, accessory && carrying && id !== 'macaw' ? 1 : 0, accessory && !carrying ? -0.36 : -0.06, accessory && !carrying ? 1 : 0);
+      if (rig) model.anim(phase, moving ? 1 : 0, (accessory && carrying && id !== 'macaw') || (pushing && col === 4) ? 1 : 0, accessory && !carrying ? -0.36 : -0.06, accessory && !carrying ? 1 : 0);
       if (stacked) for (let level = 1; level < 3; level++) model.push(level * 0.017, level * 0.3, -level * 0.015, heading);
       model.end();
       for (const b of support) b.begin();
@@ -113,27 +116,32 @@ async function paint() {
   const helpers = section('helpers', [...HEADINGS, 'Com bandeja · 52°']);
   for (const [id, name] of [['macaw', 'Arara-azul'], ['tamarin', 'Mico-leão-dourado'], ['dog', 'Vira-lata caramelo'], ['vendor', 'Tatu biscoiteiro']])
     put(helpers, name, BEACH_CREATURES[id](), { id, top: id === 'vendor' ? undefined : BEACH_TOP[id], carrying: true });
+  // the strong helper carries nothing: the last column shows the arms it pushes the parasol with, the second row dark ground
+  put(helpers, 'Onça-preta · empurrando', BEACH_CREATURES.jaguar(), { id: 'jaguar', top: BEACH_TOP.jaguar, pushing: true });
+  put(helpers, 'Onça no escuro', BEACH_CREATURES.jaguar(), { id: 'jaguar', top: BEACH_TOP.jaguar, pushing: true, ground: '#3f6268' });
   put(helpers, 'Lontra · Spring', helper('otter'), { top: 1.42, carrying: true });
   put(helpers, 'Capivara · Spring', capybara(), { id: 'capy', top: 1.62, carrying: true });
   const goods = section('goods', ['', 'Frente', 'Três quartos', 'Jogo · 52°', 'Pilha no jogo · 52°', 'Pilha de perto · 52°']);
-  for (const [id, name] of [['coco', 'Coco'], ['aguaCoco', 'Água de coco'], ['biscoito', 'Biscoito'], ['picole', 'Picolé']])
+  for (const [id, name] of [['coco', 'Coco'], ['aguaCoco', 'Água de coco'], ['biscoito', 'Biscoito'], ['picole', 'Picolé'], ['tigela', 'Tigela de açaí'], ['acai', 'Açaí'],
+    ['queijo', 'Queijo'], ['espetinho', 'Espetinho'], ['queijoCoalho', 'Queijo coalho'], ['camaraoCru', 'Camarão fresco'], ['empanado', 'Empanado'], ['camarao', 'Camarão']])
     put(goods, name, BEACH_GOODS[id](), { rig: false });
   put(goods, 'Suco · Spring', itemGeometry('juice'), { rig: false });
   put(goods, 'Laranja · Spring', itemGeometry('orange'), { rig: false });
   clearKit(); renderer.dispose();
 
-  // The atlas's drawing tools, just for the single retouched illustration.
-  const icon = document.createElement('section'); icon.id = 'tamarin-icon';
-  const large = document.createElement('canvas'); large.width = large.height = 128;
-  const g = large.getContext('2d'), INK = '#4b3027';
-  const pen = (c, fill, width = 6) => { if (fill) { c.fillStyle = fill; c.fill(); } if (width) { c.strokeStyle = INK; c.lineWidth = width; c.stroke(); } };
-  const poly = (c, pts, fill, width) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); pen(c, fill, width); };
-  const oval = (c, x, y, rx, ry, fill, width) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); pen(c, fill, width); };
-  const heart = (c, x, y, s) => {
-    c.beginPath(); c.moveTo(x, y + s * 0.85); c.bezierCurveTo(x - s * 1.5, y - s * 0.1, x - s * 0.85, y - s * 1.15, x, y - s * 0.4);
-    c.bezierCurveTo(x + s * 0.85, y - s * 1.15, x + s * 1.5, y - s * 0.1, x, y + s * 0.85); c.closePath();
+  // Every picture of the beach as the atlas paints it (sprites.js): large, and at the 25 px it may get on a phone.
+  const { Atlas } = await import('/world/sprites.js');
+  const atlas = new Atlas({}, true), sheet = document.createElement('section'); sheet.id = 'pictures';
+  const picture = (id, size) => {
+    const r = atlas.at[id], c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'); g.fillStyle = size < 112 ? '#fffdf6' : '#f8e6cb'; g.fillRect(0, 0, size, size); g.imageSmoothingQuality = 'high';
+    g.drawImage(atlas.texture.image, r.x, r.y, r.w, r.h, 0, 0, size, size); return c;
   };
-  BEACH_PAINT.tamarin(g, { pen, poly, oval, heart, INK }); icon.append(large);
-  const small = document.createElement('canvas'); small.width = small.height = 40;
-  small.getContext('2d').drawImage(large, 0, 0, 40, 40); icon.append(small); document.body.append(icon);
+  for (const id in BEACH_PAINT) {
+    const figure = document.createElement('figure'), name = document.createElement('figcaption'); name.textContent = id;
+    figure.append(picture(id, 112), picture(id, 40), picture(id, 25), name); sheet.append(figure);
+  }
+  document.body.append(sheet);
+  const icon = document.createElement('section'); icon.id = 'tamarin-icon';
+  icon.append(picture('tamarin', 128), picture('tamarin', 40)); document.body.append(icon);
 }

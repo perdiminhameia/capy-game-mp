@@ -1,16 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { SUMMER, SUMMER_ITEMS, SUMMER_STATIONS } from '../shared/summer.js';
+import { CLOTHES } from '../shared/wardrobe.js';
 
 // Use the same vendored modules as the browser import map (no browser/GPU needed to build the geometry).
 const hooks = registerHooks({ resolve(id, ctx, next) {
   const file = id === 'three' ? 'three.min.js' : id.startsWith('three/addons/') ? id.slice(6) : null;
   return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx);
 } });
-const [{ BEACH_CREATURES, BEACH_TOP }, { BEACH_GOODS }, { guest, helper, GUEST_TOP, HELPER_TOP }, { itemGeometry, ITEM_MODELS }, { BONE: B, clearKit }] = await Promise.all([
+const [{ BEACH_CREATURES, BEACH_TOP }, { BEACH_GOODS }, { guest, helper, GUEST_TOP, HELPER_TOP }, { itemGeometry, ITEM_MODELS }, { BONE: B, clearKit },
+  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }] = await Promise.all([
   import('../client/world/beach-creatures.js'), import('../client/world/beach-goods.js'), import('../client/world/animals.js'),
-  import('../client/world/items.js'), import('../client/world/kit.js'),
+  import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'),
 ]).finally(() => hooks.deregister());
 
 const triangles = (g) => g.index.count / 3;
@@ -90,4 +93,84 @@ for (const id of goods) test(`${id} fits a stack, rests at ground level and stay
   assert.ok(Math.abs(min.y) < 0.01 && max.y > 0.07 && max.y < 0.55, `height ${min.y} to ${max.y}`);
   assert.ok(diameter >= 0.36 && diameter < 0.50, `footprint ${diameter} m`);
   t.diagnostic(`${triangles(g)} / ${budgets.good} triangles`);
+});
+
+// Mean vertex colour of what faces up: what tells a stack apart from above.
+function seen(g) {
+  const n = g.attributes.normal, c = g.attributes.color, sum = [0, 0, 0];
+  let weight = 0;
+  for (let i = 0; i < n.count; i++) {
+    const w = Math.max(0, n.getY(i)); weight += w;
+    sum[0] += c.getX(i) * w; sum[1] += c.getY(i) * w; sum[2] += c.getZ(i) * w;
+  }
+  return sum.map((v) => v / weight);
+}
+
+test('raw, half-made and finished goods differ in colour from above', () => {
+  for (const [a, b] of [['tigela', 'acai'], ['queijo', 'espetinho'], ['espetinho', 'queijoCoalho'], ['camaraoCru', 'empanado'], ['empanado', 'camarao'], ['camaraoCru', 'camarao']]) {
+    // the two cheeses before the grill are told apart by their shape: a block on a board and a bar on a stick
+    const d = Math.hypot(...seen(geometry[a]).map((v, i) => v - seen(geometry[b])[i]));
+    assert.ok(d > 0.08, `${a} and ${b}: ${d.toFixed(3)}`);
+  }
+});
+
+test('the bent shrimp bodies face outwards', () => {
+  for (const id of ['camaraoCru', 'empanado']) {
+    const p = geometry[id].attributes.position, ix = geometry[id].index.array;
+    let volume = 0;
+    const at = (i) => [p.getX(i), p.getY(i), p.getZ(i)];
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = at(ix[i]), b = at(ix[i + 1]), c = at(ix[i + 2]);
+      volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    assert.ok(volume > 0.002, `${id}: ${volume}`);
+  }
+});
+
+// What a painter draws, as a list of calls: enough to know that it draws, inside the field, and unlike any other.
+function drawing(paint) {
+  const log = [], note = (name) => (...args) => {
+    assert.ok(args.flat(3).every((v) => typeof v !== 'number' || Number.isFinite(v)), name);
+    log.push([name, ...args.filter((v) => typeof v !== 'object' || Array.isArray(v))]);
+    return { addColorStop() {} };
+  };
+  const g = new Proxy({}, { get: (_, k) => note(k), set: (_, k, v) => { if (typeof v === 'string') log.push([k, v]); return true; } });
+  const tools = Object.fromEntries(['pen', 'oval', 'poly', 'box', 'shine', 'heart', 'face'].map((k) => [k, (_, ...args) => note(k)(...args)]));
+  paint(g, { ...tools, INK: '#4b3027' });
+  return log;
+}
+
+test('every dish, station with a pad and helper of the beach has a picture of its own', () => {
+  const pads = Object.keys(SUMMER.unlocks).map((id) => SUMMER_STATIONS[id]?.model).filter(Boolean);
+  // the açaí pad's unlock has another name than its station
+  const wanted = [...goods, ...helpers, ...pads, 'acaiBar', 'vendor', 'palm', 'tide'];
+  for (const id of ['chairs', 'truck', 'net', 'castle', 'jaguar']) assert.ok(wanted.includes(id), id);
+  const drawn = new Map();
+  for (const id of new Set(wanted)) {
+    if (['freezer', 'opener'].includes(id)) continue;   // their pads show a dish
+    assert.ok(Object.hasOwn(BEACH_PAINT, id), `no picture of ${id}`);
+    const log = drawing(BEACH_PAINT[id]), key = JSON.stringify(log);
+    assert.ok(log.length >= 2, `${id} is a plain disc`);
+    assert.ok(!drawn.has(key), `${id} looks like ${drawn.get(key)}`);
+    drawn.set(key, id);
+  }
+});
+
+test('the sandcastle hat is its own, no heavier or higher than the others, and carries a tray above itself', () => {
+  const others = Object.keys(HAT_TOP).filter((id) => id !== 'sandcastle' && CLOTHES[id]?.slot === 'hat').map((id) => [id, clothesGeometry(id)]);
+  const g = clothesGeometry('sandcastle'), { min, max } = builtLike(g, others[0][1], Math.max(...others.map(([, o]) => triangles(o))));
+  for (const [id, o] of others) assert.notDeepEqual(g.attributes.position.array, o.attributes.position.array, id);
+  const rig = g.attributes.aRig;
+  for (let i = 0; i < rig.count; i++) assert.equal(rig.getX(i), B.head, 'moves with the head');
+  assert.ok(min.y > 1.2 && max.y - min.y > 0.3, `sits on the head: ${min.y} to ${max.y}`);
+  const pineapple = clothesGeometry('pineapple'); pineapple.computeBoundingBox();
+  assert.ok(max.y < pineapple.boundingBox.max.y, 'lower than the pineapple');
+  assert.ok(HAT_TOP.sandcastle >= max.y - 0.02 && HAT_TOP.sandcastle <= HAT_TOP.pineapple, `top ${HAT_TOP.sandcastle}, model reaches ${max.y}`);
+  clearKit();
+});
+
+test('the wardrobe has a picture of the sandcastle', () => {
+  const read = (id) => readFileSync(new URL(`../client/art/clothes/${id}.png`, import.meta.url));
+  assert.ok(!read('sandcastle').equals(read('beach')), 'still the beach hat');
+  assert.deepEqual([...read('sandcastle').subarray(1, 4)], [...Buffer.from('PNG')]);
 });
