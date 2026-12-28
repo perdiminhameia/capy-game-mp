@@ -319,6 +319,8 @@ test('castle pieces follow savings, animate alone, settle, reset, jump and toler
     const mesh = world.batches.castle.mesh; mesh.onBeforeShadow(); out.shadow = [mesh.geometry.drawRange.count, mesh.geometry.userData.casting]; mesh.onAfterShadow(); out.shadowAfter = mesh.geometry.drawRange.count;
     at(2); world.reset(); step(1 / 30); at(8); step(1 / 30); out.jump = [world.life.castleStep, world.life.castleFrom, world.batches.castlePiece.n];
     at(8); world.reset(); step(1 / 30); out.reset = [world.life.castleStep, world.batches.castlePiece.n];
+    // somebody fills it again while a piece is still rising: it gets to its place, then the next ones come
+    at(1); world.reset(); step(1 / 30); at(3); step(1 / 30); at(6); run(8); out.busy = [world.life.castleStep, world.life.castleFrom, world.batches.castlePiece.n]; run(18); out.next = [world.life.castleStep, world.life.castleFrom, world.batches.castlePiece.n]; run(26); out.after = [world.life.castleStep, world.batches.castlePiece.n];
     out.bad = []; for (const value of [undefined, NaN, -1, 1e30]) { at(0); V.pads = value === undefined ? undefined : { castle: value }; world.reset(); step(1 / 30); out.bad.push(world.life.castleStep); }
     const { castle } = await import('/world/beach-things.js'); out.build = [];
     for (let pass = 0; pass < 4; pass++) for (let n = 1; n <= 16; n++) { const t = performance.now(); world.life.castleGeometry(world.batches.castle, castle(0, n - 1, n < 9)); world.life.castleGeometry(world.batches.castlePiece, castle(n - 1, n, false, false)); if (pass) out.build.push(performance.now() - t); }
@@ -327,6 +329,7 @@ test('castle pieces follow savings, animate alone, settle, reset, jump and toler
   assert.deepEqual(errors, []); for (let n = 0; n <= 16; n++) assert.deepEqual(r.stages[n], [n, 1, 0, 1, -3, 8.2].map((v, i) => i === 5 ? Math.fround(v) : v));
   assert.equal(r.started[0], 0); assert.equal(r.started[1], 1); assert.ok(r.started[2] < -0.5 && r.started[3] < 0.1); assert.equal(r.started[4], 12);
   assert.deepEqual(r.rest, [0, 0, 1]); assert.deepEqual(r.jump, [8, 2, 1]); assert.deepEqual(r.reset, [8, 0]); assert.equal(r.finish[0], 1); assert.ok(r.finish[1] < 0.1);
+  assert.deepEqual([r.busy, r.next, r.after], [[3, 1, 1], [6, 3, 1], [6, 0]]);
   assert.equal(r.shadow[0], r.shadow[1]); assert.equal(r.shadowAfter, Infinity);
   assert.deepEqual(r.bad, [0, 0, 0, 15]); assert.ok(Math.max(...r.memory.slice(2)) - Math.min(...r.memory.slice(2)) <= 1, JSON.stringify(r.memory));
   console.log('castle step frame ms', JSON.stringify(r.times), 'geometry-only ms', JSON.stringify(r.build)); await page.close();

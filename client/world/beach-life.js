@@ -173,7 +173,9 @@ export class BeachLife {
   castleUpdate(V, dt) {
     const w = this.world, q = this.castleView, value = own(V.pads, 'castle');
     q.pads.castle = Number.isFinite(value) ? Math.max(0, value) : 0; q.unlocked = V.unlocked || EMPTY;
-    const n = own(q.unlocked, 'castle') ? 16 : padPieces(q, 'castle'), old = this.castleStep;
+    const now = own(q.unlocked, 'castle') ? 16 : padPieces(q, 'castle'), old = this.castleStep;
+    // What is still rising gets to its place first; the next pieces follow.
+    const n = !w.fresh && old >= 0 && this.castleAge < (old === 16 ? 1.5 : 0.8) ? old : now;
     if (old !== n || w.fresh) {
       const animate = old >= 0 && n > old && !w.fresh;
       this.castleFrom = animate ? old : n; this.castleAge = animate ? 0 : 2;
