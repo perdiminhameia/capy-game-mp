@@ -193,13 +193,13 @@ export class BeachLife {
     this.castleAge = Math.min(length, this.castleAge + dt);
     if (before < length && this.castleAge >= length) this.castleGeometry(w.batches.castle, castle(0, n, n < 9));
   }
-  castle(s) {
+  castle(s, dt) {
     const B = this.world.batches, length = this.castleStep === 16 ? 1.5 : 0.8;
     B.castle.push(s.x, 0, s.z);
     if (this.castleAge < length) {
       const t = this.castleAge / length, y = -1.1 * Math.pow(1 - t, 3) + Math.sin(t * Math.PI * 3) * Math.exp(-t * 5) * 0.11;
       B.castlePiece.push(s.x, y, s.z);
-    }
+    } else if (this.castleStep === 16 && Math.random() < dt * 1.6) this.world.particles.burst('glint', s.x + (Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 1.4, s.z + 0.5);
   }
 
   // ---- ending -------------------------------------------------------------------------------------------------------
