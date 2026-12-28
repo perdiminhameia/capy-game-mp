@@ -208,5 +208,6 @@ coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are D
 index.html, style.css, main.js, net.js, rooms.js, input.js, hud.js, audio.js, closet.js, wardrobe.js, keep.js. `tests/fixtures.js` has ready-made views.
 - `rooms.js`: the room list of the start screen, making and deleting rooms, and the invitation. An invitation link offers its room first.
 - "Melhorias" is orange while some upgrade is affordable, else cream; the first time on a phone, after the first steps, a hint points at it.
-- localStorage: `closet` `{shells, owned, look, seen, helped}`, `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others)
+- localStorage: `closet` `{shells, owned, look, seen, helped}`, `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others), `celebratedPlace:<place>:<room id>`,
+  `guideDone:<place>`, `guideNote:<place>:<thing>` (hints told), `beachSeen`, `visitedSummer`; other places than spring are remembered in `closet.helpedIn` (`<place>:<room id>`)
 - "Invite" opens `https://wa.me/?text=…`: the only address outside the game, and only when somebody taps it.
