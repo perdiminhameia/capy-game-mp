@@ -92,7 +92,7 @@ function load(place, saved) {
     if (paid) S.pads[id] = paid;
     if (paid === u.cost && padLimit(S, id) === u.cost || own(unlocked, id) === true) {
       S.unlocked[id] = true;
-      S.pads[id] = u.cost;
+      S.pads[id] = paid || u.cost; // what it cost then: a price that went up since was never earned
     }
   }
   let accounted = S.wallet;

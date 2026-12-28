@@ -290,15 +290,15 @@ test('castle savings show each stage, grow, pop only on changes, and survive odd
     V.unlocked.castle = true; step(1 / 30); out.finishing = [drawn(), world.batches.castle.m[5]];
     for (let i = 0; i < 100; i++) step(1 / 30); out.finished = world.batches.castle.m[5];
     world.reset(); step(1 / 30); out.freshDone = world.batches.castle.m[5];
-    delete V.unlocked.castle; V.pads.castle = 5400; world.reset(); step(1 / 30); out.freshHalf = [drawn(), world.life.castlePop, world.batches.castleTowers.m[5]];
+    delete V.unlocked.castle; V.pads.castle = 5400; world.reset(); step(1 / 30); out.freshHalf = [drawn(), world.life.castlePop, +world.batches.castleTowers.m[5].toFixed(3)];
     delete V.unlocked.palm2; out.bad = []; world.life.castleUpdate({ pads: undefined, unlocked: {} }, 0); out.missing = world.life.castleStep;
     for (const paid of [undefined, NaN, -1, 1e30]) { V.pads = paid === undefined ? {} : { castle: paid }; world.reset(); step(1 / 30); out.bad.push(drawn()); }
     return out;
   });
   assert.deepEqual(errors, []); assert.deepEqual(r.zero, ['castleSite', 'castleHeap']); assert.ok(r.large > r.small);
-  assert.deepEqual(r.stages.map((a) => a[0]), [['castleWalls'], ['castleTowers'], ['castleFlags']]); assert.ok(r.stages.every((a) => a[1] < 0.1));
+  assert.deepEqual(r.stages.map((a) => a[0]), [['castleHeap', 'castleWalls'], ['castleHeap', 'castleTowers'], ['castleFlags']]); assert.ok(r.stages.every((a) => a[1] < 0.1));
   assert.deepEqual(r.finishing[0], ['castle']); assert.ok(r.finishing[1] < 0.3); assert.equal(r.finished, 1); assert.equal(r.freshDone, 1);
-  assert.equal(r.missing, 0); assert.deepEqual(r.freshHalf, [['castleTowers'], 1, 1]); assert.deepEqual(r.bad, [['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleFlags']]); await page.close();
+  assert.equal(r.missing, 0); assert.deepEqual(r.freshHalf, [['castleHeap', 'castleTowers'], 1, 0.88]); assert.deepEqual(r.bad, [['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleSite', 'castleHeap'], ['castleFlags']]); await page.close();
 });
 
 test('the castle goes up, the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {

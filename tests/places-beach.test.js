@@ -209,7 +209,9 @@ test('coins go into the castle up to that share and no further, come not out aga
 test('what was in the castle before stays: above the share it waits, and one that is finished is finished', () => {
   const S = quiet({ unlocked: { palm2: true, tideB: true }, pads: { castle: 9000 }, wallet: 500 }); add(S, 'p1', unlocks.castle.pad);
   assert.equal(S.pads.castle, 9000); assert.equal(pours(S), 0); assert.equal(S.wallet, 500);
-  assert.equal(room({ unlocked: allBut(), pads: { castle: 10500 } }).done, true, 'paid at the old price');
+  const paid = Object.fromEntries(Object.entries(unlocks).map(([id, u]) => [id, u.cost])), old = { unlocked: allBut(), pads: { ...paid, castle: 10500 }, wallet: 25, earned: sum(paid) - 21000 + 25 };
+  const O = room(old); assert.deepEqual([O.done, O.wallet, O.earned, coins(O), O.pads.castle], [true, 25, old.earned, old.earned, 10500], 'paid at the old price, and not a coin more');
+  assert.deepEqual(step(O, 1).filter((e) => e.e === 'done'), []);
   // Somebody paid everything although something is missing: it is finished with the last thing.
   const T = quiet({ unlocked: allBut('castle', 'net'), pads: { castle: 31500 }, wallet: 10 }); assert.equal(T.done, false); add(T, 'p1', unlocks.castle.pad);
   assert.equal(pours(T), 0); assert.equal(T.done, false); T.unlocked.net = T.unlocked.caramela = true; const ev = step(T, 2); assert.equal(T.done, true); assert.equal(T.wallet, 10); assert.equal(ev.filter((e) => e.e === 'done').length, 1);
