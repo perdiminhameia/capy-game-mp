@@ -1,12 +1,16 @@
 // The wardrobe sheet: trying on, buying and wearing. While it is open the camera comes close (World.closeUp) and the local player shows
 // `look`: what is worn, or what is being tried on, which only this phone sees.
+import { PLACES } from '/shared/config.js';
 import { CLOTHES, DREAM, SLOTS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
+import { placeWithArticle } from './rooms.js';
 
 const $ = (id) => document.getElementById(id);
 const TABS = { hat: 'Chapéus', shirt: 'Roupas', shoes: 'Calçados' };
 const amount = (n) => n.toLocaleString('pt-BR');
 const picture = (id) => `/art/clothes/${id}.png`;
+// How a prize is won: by finishing the place that gives it.
+const howToWin = (id) => `Terminem ${placeWithArticle(Object.keys(PLACES).find((place) => PLACES[place].prize === id))} para ganhar`;
 
 export class Wardrobe {
   constructor(closet) {
@@ -89,7 +93,7 @@ export class Wardrobe {
       const state = worn ? 'Usando' : owned ? 'É seu' : item.prize ? 'Prêmio' : amount(item.price);
       label.innerHTML = owned || item.prize ? '' : icon('shell');
       label.append(state);
-      card.setAttribute('aria-label', `${item.name}: ${owned || item.prize ? state : `${state} conchinhas`}`);
+      card.setAttribute('aria-label', `${item.name}: ${owned ? state : item.prize ? `${state}. ${howToWin(id)}` : `${state} conchinhas`}`);
       card.setAttribute('aria-pressed', worn);
     }
     const item = trying && CLOTHES[trying], button = $('closetAction'), missing = item && !item.prize ? item.price - closet.shells : 0;
@@ -100,6 +104,6 @@ export class Wardrobe {
     if (!item) return;
     button.disabled = !!item.prize || missing > 0;
     button.innerHTML = item.prize || missing > 0 ? '' : icon('shell');
-    button.append(item.prize ? 'Terminem a Primavera para ganhar' : missing > 0 ? `Faltam ${amount(missing)} conchinhas` : `Comprar por ${amount(item.price)}`);
+    button.append(item.prize ? howToWin(trying) : missing > 0 ? `Faltam ${amount(missing)} conchinhas` : `Comprar por ${amount(item.price)}`);
   }
 }

@@ -1,11 +1,14 @@
 import { placeOf } from '/shared/config.js';
 
+const FIREWORKS = [0.3, 2.2, 4.0, 6.4, 8.8, 11.6, 14.4, 17];   // seconds after the beach's ending
+
 export class Audio {
   constructor() {
     this.muted = localStorage.getItem('muted') === '1';
     this.last = {};
     this.place = 'spring';
     this.lastCall = -Infinity;
+    this.later = [];
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend().catch(() => {});
@@ -30,6 +33,8 @@ export class Audio {
     this.place = place;
     this.last = {};
     this.streak = this.streakAt = 0;
+    this.later.forEach(clearTimeout); // the party stays at the place where it was
+    this.later = [];
     if (!this.ctx) return;
     try { this.noise?.stop(); } catch { /* The first context may never have started. */ }
     this.noise = null;
@@ -87,11 +92,11 @@ export class Audio {
     }
     return this.muted;
   }
-  tone(frequency = 440, duration = 0.12, volume = 0.035, delay = 0) {
+  tone(frequency = 440, duration = 0.12, volume = 0.035, delay = 0, type = 'sine') {
     if (!this.playing || !this.effects) return;
     const c = this.ctx, time = c.currentTime + delay;
     const oscillator = c.createOscillator(), gain = c.createGain();
-    oscillator.type = 'sine';
+    oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, time);
     gain.gain.setValueAtTime(0.0001, time);
     gain.gain.exponentialRampToValueAtTime(volume, time + 0.01);
@@ -100,10 +105,66 @@ export class Audio {
     oscillator.start(time);
     oscillator.stop(time + duration + 0.01);
   }
-  events(events, pid) {
+  // A breath of noise through a filter that may slide: sizzling and fireworks. `crackle`: single sparks instead of a smooth hiss.
+  hiss(duration, volume, { type = 'highpass', from = 3000, to = from, crackle = false, delay = 0, attack = 0.02 } = {}) {
+    if (!this.playing || !this.effects) return;
+    const c = this.ctx, time = c.currentTime + delay, kind = crackle ? 'sparks' : 'smooth';
+    this.noises ||= {};
+    if (!this.noises[kind]) {
+      const buffer = this.noises[kind] = c.createBuffer(1, c.sampleRate, c.sampleRate), samples = buffer.getChannelData(0);
+      for (let i = 0, spark = 0; i < samples.length; i++) {
+        spark = Math.random() < 0.0012 ? 1 : spark * 0.992;
+        samples[i] = (Math.random() * 2 - 1) * (crackle ? 0.25 + 2 * spark : 1);
+      }
+    }
+    const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+    source.buffer = this.noises[kind];
+    source.loop = true;
+    filter.type = type;
+    filter.frequency.setValueAtTime(from, time);
+    filter.frequency.exponentialRampToValueAtTime(to, time + duration);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(volume, time + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    source.connect(filter).connect(gain).connect(this.effects);
+    source.start(time, Math.random() * 0.5);
+    source.stop(time + duration + 0.01);
+  }
+  // The truck's friendly "fom fom", softer from far away.
+  honk(distance) {
+    const volume = 0.03 * Math.max(0.2, 1 / (1 + (distance / 12) ** 2));
+    for (const delay of [0, 0.26]) {
+      this.tone(311, 0.2, volume, delay, 'triangle');
+      this.tone(392, 0.2, volume * 0.7, delay, 'triangle');
+    }
+  }
+  sizzle() { this.hiss(0.9, 0.012, { from: 3800, crackle: true, attack: 0.08 }); }
+  // Soft rockets while the sky is lit: a whoosh going up and a little sparkle.
+  fireworks() {
+    this.later.forEach(clearTimeout);
+    this.later = FIREWORKS.map((at, i) => setTimeout(() => {
+      this.hiss(0.8, 0.02, { type: 'bandpass', from: 350, to: 2200, attack: 0.5 });
+      this.hiss(0.7, 0.012, { from: 2500, crackle: true, delay: 0.85 });
+      this.tone([1047, 1319, 1175, 1568][i % 4], 0.5, 0.007, 0.85);
+    }, at * 1000));
+  }
+  // What has a sound of its own. `me`: where the local player stands.
+  special(event, me) {
+    const sound = event.e === 'honk' ? 'honk' : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
+      : event.e === 'done' && this.place === 'summer' ? 'fireworks' : null;
+    if (!sound) return false;
+    const now = performance.now();
+    if (now - (this.last[sound] || -Infinity) >= 900) {
+      this.last[sound] = now;
+      this[sound](sound === 'honk' && me ? Math.hypot(me.x - event.x, me.z - event.z) || 0 : 0);
+    }
+    return true;
+  }
+  events(events, pid, me) {
     // Handle local events first so a simultaneous helper cannot suppress them.
     const ordered = [...events].sort((a, b) => Number(b.pid === pid) - Number(a.pid === pid));
     for (const event of ordered) {
+      if (this.special(event, me)) continue;
       const now = performance.now();
       const local = event.pid === pid;
       const key = `${event.e}:${local ? 'local' : 'other'}`;

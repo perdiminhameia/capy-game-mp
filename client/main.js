@@ -1,4 +1,4 @@
-import { COLORS, FIRST_ROOM_NAME } from "/shared/config.js";
+import { COLORS, FIRST_ROOM_NAME, PLACES } from "/shared/config.js";
 import { Predictor } from "./predict.js";
 import { World } from "./world.js";
 import { Input } from "./input.js";
@@ -12,7 +12,7 @@ import { PublicRooms } from "./public-rooms.js";
 import { Closet } from "./closet.js";
 import { Wardrobe } from "./wardrobe.js";
 import { keepSafe, restore, whenRestored } from "./keep.js";
-import { PRIZE } from "/shared/wardrobe.js";
+import { CLOTHES } from "/shared/wardrobe.js";
 const publicMode = document.documentElement.dataset.mode === "public";
 if (publicMode) document.getElementById("name").required = false;
 try { localStorage.getItem("id"); localStorage.setItem("storageCheck", "1"); localStorage.removeItem("storageCheck"); } catch {
@@ -80,19 +80,22 @@ closet.changed = () => {
   if (told !== JSON.stringify(look)) net.send({ t: "wear", look });
 };
 whenRestored(() => { remember(); rooms.restored?.(); closet.load(); closet.changed(); });
-// Shells and the prize count as soon as they are heard of, whatever becomes of the picture. The server offers a payment until it hears
-// that it arrived; the prize also waits for those who helped and were away at the end.
-function receive(S, events = [], previousEnding = false) {
+// Shells and the prizes count as soon as they are heard of, whatever becomes of the picture. The server offers a payment until it hears
+// that it arrived; a place's prize also waits for those who helped there and were away at the end.
+function receive(S, events = [], endedBefore = null) {
   const pay = S.players[pid]?.pay, room = currentRoom?.id, place = placeId(S);
   if (Array.isArray(pay) && pay.length) {
     const amount = closet.collect(pay, room, place);
     if (amount) hud.paid(amount);
     net.send({ t: "got", n: pay.map((p) => p.n) });
   }
-  const ending = place === "spring" && events.some((event) => event.e === "done");
-  if ((ending || previousEnding || finishedIn(S, "spring") && closet.helped.includes(room)) && closet.give(PRIZE) && !ending && !previousEnding) {
-    hud.toast("Vocês terminaram! Seu Chapéu de praia está no guarda-roupa");
+  const ended = events.some((event) => event.e === "done") ? place : null, late = [];
+  for (const [id, { prize }] of Object.entries(PLACES)) {
+    const now = id === ended || id === endedBefore;
+    const helped = id === "spring" ? closet.helped.includes(room) : closet.helpedIn.includes(`${id}:${room}`);
+    if ((now || helped && finishedIn(S, id)) && closet.give(prize) && !now) late.push(CLOTHES[prize].name);
   }
+  if (late.length) hud.toast(late.length > 1 ? "Vocês terminaram! Os chapéus novos estão no guarda-roupa" : `Vocês terminaram! Seu ${late[0]} está no guarda-roupa`);
 }
 function nameOf(id, before = latest) {
   return latest?.players[id]?.name || before?.players[id]?.name;
@@ -104,7 +107,7 @@ function showTravel() {
   if (!latest) return;
   const waiting = !connected || now < travelWait;
   showPlaces(latest, askToTravel, waiting);
-  $("goBeach").disabled = waiting || !!latest.trip;
+  $("goBeach").disabled = $("goSpring").disabled = waiting || !!latest.trip;
 }
 function waitToTravel(ms, stay = false) {
   clearTimeout(travelTimer);
@@ -122,6 +125,7 @@ function askToTravel(to) {
   waitToTravel(1800); // suppress a double tap, but let people try again if the request was refused
 }
 $("goBeach").onclick = () => askToTravel("summer");
+$("goSpring").onclick = () => askToTravel("spring");
 $("stay").onclick = () => {
   if (!connected || !latest?.trip || performance.now() < stayWait) return;
   net.send({ t: "stay" });
@@ -247,6 +251,7 @@ function startGame({ room = null, code = null } = {}) {
     hud = new HUD(send, audio);
     hudBuilt = true;
     hud.showShells(closet.shells);
+    hud.onParty = () => wardrobe.close();
     $("room").onclick = () => {
       if (!currentRoom || !latest) return;
       if (canTravel(latest, "summer")) hud.sawBeach();
@@ -304,9 +309,9 @@ function startGame({ room = null, code = null } = {}) {
         const at = events.findIndex((e) => e.e === "arrive" && e.place === place);
         // One server batch can straddle the crossing; only its destination's events follow the reset.
         const arrival = at < 0 ? [{ e: "arrive", place }] : events.slice(at);
-        const springEnding = placeId(before) === "spring" && at > 0 && events.slice(0, at).some((e) => e.e === "done");
+        const endedBefore = at > 0 && events.slice(0, at).some((e) => e.e === "done") ? placeId(before) : null;
         resetScene(m.S, arrival);
-        receive(m.S, arrival, springEnding);
+        receive(m.S, arrival, endedBefore);
       } else {
         receive(m.S, events);
         interp.push(m.S, events);
@@ -363,7 +368,7 @@ function frame(now) {
   // A fault in drawing one frame must not end the game loop's work for the interface.
   try {
     if (events.length) {
-      audio.events(events, pid);
+      audio.events(events, pid, V.players[pid]);
       world.events(events, V);
     }
     world.render(V, dt);
