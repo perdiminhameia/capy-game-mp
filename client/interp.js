@@ -107,6 +107,10 @@ export class Interpolator {
     const t = Math.max(0, Math.min(1, (this.play - a.at) / (b.at - a.at)));
     const V = { ...a.S, players: {} };
     for (const id in a.S.players) V.players[id] = between(a.S.players[id], b.S.players[id], t);
+    if (a.S.movers) {
+      V.movers = {};
+      for (const id in a.S.movers) V.movers[id] = between(a.S.movers[id], b.S.movers?.[id], t);
+    }
     for (const key of ['helpers', 'guests']) {
       const next = new Map(b.S[key].map((entity) => [entity.id, entity]));
       V[key] = a.S[key].map((entity) => between(entity, next.get(entity.id), t));
