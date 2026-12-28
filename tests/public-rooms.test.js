@@ -777,10 +777,11 @@ test('shutting down in the middle of loads, makings, removals and saves ends wit
 });
 
 test('many players coming, going, buying and being thrown out at random: every coin is accounted for', async (t) => {
+  let trouble = 0.3; // how many writes of a save fail
   const { port, dataDir, srv, game } = await start(t, { retrySaveMs: 15, limits: { joins: { burst: 1e6, perSecond: 1 }, messages: { burst: 1e6, perSecond: 1 } },
     fs: hookedFs(async (name, file) => {
       await sleep(Math.random() * 4);
-      if (name === 'writeFile' && file.includes('save.json') && Math.random() < 0.3) throw failure('EIO', file);
+      if (name === 'writeFile' && file.includes('save.json') && Math.random() < trouble) throw failure('EIO', file);
     }) });
   const ids = [];
   while (ids.length < 3) {
@@ -809,6 +810,7 @@ test('many players coming, going, buying and being thrown out at random: every c
     for (const id of ids) if (await saved(dataDir, id).catch(() => 100) !== 100 - 10 * bought[id]) return false;
     return true;
   }, `all saved: ${JSON.stringify(bought)}`);
+  trouble = 0; // three tries at the end fail together now and then, and close() rightly says so
   await srv.close();
 });
 
