@@ -97,3 +97,5 @@ Off, nothing below exists: no list, no owners on disk, the pages as before. On, 
 - An open room everybody has left locks itself after 60 s (so that a lost connection does not lock it) and after a restart. Meanwhile it is not listed and takes no visitors.
 - Who made the room gets into a full one: the visitor who came last has to go (`err full`).
 - `client/privacidade.html`: parts between `<!--open-->` or `<!--closed-->` and `<!--/-->` are only shown with, or without, open rooms.
+
+Static assets on the public start page use `/v/<release-hash>/` addresses. The hash covers the names and contents of the client and shared files at server start; current assets are immutable for a year, older hashes serve the current file with revalidation. Unversioned paths still revalidate. HTML and service endpoints are not available under the version prefix. The start page preloads its static module graph. Runtime wardrobe pictures remain unversioned.

@@ -35,6 +35,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
@@ -208,7 +209,7 @@ export async function createGameServer(options = {}) {
   if (!sim || typeof sim.createState !== 'function') {
     throw new Error('createGameServer requires a sim with createState()');
   }
-  const site = await options.openSite?.({ dataDir, clientDir, sim, now, mono, fsp, createLog });
+  const site = await options.openSite?.({ dataDir, clientDir, sharedDir, sim, now, mono, fsp, createLog });
   const rooms = site?.rooms ?? await createRooms({ dataDir, sim, now, mono, fsp, createLog });
   let shuttingDown = false;
 
@@ -247,6 +248,20 @@ export async function createGameServer(options = {}) {
       return;
     }
 
+    let cacheControl = 'no-cache';
+    let versioned = false;
+    if (site?.version && decoded.startsWith('/v/')) {
+      const match = /^\/v\/([a-f0-9]+)(\/.*)$/.exec(decoded);
+      if (!match || match[2] === '/' || match[2].includes('//') || /\.html?$/i.test(match[2]) || /^\/(?:api|admin|healthz|ws)(?:\/|$)/.test(match[2])) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Página não encontrada');
+        return;
+      }
+      versioned = true;
+      decoded = match[2];
+      if (match[1] === site.version) cacheControl = 'public, max-age=31536000, immutable';
+    }
+
     let root;
     let rel;
     if (decoded === '/') {
@@ -262,7 +277,7 @@ export async function createGameServer(options = {}) {
       }
     } else {
       root = clientDir;
-      rel = site?.paths[decoded] ?? decoded;
+      rel = (versioned ? undefined : site?.paths[decoded]) ?? decoded;
       if (rel.endsWith('/')) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Página não encontrada');
@@ -295,7 +310,7 @@ export async function createGameServer(options = {}) {
     const etag = `"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
     const edit = root === clientDir ? site?.pages[path.relative(clientDir, abs)] : undefined;
     if (req.headers['if-none-match'] === etag) {
-      res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl });
       res.end();
       return;
     }
@@ -330,7 +345,7 @@ export async function createGameServer(options = {}) {
 
     const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': cacheControl,
       ETag: entry.etag,
       'Content-Length': body.length,
       ...entry.headers,

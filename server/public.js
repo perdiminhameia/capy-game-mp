@@ -1,6 +1,7 @@
 // The public server (docs/PUBLIC.md): the same game on the internet, with private rooms, limits and nothing typed by anybody.
 // `node server/public.js` starts it from the environment; tests use createPublicServer().
 import net from 'node:net';
+import { assets } from './assets.js';
 import path from 'node:path';
 import fsPromises from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
@@ -74,7 +75,8 @@ export async function createPublicServer(options) {
   // What the others in a room get to know of a player's id. The key is new at every start, so nobody can try ids out at home.
   const hashOf = (id) => createHmac('sha256', youKey).update(id).digest('hex').slice(0, 24);
 
-  async function openSite({ clientDir, sim, now, mono, fsp, createLog }) {
+  async function openSite({ clientDir, sharedDir, sim, now, mono, fsp, createLog }) {
+    const { version, modules } = await assets(clientDir, sharedDir, fsp);
     await prepareDataDir(dataDir, fsp);
     const table = { ...LIMITS, ...options.limits };
     const log = createLog(null);
@@ -107,7 +109,17 @@ export async function createPublicServer(options) {
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     };
     function startPage(html) {
-      const text = html.replace(HTML, `<html lang="pt-BR" data-mode="public"${openRooms ? ' data-open-rooms="on"' : ''}>`);
+      let text = html.replace(HTML, `<html lang="pt-BR" data-mode="public"${openRooms ? ' data-open-rooms="on"' : ''}>`);
+      const base = `/v/${version}`;
+      text = text.replace(/(href|src)="\/(icon\.png|style\.css|art\/[^"]+|main\.js)"/g, (_, attr, file) => `${attr}="${base}/${file}"`);
+      text = text.replace(/<script type="importmap">([\s\S]*?)<\/script>/, (_, json) => {
+        const map = JSON.parse(json);
+        for (const key of Object.keys(map.imports)) map.imports[key] = base + map.imports[key];
+        map.imports['/shared/'] = base + '/shared/';
+        return `<script type="importmap">${JSON.stringify(map)}</script>`;
+      });
+      const preload = modules.map((url) => `<link rel="modulepreload" href="${base}${url}">`).join('\n');
+      text = text.replace('</script>', `</script>\n${preload}`);
       const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(text)?.[1];
       const script = map === undefined ? '' : `sha256-${createHash('sha256').update(map).digest('base64')}`;
       return { text, headers: { 'Content-Security-Policy': contentPolicy(origin, script) } };
@@ -247,7 +259,7 @@ export async function createPublicServer(options) {
     }
 
     return {
-      rooms, request, refuseSocket, rawAnswer, connected, mayTalk, join,
+      rooms, request, refuseSocket, rawAnswer, connected, mayTalk, join, version,
       playerNames: PLAYER_NAMES,
       paths: { '/privacidade': '/privacidade.html' },
       pages: { 'index.html': startPage, 'privacidade.html': privacyPage },
