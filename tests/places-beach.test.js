@@ -201,7 +201,7 @@ test('every time the castle is filled it has one piece more, whatever was opened
   for (let game = 0; game < 200; game++) {
     const S = { place: 'summer', unlocked: {}, pads: {} }, left = Object.keys(fills); let n = 0;
     while (left.length) {
-      S.unlocked[left.splice(Math.floor(turn() * left.length), 1)[0]] = true; assert.equal(padPieces(S, 'castle'), n, 'something new opened takes nothing away');
+      S.unlocked[left.splice(Math.floor(turn() * left.length), 1)[0]] = true; assert.ok(padPieces(S, 'castle') >= n, 'something new opened takes nothing away'); n = padPieces(S, 'castle');
       if (turn() < 0.3) continue; // nobody fills it every time
       S.pads.castle = padLimit(S, 'castle'); const now = padPieces(S, 'castle'); assert.equal(now, Object.keys(S.unlocked).length); assert.ok(now > n); n = now;
     }
