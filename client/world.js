@@ -395,7 +395,7 @@ export class World {
   pushing(a, at, dt) { a.push += ((at && this.life?.pushes(a.x, a.z, at === 'foot') ? 1 : 0) - a.push) * (this.fresh ? 1 : 1 - Math.exp(-dt * 10)); }
   drawPlayer(V, id, q, dt) {
     const a = this.actor(this.players, id, q, capyTop(q), dt); if (!a || !this.sees(a.x, a.z, 1.2) || (id !== this.pid && this.inTheWay(a.x, a.z))) return;
-    this.pushing(a, !q.moving && !(q.carry && q.carry.length), dt);
+    this.pushing(a, (!q.moving || Math.hypot(a.vx, a.vz) < 0.15) && !(q.carry && q.carry.length), dt);   // a thumb against the chairs stands still too
     const carry = q.carry || NOTHING, emote = emoteOf(V, q), hop = emote === 'laugh' ? Math.abs(Math.sin(this.time * 11)) * 0.09 : 0;
     const joy = emote === 'laugh' || emote === 'heart' ? 1 : 0; this.drawWalker(a, this.batches.capy, 1, own(TINT, q.color) || TINT.caramel, -0.1, joy); this.drawClothes(a, q, joy, dt); a.y += hop;
     if (id === this.pid) { const s = 1.5 + Math.sin(this.time * 3) * 0.05; this.onGround.push(this.atlas.at.marker, a.x, 0.075, a.z, 0, 0, s, s, null, 0.85); }
