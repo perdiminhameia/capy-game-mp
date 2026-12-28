@@ -1,3 +1,4 @@
+// What the public start page is made of (docs/PUBLIC.md, HTTP): one hash over all files, and every module that main.js needs.
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -19,6 +20,7 @@ export async function assets(clientDir, sharedDir, fs) {
   await walk(clientDir, '');
   await walk(sharedDir, 'shared/');
   const version = hash.digest('hex').slice(0, 16);
+  // Follows static imports by looking at the text; one it misses is still loaded, only later.
   const modules = new Set();
   function visit(url) {
     if (modules.has(url) || !files.has(url)) return;

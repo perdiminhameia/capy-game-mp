@@ -29,6 +29,10 @@ SIGTERM saves everything and exits, as at home.
 - `/api/keep` as at home, with `Secure` on the cookie.
 - `GET /api/rooms` and `/api/rooms/<id>/delete` → 404. Players cannot delete rooms.
 - Same checks for POSTs as at home (JSON, 1 KB, Origin). Any request over the limit: 429 `{error:'wait', seconds}`.
+- `/v/<hash>/<path>` is the file of `/<path>` (`/v/<hash>/shared/…` for `shared/`), never a page or one of the paths above. The hash covers names and contents of all client and shared files
+  at the start (`server/assets.js`), so with the current one phones may keep the file for a year (`immutable`); with any other they get the current file and ask again. The start page uses these addresses
+  for everything it loads, sends the modules' own imports there with its import map, and names all modules at once (`modulepreload`). Every module must have exactly one address. The wardrobe's
+  pictures still come from `/art/clothes/`, and all unversioned addresses go on working (`no-cache`).
 - Every answer has: `Content-Security-Policy` (only own content, no framing; the import map allowed by its hash, computed from the served page), `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, `Permissions-Policy` without camera, microphone and location.
 
@@ -97,5 +101,3 @@ Off, nothing below exists: no list, no owners on disk, the pages as before. On, 
 - An open room everybody has left locks itself after 60 s (so that a lost connection does not lock it) and after a restart. Meanwhile it is not listed and takes no visitors.
 - Who made the room gets into a full one: the visitor who came last has to go (`err full`).
 - `client/privacidade.html`: parts between `<!--open-->` or `<!--closed-->` and `<!--/-->` are only shown with, or without, open rooms.
-
-Static assets on the public start page use `/v/<release-hash>/` addresses. The hash covers the names and contents of the client and shared files at server start; current assets are immutable for a year, older hashes serve the current file with revalidation. Unversioned paths still revalidate. HTML and service endpoints are not available under the version prefix. The start page preloads its static module graph. Runtime wardrobe pictures remain unversioned.

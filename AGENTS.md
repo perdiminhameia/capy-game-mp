@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 509 tests, 0 skipped, about 90 s, more on a busy computer)
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 522 tests, 0 skipped, about 90 s, more on a busy computer)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players (`--place summer`: the beach)
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art, also the wardrobe's pictures: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
@@ -16,7 +16,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 - `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `patch.js` what changed between two views, `sim.js` the simulation (server only)
 - `server/`: `app.js` HTTP files, the rooms API and WebSocket; `rooms.js` the list of rooms, making, deleting and codes; `room.js` one
   room: its loop, players and saving; `files.js` patient reads and folder syncs; `server.js` the command line entry
-- The public server (`docs/PUBLIC.md`): `server/public.js` start, pages, API and socket rules; `public-rooms.js` a room's life cycle; `limits.js`; `admin.js`,
+- The public server (`docs/PUBLIC.md`): `server/public.js` start, pages, API and socket rules; `public-rooms.js` a room's life cycle; `limits.js`; `assets.js` addresses that phones may keep; `admin.js`,
   `admin.html`, `admin-page.js`, `usage.js` the owner's page; `client/public-rooms.js` its start screen; `deploy/` its server: `setup.sh`, `update.sh`, backups
 - `client/`: `main.js` ties it together; `net.js` connection; `interp.js` playback of snapshots on the simulation's
   clock, 150 ms in the past; `predict.js` the local player; `rooms.js` the start screen's rooms and invitations; `hud.js`, `input.js`, `audio.js`, `icons.js`; `closet.js` this person's shells and clothes, `wardrobe.js` their screen, `keep.js` the safety copy; `world.js` and

@@ -1,7 +1,6 @@
 // The public server (docs/PUBLIC.md): the same game on the internet, with private rooms, limits and nothing typed by anybody.
 // `node server/public.js` starts it from the environment; tests use createPublicServer().
 import net from 'node:net';
-import { assets } from './assets.js';
 import path from 'node:path';
 import fsPromises from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
@@ -12,6 +11,7 @@ import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import * as realSim from '../shared/sim.js';
 import { ID_RE, KEEP_PATH, handleKeep, createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
 import { roomPlace, sendJson } from './room.js';
+import { assets } from './assets.js';
 import { readPatiently } from './files.js';
 import { LIMITS, clientAddress, createLimits } from './limits.js';
 import { createPublicRooms, withoutIds } from './public-rooms.js';
@@ -76,7 +76,6 @@ export async function createPublicServer(options) {
   const hashOf = (id) => createHmac('sha256', youKey).update(id).digest('hex').slice(0, 24);
 
   async function openSite({ clientDir, sharedDir, sim, now, mono, fsp, createLog }) {
-    const { version, modules } = await assets(clientDir, sharedDir, fsp);
     await prepareDataDir(dataDir, fsp);
     const table = { ...LIMITS, ...options.limits };
     const log = createLog(null);
@@ -85,6 +84,7 @@ export async function createPublicServer(options) {
       dataDir, sim, now, mono, fsp, createLog, maxOnline, maxRooms: table.rooms,
       openRooms, openGraceMs: options.openGraceMs, tidyEveryMs: options.tidyEveryMs, retrySaveMs: options.retrySaveMs,
     });
+    const { version, modules } = await assets(clientDir, sharedDir, fsp); // trouble with the rooms is told first
     const startedAt = now();
     game = {
       status: () => ({ ...rooms.status(), sockets: limits.sockets, startedAt }),
