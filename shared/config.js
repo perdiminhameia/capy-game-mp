@@ -1,6 +1,6 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-export const PROTOCOL = 4;                    // raise it when pages opened before an update must reload
+export const PROTOCOL = 5;                    // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;

@@ -1,5 +1,6 @@
 import { PLAYER_NAMES, ROOM_NAMES } from '/shared/names.js';
 import { Rooms } from './rooms.js';
+import { keepSafe } from './keep.js';
 
 const $ = id => document.getElementById(id);
 const LOOKUP_FAILED = 'Não consegui procurar as salas. Tentando de novo…';
@@ -45,7 +46,7 @@ export class PublicRooms {
       return Array.isArray(rooms) ? rooms.filter(r => validId(r.id) && typeof r.name === 'string').slice(0, 8) : [];
     } catch { return []; }
   }
-  save() { localStorage.setItem('myRooms', JSON.stringify(this.list)); }
+  save() { localStorage.setItem('myRooms', JSON.stringify(this.list)); keepSafe(); }
   remember(room, entered = true) {
     if (!validId(room.id)) return;
     this.list = [{ id: room.id, name: room.name }, ...this.read().filter(r => r.id !== room.id)].slice(0, 8);

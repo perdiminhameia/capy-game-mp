@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ITEMS, UNLOCKS, UPGRADES, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.js';
+import { CLOTHES } from '../shared/wardrobe.js';
 
 const read = (file) => readFile(new URL('../' + file, import.meta.url), 'utf8');
 const ENGLISH = /\b(the|is|are|was|your|you|to|of|and|with|this|that|it|its|again|please|wait|try|enter|play|keep|make|new|delete|cancel|close|open|locked|full|leave|copy|copied|invite|reload|loading|unlocked|upgraded|upgrades?|throw|away|items|orange|juice|egg|tree|pool|hens?|monkey|waiter|cashier|picker|more|golden|bigger|faster|carry|everyone|everything|helpers?|joined|left|here|couldn't|didn't|can't|isn't|coins?|name|rooms?|guest|drag|pick|bring|collect|stand|server|save|file|start(ed|ing)?|stopped|running|failed|could|not)\b/i;
@@ -25,7 +26,7 @@ test('the check itself notices English and lets Portuguese and names pass', () =
 });
 
 test('names and descriptions in the game are Portuguese', () => {
-  const texts = [FIRST_ROOM_NAME, ...Object.values({ ...ITEMS, ...UNLOCKS, ...UPGRADES }).flatMap((x) => [x.name, x.about || '']), ...Object.values(ITEMS).map((x) => x.name)];
+  const texts = [FIRST_ROOM_NAME, ...Object.values({ ...ITEMS, ...UNLOCKS, ...UPGRADES }).flatMap((x) => [x.name, x.about || '']), ...Object.values(ITEMS).map((x) => x.name), ...Object.values(CLOTHES).map((x) => x.name)];
   assert.deepEqual(english(texts), []);
 });
 
@@ -40,7 +41,7 @@ test('the page is Portuguese, also for screen readers', async () => {
 });
 
 test('messages in the client code are Portuguese', async () => {
-  for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js', 'client/public-rooms.js', 'client/privacidade.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
+  for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js', 'client/public-rooms.js', 'client/privacidade.js', 'client/wardrobe.js', 'client/closet.js', 'client/keep.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
   assert.ok(sentences(await read('client/rooms.js')).length > 25);
 });
 

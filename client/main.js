@@ -8,15 +8,21 @@ import { HUD } from "./hud.js";
 import { Audio } from "./audio.js";
 import { Rooms } from "./rooms.js";
 import { PublicRooms } from "./public-rooms.js";
+import { Closet } from "./closet.js";
+import { Wardrobe } from "./wardrobe.js";
+import { keepSafe, restore, whenRestored } from "./keep.js";
+import { PRIZE } from "/shared/wardrobe.js";
 const publicMode = document.documentElement.dataset.mode === "public";
 if (publicMode) {
   document.getElementById("name").required = false;
   try { localStorage.getItem("id"); localStorage.setItem("storageCheck", "1"); localStorage.removeItem("storageCheck"); } catch {
     const data = new Map();
-    Object.defineProperty(window, "localStorage", { value: { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) } });
+    Object.defineProperty(window, "localStorage", { value: { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k), key: i => [...data.keys()][i] ?? null, get length() { return data.size; } } });
   }
 }
 document.getElementById("reload").onclick = () => location.reload();
+let early = false; // tapped before the page was ready: remembered until it is
+document.getElementById("join").onsubmit = (e) => { e.preventDefault(); early = true; };
 const $ = (id) => document.getElementById(id), audio = new Audio();
 let color = localStorage.getItem("color");
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -45,6 +51,29 @@ function drawColors() {
   }
 }
 drawColors();
+// A storage that was erased is filled again before anybody else reads it.
+const drawn = color;
+await restore();
+if (color === drawn && COLORS.includes(localStorage.getItem("color"))) color = localStorage.getItem("color");
+$("name").value ||= localStorage.getItem("name") || "";
+drawColors();
+const closet = new Closet(), wardrobe = new Wardrobe(closet);
+closet.changed = () => {
+  hud?.showShells(closet.shells);
+  wardrobe.draw();
+  if (!net) return;
+  const told = JSON.stringify(net.join.look), look = { ...closet.look };
+  net.join.look = look; // also for the next connection
+  if (told !== JSON.stringify(look)) net.send({ t: "wear", look });
+};
+whenRestored(() => { closet.load(); closet.changed(); });
+// Shells count as soon as they are heard of, whatever becomes of the picture; the snapshot being shown brings the news of it.
+function earn(events) {
+  for (const event of events || []) {
+    if (event.e === "shells" && Array.isArray(event.pids) && event.pids.includes(pid)) closet.earn(event.amount);
+    if (event.e === "done") closet.give(PRIZE);
+  }
+}
 function error(title, text) {
   $("errorTitle").textContent = title;
   $("errorText").textContent = text;
@@ -67,6 +96,7 @@ function returnToStart(err) {
   latest = null;
   input.enabled = false;
   $("reconnecting").hidden = true;
+  wardrobe.close();
   for (const id of ["game", "sheet", "roomSheet", "celebration"]) $(id).hidden = true;
   $("start").hidden = false;
   rooms.showJoinError(err);
@@ -91,6 +121,7 @@ function startGame({ room = null, code = null } = {}) {
     id = Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
     localStorage.setItem("id", id);
   }
+  keepSafe();
   // Built once per page and reused: welcome resets the world, and the HUD
   // appends its buttons and rows only in its constructor.
   if (!worldBuilt) {
@@ -105,6 +136,7 @@ function startGame({ room = null, code = null } = {}) {
   if (!hudBuilt) {
     hud = new HUD((m) => net?.send(m), audio);
     hudBuilt = true;
+    hud.showShells(closet.shells);
     $("room").onclick = () => {
       if (currentRoom && latest) rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players || {}), onLeave: () => location.reload() });
     };
@@ -114,7 +146,7 @@ function startGame({ room = null, code = null } = {}) {
   $("start").hidden = true;
   $("game").hidden = false;
   input.enabled = true;
-  const join = { id, name, color };
+  const join = { id, name, color, look: { ...closet.look } };
   if (room) join.room = room;
   if (code) join.code = code;
   net = new Net(join, (m) => {
@@ -153,6 +185,7 @@ function startGame({ room = null, code = null } = {}) {
     }
     if (m.t === "snap") {
       latest = m.S;
+      earn(m.ev);
       interp.push(m.S, m.ev);
     }
   }, (status) => $("reconnecting").hidden = !status);
@@ -178,7 +211,11 @@ function frame(now) {
   hud.events(events, pid);
   const me = V.players[pid] || latest.players[pid];
   if (!me) return;
-  V.players[pid] = { ...me, x: predictor.pos.x, z: predictor.pos.z, ry: predictor.ry, moving };
+  V.players[pid] = { ...me, x: predictor.pos.x, z: predictor.pos.z, ry: predictor.ry, moving, look: closet.look };
+  // In the wardrobe: turned to the camera, hands free, wearing what is tried on.
+  const trying = wardrobe.isOpen;
+  world.closeUp = trying ? wardrobe.free : null;
+  if (trying) Object.assign(V.players[pid], { look: wardrobe.look, carry: [], emote: null, ry: moving ? predictor.ry : Math.sin(now / 1500) * 0.7 });
   // A fault in drawing one frame must not end the game loop's work for the interface.
   try {
     if (events.length) {
@@ -190,5 +227,6 @@ function frame(now) {
     if (!frame.reported) console.error(fault);
     frame.reported = true;
   }
-  hud.update(V, pid, world, dt, moved);
+  hud.update(trying ? { ...V, players: { ...V.players, [pid]: { ...V.players[pid], carry: me.carry } } } : V, pid, world, dt, moved);
 }
+if (early) rooms.enterFromForm();

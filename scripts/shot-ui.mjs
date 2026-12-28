@@ -41,7 +41,7 @@ ws.on("connection", (socket) => {
     let m = JSON.parse(data);
     if (m.t === "join") {
       let S = early();
-      S.players = { [m.id]: { ...S.players.p1, id: m.id, name: m.name, color: m.color } };
+      S.players = { [m.id]: { ...S.players.p1, id: m.id, name: m.name, color: m.color, look: m.look, jobs: 2 } };
       socket.send(JSON.stringify({ t: "welcome", v: PROTOCOL, you: m.id, S, away: 0, room: { id: m.room || 'first', name: m.room === 'ab12cd34' ? 'Spring do Leo' : 'Spring Principal', code: m.room === 'ab12cd34' ? '1234' : null }, lan: 'http://192.168.1.20:8377' }));
       socket.tick = setInterval(() => {
         if (socket.readyState === 1) socket.send(JSON.stringify({ t: "snap", S, ev: [] }));
@@ -58,6 +58,7 @@ try {
   browser = await launch("webkit");
   for (const [name, opts] of [["iphone", devices["iPhone 13"]], ["small", { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true }], ["tiny", { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }], ["landscape", { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }]]) {
     const ctx = await browser.newContext(opts);
+    await ctx.addInitScript(() => localStorage.setItem('closet', JSON.stringify({ shells: 640, owned: ['cap', 'hawaii', 'boots', 'beach'], look: { hat: 'beach', shirt: 'hawaii', shoes: 'boots' } })));
     const page = await ctx.newPage();
     page.on("pageerror", (e) => console.error("PAGE ERROR", e));
     await page.goto(`http://127.0.0.1:${server.address().port}/?room=ab12cd34&code=1234`);
@@ -97,6 +98,16 @@ try {
     await page.locator("#upgrades").click();
     await page.screenshot({ path: `tests/out/${name}-upgrades.png` });
     await page.locator("#close").click();
+    await page.locator("#closet").click();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `tests/out/${name}-closet.png` });
+    for (const [slot, id] of [["hat", "frog"], ["shirt", "float"], ["shoes", "bunny"]]) {
+      await page.locator(`[data-slot=${slot}]`).click();
+      await page.locator(`[data-id=${id}]`).click();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `tests/out/${name}-closet-${slot}.png` });
+    }
+    await page.locator("#closetClose").click();
     await page.evaluate(() => document.querySelector("#reconnecting").hidden = false);
     await page.screenshot({ path: `tests/out/${name}-reconnecting.png` });
     await page.evaluate(() => document.querySelector("#celebration").hidden = false);

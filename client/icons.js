@@ -14,6 +14,9 @@ const paths = {
   helpers: '<circle cx="12" cy="14" r="6"/><circle cx="6" cy="5" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="18" cy="5" r="2"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9h5a2 2 0 010 4h-4a2 2 0 000 4h5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  hanger: '<path d="M9.5 6a2.5 2.5 0 113.4 2.3c-.6.3-.9.7-.9 1.4v.8"/><path d="M12 10.5l8.4 5.6c1.4 1 .8 2.9-.9 2.9h-15c-1.7 0-2.3-1.9-.9-2.9z"/>',
+  shell: '<path fill="#f7a8bd" stroke="#c2607d" d="M12 20c-1.200 0-2-.5-2.600-1.200C5.500 17.500 2.500 14 2.700 10.500 3 6.500 7 4 12 4s9 2.500 9.300 6.500c.2 3.500-2.800 7-6.700 8.300C14 19.500 13.200 20 12 20z"/><path stroke="#c2607d" d="M12 18V5.500M10.500 18L6.500 7M13.500 18l4-11"/>',
+  paw: '<g stroke="none" fill="currentColor"><ellipse cx="12" cy="16" rx="5" ry="4.200"/><ellipse cx="5.500" cy="10.500" rx="2.200" ry="2.800"/><ellipse cx="9.700" cy="6.500" rx="2.200" ry="3"/><ellipse cx="14.300" cy="6.500" rx="2.200" ry="3"/><ellipse cx="18.500" cy="10.500" rx="2.200" ry="2.800"/></g>',
   room: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
 };
 export function icon(name) {

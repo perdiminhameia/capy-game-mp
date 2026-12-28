@@ -196,7 +196,7 @@ const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 
 // saved: where to start; padsToo: false: nothing is unlocked on the way
 export function play({ saved, count = 1, seed = 1, upgrades = true, padsToo = true, limit = 7200, debug = false } = {}) {
-  const S = createState(saved), rng = rngOf(seed), nav = navigator(), purchases = [];
+  const S = createState(saved), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [];
   const bots = Array.from({ length: count }, (_, i) => ({ id: `bot${i + 1}`, ready: i * 0.12, at: 0, path: [] }));
   for (const [i, bot] of bots.entries()) addPlayer(S, { id: bot.id, name: `Bot ${i + 1}`, color: COLORS[i] });
   let debugAt = 0;
@@ -223,7 +223,9 @@ export function play({ saved, count = 1, seed = 1, upgrades = true, padsToo = tr
         movePlayer(S, p.id, { x: p.x, z: p.z, ry: p.ry, moving: false });
       }
     }
-    for (const e of step(S, dt, rng)) if (e.e === 'unlock' || e.e === 'upgrade') purchases.push({ time: S.time, ...e });
+    for (const e of step(S, dt, rng))
+      if (e.e === 'unlock' || e.e === 'upgrade') purchases.push({ time: S.time, ...e });
+      else if (e.e === 'shells') shells.push({ time: S.time, ...e });
     if (debug && S.time >= debugAt) {
       debugAt += 30;
       console.error(stamp(S.time), 'wallet/earned', S.wallet, S.earned, bots.map(b => `${b.action?.type}/${b.action?.id} ${S.players[b.id].carry}`),
@@ -232,7 +234,7 @@ export function play({ saved, count = 1, seed = 1, upgrades = true, padsToo = tr
   }
   let prev = 0, gap = 0;
   for (const p of purchases) { gap = Math.max(gap, p.time - prev); prev = p.time; }
-  return { S, time: S.time, purchases, gap: Math.max(gap, S.time - prev) };
+  return { S, time: S.time, purchases, shells, gap: Math.max(gap, S.time - prev) };
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {

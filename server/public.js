@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PROTOCOL } from '../shared/config.js';
 import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import * as realSim from '../shared/sim.js';
-import { createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
+import { KEEP_PATH, handleKeep, createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
 import { sendJson } from './room.js';
 import { readPatiently } from './files.js';
 import { LIMITS, clientAddress, createLimits } from './limits.js';
@@ -125,6 +125,10 @@ export async function createPublicServer(options) {
     }
 
     async function handleApi(req, res, pathname, address, track) {
+      if (pathname === KEEP_PATH) {
+        await handleKeep(req, res, { secure: true });
+        return;
+      }
       const finding = pathname === '/api/rooms/find';
       if ((pathname !== '/api/rooms' && !finding) || (!finding && (req.method === 'GET' || req.method === 'HEAD'))) {
         answer(req, res, 404, { error: 'bad' });
@@ -211,14 +215,14 @@ export async function createPublicServer(options) {
       return verdict === 'ok';
     }
 
-    async function join(socket, { id, name, color, room }) {
+    async function join(socket, { id, name, color, look, room }) {
       const seconds = limits.join(socket._address);
       if (seconds) {
         turnAway(socket, { error: 'wait', seconds });
         return;
       }
       socket._joining = true;
-      const joined = await rooms.join(room, socket, { id: hashOf(id), name, color });
+      const joined = await rooms.join(room, socket, { id: hashOf(id), name, color, look });
       socket._joining = false;
       if (joined?.error) refuseJoin(socket, joined);
       else if (joined) {

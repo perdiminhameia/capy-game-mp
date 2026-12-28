@@ -804,3 +804,62 @@ html[data-mode="public"] #start h1 { margin: 3px 0; }
 html[data-mode="public"] #roomMessage, html[data-mode="public"] #inviteText { margin: 4px 0; }
 html[data-mode="public"] #play { margin-top: 8px; }
 html[data-mode="public"] .privacy-link { padding: 12px 0; min-height: 44px; box-sizing: border-box; }
+
+/* ---- Shells and the wardrobe ---- */
+.wallet { position: relative; white-space: nowrap; }
+#shellsBox { margin-left: 10px; }
+#shellIcon svg, .closet-shells svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+.top:has(#reconnecting:not([hidden])) #shellsBox { display: none; }
+#shellsPop {
+  position: absolute; left: 0; top: calc(100% + 8px); z-index: 3; width: max-content; max-width: min(250px, 70vw);
+  background: #f27d9c; color: white; font-size: 14px; font-weight: 800; white-space: normal;
+  border-radius: 14px; padding: 8px 12px; box-shadow: 0 3px 12px #5e443033; animation: pop .45s ease-out;
+}
+@keyframes pop { 0% { transform: translateY(-8px) scale(.7); opacity: 0; } 60% { transform: scale(1.08); } }
+#closet { align-content: center; gap: 1px; padding: 0; margin-right: 8px; }
+#closetIcon { display: grid; height: 25px; }
+#closetIcon svg { width: 25px; height: 25px; }
+#paws { display: flex; gap: 1px; height: 12px; }
+#paws svg { width: 12px; height: 12px; color: #dccab0; }
+#paws svg.on { color: #f27d9c; }
+#closet.ready { box-shadow: 0 0 0 2px #f7a8bd, 0 3px 12px #5e443033; }
+#closet.news { animation: hello .7s ease-out 3; }
+.bottom { justify-content: flex-start; }
+body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #toast, body.trying #toss { visibility: hidden; }
+#closetSheet { background: none; }
+.closet-sheet { padding-top: 14px; max-height: 62dvh; box-shadow: 0 -6px 24px #5e443029; display: flex; flex-direction: column; overflow: hidden; }
+.closet-sheet .sheet-head { gap: 10px; }
+.closet-sheet h2 { margin: 0; flex: 1; font-size: min(21px, 5.6vw); white-space: nowrap; }
+.closet-shells { font-size: 16px; }
+.closet-sheet .round { width: 44px; height: 44px; box-shadow: none; background: #f3e4c8; }
+#dream { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 4px 12px 4px 6px; border-radius: 14px; background: #ffeec2; text-align: left; font-size: 12px; font-weight: 700; }
+.dream-info { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.dream-track { display: block; height: 7px; border-radius: 4px; background: #fffaf0; overflow: hidden; }
+#dreamBar { display: block; height: 100%; min-width: 4px; border-radius: 4px; background: #f27d9c; }
+#dreamCount { white-space: nowrap; }
+#closetTabs { display: flex; gap: 6px; margin: 10px 0 8px; }
+.closet-tab { flex: 1; min-height: 44px; border-radius: 12px; background: #f3e4c8; color: #7a5a3c; font-size: 14px; font-weight: 800; }
+.closet-tab.selected { background: #d77e36; color: white; }
+#closetGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; overflow: auto; touch-action: pan-y; padding: 2px; flex: 0 1 auto; min-height: 90px; }
+.cloth { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 3px 2px 6px; border-radius: 14px; background: #fffefa; border: 2px solid #efdfc8; }
+.cloth img { width: 100%; max-width: 64px; height: auto; pointer-events: none; }
+.cloth.locked img { opacity: .82; }
+.cloth.worn { border-color: #6bbf59; background: #f1fae9; }
+.cloth.trying { border-color: #f27d9c; background: #fff0f4; }
+.cloth-label { font-size: 12px; font-weight: 800; white-space: nowrap; }
+.cloth-label svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 2px; }
+.closet-foot { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 8px; }
+#closetHint { flex: 1; margin: 0; font-size: 12px; line-height: 1.3; }
+#closetHint.name { font-size: 15px; font-weight: 800; color: #594132; }
+#closetAction { flex: 0 1 auto; width: auto; margin: 0; padding: 0 16px; min-height: 48px; font-size: 14px; }
+#closetAction svg { width: 17px; height: 17px; vertical-align: -3px; margin-right: 5px; }
+#closetAction:disabled { opacity: 1; background: #e6d2b5; color: #6d5540; box-shadow: none; }
+@media (max-height: 700px) { .closet-sheet { max-height: 66dvh; } .cloth img { max-width: 52px; } }
+/* A sideways phone: the sheet stands at the right, the capybara at the left */
+@media (max-height: 500px) {
+  #closetSheet { align-items: stretch; justify-content: flex-end; }
+  .closet-sheet { width: 58%; max-height: 100dvh; border-radius: 26px 0 0 26px; padding-top: 8px; }
+  #closetTabs { margin: 6px 0; }
+  .cloth img { max-width: 46px; }
+}
+@media (prefers-reduced-motion: reduce) { #shellsPop, #closet.news { animation: none; } }

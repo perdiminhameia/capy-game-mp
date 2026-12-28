@@ -1,5 +1,6 @@
 import { UPGRADES, UNLOCKS, STATIONS, handsStuck, playerCapacity } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
+import { JOBS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
 const $ = id => document.getElementById(id);
 const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
@@ -24,6 +25,9 @@ export class HUD {
     $('upgrades').innerHTML = icon('upgrade') + '<span>Melhorias</span>';
     this.upgradesSeen = localStorage.getItem('upgradesSeen') === '1';
     $('emote').innerHTML = icon('emote');
+    $('closetIcon').innerHTML = icon('hanger');
+    for (const id of ['shellIcon', 'closetShellIcon']) $(id).innerHTML = icon('shell');
+    $('paws').innerHTML = icon('paw').repeat(JOBS);
     $('upgrades').onclick = () => {
       $('sheet').hidden = false;
       this.upgradesSeen = true;
@@ -67,14 +71,27 @@ export class HUD {
       this.upgradeRows.set(id, { button, dots, level: -1, price: null });
     }
   }
+  showShells(n) { $('shells').textContent = n.toLocaleString('pt-BR'); }
+  // Paid: beside the shells, and once per phone until the wardrobe was opened, where they can be spent.
+  paid(amount) {
+    const pop = $('shellsPop'), news = localStorage.getItem('closetSeen') !== '1';
+    pop.textContent = news ? `+${amount} conchinhas! Toque no cabide e veja as roupas` : `+${amount} conchinhas`;
+    pop.hidden = true;
+    void pop.offsetWidth; // starts its animation again
+    pop.hidden = false;
+    $('closet').classList.toggle('news', news);
+    clearTimeout(this.popTimer);
+    this.popTimer = setTimeout(() => { pop.hidden = true; $('closet').classList.remove('news'); }, news ? 7000 : 2600);
+  }
   setRoom(id) { if (id) this.roomId = id; }
   toast(text) {
     $('toast').textContent = text;
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 3500);
   }
-  events(events) {
+  events(events, pid) {
     for (const event of events) {
+      if (event.e === 'shells' && event.pids?.includes(pid)) this.paid(event.amount);
       if (event.e === 'serve') this.served = true;
       if (event.e === 'collect') this.collected = true;
       const celebratedKey = this.roomId && this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
@@ -98,6 +115,13 @@ export class HUD {
     $('wallet').textContent = Math.round(this.amount).toLocaleString();
     $('carry').hidden = !player.carry.length;
     $('carryText').textContent = `${player.carry.length}/${playerCapacity(S)}`;
+    const jobs = Math.min(JOBS, player.jobs || 0);
+    if (jobs !== this.jobs) {
+      this.jobs = jobs;
+      [...$('paws').children].forEach((paw, i) => paw.classList.toggle('on', i < jobs));
+      $('closet').classList.toggle('ready', jobs === JOBS);
+      $('closet').setAttribute('aria-label', `Guarda-roupa. ${jobs === JOBS ? 'Pronto para receber conchinhas' : `${jobs} de ${JOBS} tarefas`}`);
+    }
     let affordable = false;
     for (const [id, upgrade] of Object.entries(UPGRADES)) {
       const level = S.upgrades[id] || 0;

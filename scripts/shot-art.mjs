@@ -1,4 +1,4 @@
-// Renders client/art/capybara.png and client/icon.png from the game's own capybara model.
+// Renders client/art/capybara.png, client/icon.png and the wardrobe's pictures (client/art/clothes/) from the game's own models.
 //   .runtime/node scripts/shot-art.mjs
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -43,11 +43,35 @@ async function paint({ what, w, h }) {
   return { url: out.toDataURL('image/png'), bounds: [x0, y0, x1, y1] };
 }
 
+// The wardrobe's pictures, all from one page: hats and shirts on a capybara, shoes by themselves.
+async function paintClothes({ size }) {
+  const THREE = await import('three'), { Batch, setFineness } = await import('/world/kit.js'), { makeLook } = await import('/world/shading.js');
+  const { capybara, COLOR_HEX } = await import('/world/animals.js'), { clothesGeometry, DUCKS } = await import('/world/clothes.js'), { CLOTHES } = await import('/shared/wardrobe.js');
+  const canvas = document.createElement('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true }), pictures = {};
+  renderer.setPixelRatio(1); renderer.setSize(size * 2, size * 2, false); renderer.setClearColor(0, 0); setFineness(2);
+  for (const id in CLOTHES) {
+    const { slot } = CLOTHES[id], scene = new THREE.Scene(), look = makeLook(), sun = new THREE.DirectionalLight(0xffe9cb, 2.4); look.time.value = 0.4;
+    scene.add(new THREE.HemisphereLight(0xfdf6ee, 0xd8b795, 2.15), sun); sun.position.set(-3, 5.5, 5);
+    const put = (geo, y = 0, s = 1) => { const b = new Batch(scene, geo, look, 1, { rig: true }); b.push(0, y, 0, slot === 'shoes' ? 0.5 : 0.35, 0, 0, s); b.anim(0, 0, 0, 0.02); return b; };
+    if (slot !== 'shoes') { const c = put(capybara({ bare: true })); c.color(new THREE.Color(COLOR_HEX.caramel)); c.end(); }
+    if (id === 'ducks') for (let i = 0; i < DUCKS.n; i++) put(clothesGeometry(id), DUCKS.y + i * DUCKS.step, 1 - i * 0.1).end(); else put(clothesGeometry(id)).end();
+    const [y, wide, up] = { hat: [id === 'ducks' ? 1.6 : id === 'pineapple' ? 1.5 : 1.33, id === 'ducks' || id === 'pineapple' ? 1.5 : 1.32, 0.42], shirt: [0.56, 1.42, 0.35], shoes: [0.17, 0.95, 0.85] }[slot], cam = new THREE.PerspectiveCamera(20, 1, 0.1, 40), far = wide / 2 / Math.tan(Math.PI / 18);
+    cam.position.set(0, y + Math.sin(up) * far, Math.cos(up) * far); cam.lookAt(0, y, 0); renderer.render(scene, cam);
+    const out = document.createElement('canvas'); out.width = out.height = size; const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, size, size); pictures[id] = out.toDataURL('image/png');
+  }
+  setFineness(1); return pictures;
+}
+
 const site = await serve(), browser = await launch('webkit');
 try {
   const { page, errors } = await openWorld(browser, site.url, 'view=early&run=0', { scale: 1 }); await mkdir(root + 'client/art', { recursive: true });
   for (const [file, job] of [['client/art/capybara.png', { what: 'capybara', w: 600, h: 640 }], ['client/icon.png', { what: 'icon', w: 180, h: 180 }]]) {
     const { url, bounds } = await page.evaluate(paint, job); await writeFile(root + file, Buffer.from(url.split(',')[1], 'base64')); console.log(file, job.w + 'x' + job.h, (await stat(root + file)).size, 'bytes, drawn within', bounds.join(' '));
   }
+  const pictures = await page.evaluate(paintClothes, { size: 168 }); await mkdir(root + 'client/art/clothes', { recursive: true });
+  for (const id in pictures) await writeFile(`${root}client/art/clothes/${id}.png`, Buffer.from(pictures[id].split(',')[1], 'base64'));
+  // all of them on one sheet, to look at
+  const sheet = await page.evaluate(async (all) => { const c = document.createElement('canvas'); c.width = 6 * 220; c.height = 3 * 220; const g = c.getContext('2d'); g.fillStyle = '#fff9ed'; g.fillRect(0, 0, c.width, c.height); let i = 0; for (const id in all) { const m = new Image(); m.src = all[id]; await m.decode(); g.drawImage(m, (i % 6) * 220 + 10, Math.floor(i / 6) * 220 + 10, 200, 200); i++; } return c.toDataURL('image/png'); }, pictures);
+  await mkdir(root + 'tests/out', { recursive: true }); await writeFile(root + 'tests/out/clothes.png', Buffer.from(sheet.split(',')[1], 'base64'));
   if (errors.length) { console.error(errors); process.exitCode = 1; }
 } finally { await browser.close(); await site.close(); }

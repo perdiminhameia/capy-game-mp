@@ -6,13 +6,15 @@ import { STATIONS, UNLOCKS, ITEMS, GUEST_KINDS, EMOTES, WORLD, isOpen } from '/s
 import { Batch, clearKit } from './world/kit.js';
 import { makeLook, waterMaterial, steamMaterial } from './world/shading.js';
 import { capybara, guest, helper, towel, tray, COLOR_HEX, GUEST_TOP, HELPER_TOP, ROLE_KIND } from './world/animals.js';
+import { CLOTHES } from '/shared/wardrobe.js';
+import { clothesGeometry, HAT_TOP, BARE_TOP, DUCKS } from './world/clothes.js';
 import { itemGeometry, coinGeometry, PILE, pileCount } from './world/items.js';
 import { STATION_MODELS, SLOTS, modelOf, inSlot, outSlot, waterGeometry, WATER_Y } from './world/stations.js';
 import { Garden } from './world/garden.js';
 import { Atlas, Sprites, PAD_ICON, UPRIGHT } from './world/sprites.js';
 import { Particles, Flights } from './world/effects.js';
 
-const PITCH = (52 * Math.PI) / 180, FOV = 36, WET = -0.37, CAPY_TOP = 1.6, STACK = 0.3;
+const PITCH = (52 * Math.PI) / 180, FOV = 36, WET = -0.37, STACK = 0.3, CLOSE_PITCH = 0.42;
 const SUN = new THREE.Vector3(-0.42, 0.82, 0.4).normalize();
 const STATION_IDS = Object.keys(STATIONS), PAD_IDS = Object.keys(UNLOCKS);
 const PAD_ICONS = Object.fromEntries(PAD_IDS.map((id) => [id, PAD_ICON(id)])), NOTHING = [];
@@ -32,6 +34,9 @@ const emoteOf = (V, q) => (q.emote && !(q.emote.until < V.time) && EMOTES.includ
 // Ids in V and in events come from outside: only a table's own entries count, never inherited names like "constructor".
 const own = (table, id) => (typeof id === 'string' && Object.hasOwn(table, id) ? table[id] : undefined);
 const find = (list, id) => { for (let i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i]; return undefined; };
+// What a player wears in `slot`; views without a wardrobe wear the orange.
+const worn = (q, slot) => { const look = q.look; if (!look) return slot === 'hat' ? 'orange' : ''; const c = own(CLOTHES, look[slot]); return c && c.slot === slot ? look[slot] : ''; };
+const capyTop = (q) => HAT_TOP[worn(q, 'hat')] || BARE_TOP;
 const num = (v, or) => (Number.isFinite(v) ? v : or), whole = (v) => Math.max(0, Math.round(num(v, 0)));
 const slot = [0, 0, 0], mood = [0, 0, 0];
 
@@ -49,7 +54,9 @@ export class World {
     const look = (this.look = makeLook());
     this.garden = new Garden(scene, look);
     this.batches = {}; const add = (key, geo, max, o) => (this.batches[key] = new Batch(scene, geo, look, max, o));
-    add('capy', capybara(), 8, { rig: true });
+    add('capy', capybara({ bare: true }), 20, { rig: true });
+    // clothes: the body's own shadow is enough for shirts and shoes
+    this.clothes = {}; for (const id in CLOTHES) this.clothes[id] = add('wear ' + id, clothesGeometry(id), id === 'ducks' ? 24 : 8, { rig: true, cast: CLOTHES[id].slot === 'hat' });
     for (const k of GUEST_KINDS) add(k, guest(k), 32, { rig: true }).casters = 0;
     for (const k of Object.values(ROLE_KIND)) add(k, helper(k), 8, { rig: true });
     for (const id in ITEMS) add(id, itemGeometry(id), 200, { cast: false });
@@ -71,7 +78,7 @@ export class World {
     for (const id of STATION_IDS) this.places[id] = { open: false, age: 9, hit: 9, phase: seedOf(id) * 6, work: 0 };
     for (const id of PAD_IDS) this.pads[id] = { age: 0, fill: 0, on: false, hit: 9, aside: 0 };
     for (const id of STATION_IDS) if (STATIONS[id].type === 'pool') this.piles[id] = { n: 0, hit: 9 };
-    this.time = 0; this.frame = 0; this.fresh = true; this.openMask = 0; this.pools = 0; this.warned = false; this.pid = null; this.at = new THREE.Vector3(0, 0, -4); this.party = 0;
+    this.time = 0; this.frame = 0; this.fresh = true; this.openMask = 0; this.pools = 0; this.warned = false; this.pid = null; this.at = new THREE.Vector3(0, 0, -4); this.party = 0; this.closeUp = null; this.near = 0; this.spot = { x: 0, y: 0, d: 10 };
     this.last = { calls: 0, triangles: 0, geometries: 0, textures: 0 };
     this.crowds = [this.players, this.helpers, this.guests];
     this.leave = (a, id, crowd) => { if (a.seen === this.frame) return; if (this.sees(a.x, a.z, 1)) this.particles.burst('pop', a.x, 0.6, a.z, 4, 3); crowd.delete(id); };
@@ -125,7 +132,7 @@ export class World {
     let a = crowd.get(key);
     if (!a) {
       a = { x: q.x, y: 0, z: q.z, rx: q.x, rz: q.z, ox: 0, oz: 0, slide: 0, ry: num(q.ry, 0), vx: 0, vz: 0, phase: seedOf(key) * 6, seed: seedOf(key), walk: this.fresh && q.moving ? 1 : 0, arms: this.fresh && q.carry && q.carry.length ? 1 : 0, joy: 0, swayX: 0, swayZ: 0,
-        hide: 0, hit: 9, age: this.fresh ? 9 : 0, wet: -1, splash: false, love: 0, top, hand: top, seen: 0 };
+        hide: 0, hit: 9, age: this.fresh ? 9 : 0, wet: -1, splash: false, love: 0, trail: 0, top, hand: top, seen: 0 };
       crowd.set(key, a);
     }
     a.seen = this.frame; a.top = top; a.age += dt; a.hit += dt;
@@ -186,7 +193,14 @@ export class World {
     const lx = Math.max(0, WORLD.maxX + 0.9 - this.viewW / 2), k = this.fresh ? 1 : 1 - Math.exp(-dt * 6);
     const lo = Math.min(-3, WORLD.minZ + this.reach * 0.66), hi = Math.max(-3, WORLD.maxZ - this.reach * 0.55);
     this.at.x += (soft(me ? me.x : 0, -lx, lx, 0.7) - this.at.x) * k; this.at.z += (soft(me ? me.z : -2, lo, hi, 1.4) - this.at.z) * k;
-    const cam = this.camera; cam.position.set(this.at.x, 0.5 + Math.sin(PITCH) * this.dist, this.at.z + Math.cos(PITCH) * this.dist); cam.rotation.set(-PITCH, 0, 0);
+    const cam = this.camera, c0 = this.near, c1 = (this.near = this.closeUp && me ? (this.fresh ? 1 : Math.min(1, c0 + dt / 0.45)) : this.fresh ? 0 : Math.max(0, c0 - dt / 0.35)), n = c1 * c1 * (3 - 2 * c1);
+    let pitch = PITCH, dist = this.dist, x = this.at.x, y = 0.5, z = this.at.z;
+    if (c1 > 0 && me) { // close to the local player, in the middle of the free part of the screen
+      const f = this.closeUp, s = this.spot; if (f) { s.x = this.w / 2 - f.x; s.y = this.h / 2 - f.y; s.d = (Math.max(2.5 / Math.max(80, f.h), 1.9 / Math.max(80, f.w)) * this.h) / 2 / Math.tan((FOV * Math.PI) / 360); }
+      pitch += (CLOSE_PITCH - pitch) * n; dist += (Math.min(dist, s.d) - dist) * n; x += (me.x - x) * n; y += (0.95 - y) * n; z += (me.z - z) * n;
+      cam.near = dist * (0.3 + 0.45 * n); cam.setViewOffset(this.w, this.h, s.x * n, s.y * n, this.w, this.h);
+    } else if (cam.view && cam.view.enabled) { cam.near = this.dist * 0.3; cam.clearViewOffset(); }
+    cam.position.set(x, y + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist); cam.rotation.set(-pitch, 0, 0);
     cam.updateMatrixWorld(); this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.garden.update(this.at);
     // the shadow follows in whole texels, so its edges do not crawl
     const c = this.tmp.set(this.at.x, 0, this.at.z - this.reach * 0.06), tx = (this.shadowW * 2) / 1024, ty = (this.shadowH * 2) / 1024, a = c.dot(this.right), b = c.dot(this.up);
@@ -277,12 +291,26 @@ export class World {
     for (let i = 0; i < V.helpers.length; i++) try { this.drawHelper(V.helpers[i], dt); } catch (e) { this.trouble(e); }
   }
   drawPlayer(V, id, q, dt) {
-    const a = this.actor(this.players, id, q, CAPY_TOP, dt); if (!a || !this.sees(a.x, a.z, 1.2)) return;
+    const a = this.actor(this.players, id, q, capyTop(q), dt); if (!a || !this.sees(a.x, a.z, 1.2)) return;
     const carry = q.carry || NOTHING, emote = emoteOf(V, q), hop = emote === 'laugh' ? Math.abs(Math.sin(this.time * 11)) * 0.09 : 0;
-    this.drawWalker(a, this.batches.capy, 1, own(TINT, q.color) || TINT.caramel, -0.1, emote === 'laugh' || emote === 'heart' ? 1 : 0); a.y += hop;
+    const joy = emote === 'laugh' || emote === 'heart' ? 1 : 0; this.drawWalker(a, this.batches.capy, 1, own(TINT, q.color) || TINT.caramel, -0.1, joy); this.drawClothes(a, q, joy, dt); a.y += hop;
     if (id === this.pid) { const s = 1.5 + Math.sin(this.time * 3) * 0.05; this.onGround.push(this.atlas.at.marker, a.x, 0.075, a.z, 0, 0, s, s, null, 0.85); }
-    if (q.name && !this.onPad(V, a)) { const t = this.atlas.nameSlot(q.name).rect, h = 0.5; this.overlay.push(t, a.x, 0, a.z, 0, -0.5, h * t.aspect, h, null, id === this.pid ? 0.8 : 1); }
+    if (q.name && !this.onPad(V, a) && !(this.near > 0 && id === this.pid)) { const t = this.atlas.nameSlot(q.name).rect, h = 0.5; this.overlay.push(t, a.x, 0, a.z, 0, -0.5, h * t.aspect, h, null, id === this.pid ? 0.8 : 1); }
     if (emote === 'wave' && !carry.length) a.arms = Math.max(a.arms, 0.72 + Math.sin(this.time * 13) * 0.16); else this.drawCarry(a, carry, dt);
+  }
+  drawClothes(a, q, joy, dt) {
+    const hat = worn(q, 'hat'), shirt = worn(q, 'shirt'), shoes = worn(q, 'shoes');
+    if (shirt) this.drawWalker(a, this.clothes[shirt], 1, null, -0.1, joy); if (shoes) this.drawWalker(a, this.clothes[shoes], 1, null, -0.1, joy);
+    if (hat === 'ducks') { // each a little later than the one below
+      const g = this.spring(a) * DUCKS.size, rock = Math.sin(a.phase) * a.walk;
+      for (let i = 0; i < DUCKS.n; i++) {
+        const lag = (i + 1) * (i + 1), wob = Math.sin(this.time * 2.3 - i * 0.8 + a.seed * 9) * 0.012 * i + rock * -0.03 * (i + 1);
+        this.clothes.ducks.push(a.x + a.swayX * lag * 0.5 + Math.cos(a.ry) * wob, a.y + DUCKS.y + i * DUCKS.step, a.z + a.swayZ * lag * 0.5 - Math.sin(a.ry) * wob, a.ry + Math.sin(this.time * 0.9 + i * 2) * 0.12 * i, a.swayZ * (i + 1), -a.swayX * (i + 1) - rock * 0.05, g * (1 - i * 0.1));
+      }
+    } else if (hat) this.drawWalker(a, this.clothes[hat], 1, null, -0.1, joy);
+    if (hat === 'crown' && Math.random() < dt * (2 + a.walk * 5)) this.particles.burst('glint', a.x, a.y + 1.5, a.z, 1, 0.7);
+    const trail = shoes && CLOTHES[shoes].trail; if (!trail || a.walk < 0.4) return;
+    a.trail -= dt; if (a.trail > 0) return; a.trail = 0.2; this.particles.burst(trail, a.x - Math.sin(a.ry) * 0.25, 0.1, a.z - Math.cos(a.ry) * 0.25);
   }
   drawHelper(q, dt) {
     const kind = own(ROLE_KIND, q.role); if (!kind) return; const a = this.actor(this.helpers, q.id, q, HELPER_TOP[kind], dt); if (!a || !this.sees(a.x, a.z, 1.2)) return;
@@ -352,7 +380,7 @@ export class World {
   }
   // The player or helper who did it, or null.
   doer(ev, V) {
-    let q = own(V.players, ev.pid); if (q) return this.actor(this.players, ev.pid, q, CAPY_TOP, 0);
+    let q = own(V.players, ev.pid); if (q) return this.actor(this.players, ev.pid, q, capyTop(q), 0);
     q = ev.hid === undefined ? undefined : find(V.helpers, ev.hid); const kind = q && own(ROLE_KIND, q.role); return kind ? this.actor(this.helpers, q.id, q, HELPER_TOP[kind], 0) : null;
   }
   effect(ev, V) {

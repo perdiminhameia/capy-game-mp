@@ -2,6 +2,7 @@
 // ?view=early|middle|late|kinds &x= &z= (local player) &run=0 (stand still) &bare=1 (no buttons)
 import { World } from '/world.js';
 import { early, late } from '/tests/fixtures.js';
+import { CLOTHES, cleanLook } from '/shared/wardrobe.js';
 import { STATIONS, UNLOCKS, GUEST_KINDS, COLORS, EMOTES } from '/shared/config.js';
 
 export function middle() {
@@ -19,7 +20,18 @@ export function kinds() {
   GUEST_KINDS.forEach((k, i) => S.guests.push({ id: 'k' + i, kind: k, pool: 'poolD', seat: 0, x: -3.9 + i * 1.3, z: 5.6, ry: i % 2 ? 0.4 : -0.2, st: i === 3 ? 'happy' : 'walk', want: null, mood: 1 }));
   S.helpers = ['cashier', 'picker', 'waiter'].map((role, i) => ({ id: 'h' + i, role, x: -3 + i * 1.6, z: 8.3, ry: 0.2, moving: false, carry: [] })); return S;
 }
-const views = { early, middle, late, kinds }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
+// clothes on parade: ?view=clothes (each item by itself), ?view=dressed (four players in full dress)
+const wearing = (list, z, moving = false) => list.map((look, i) => ({ id: 'w' + z + i, name: '', color: COLORS[i % 6], x: (i - (list.length - 1) / 2) * 1.5, z, ry: [0.35, -0.3, 0.15][i % 3], moving, carry: [], emote: null, look: cleanLook({ hat: null, ...look }) }));
+export function clothes() {
+  const S = early(); S.players = {}; S.guests = []; const of = (slot) => Object.keys(CLOTHES).filter((id) => CLOTHES[id].slot === slot).map((id) => ({ [slot]: id }));
+  const hats = of('hat'); for (const p of [...wearing(hats.slice(0, 4), -5.9), ...wearing(hats.slice(4), -3.9), ...wearing(of('shirt'), 0.4), ...wearing(of('shoes'), 2.4)]) S.players[p.id] = p;
+  S.players.p1 = { ...wearing([{}], -1.7)[0], id: 'p1' }; S.unlocked = {}; S.pads = {}; return S;
+}
+export function dressed() {
+  const S = late(), looks = [{ hat: 'crown', shirt: 'kimono', shoes: 'petals' }, { hat: 'ducks', shirt: 'float', shoes: 'bunny' }, { hat: 'pineapple', shirt: 'hawaii', shoes: 'lights' }, { hat: 'frog', shirt: 'bee', shoes: 'boots' }];
+  S.players = Object.fromEntries(looks.map((look, i) => { const id = 'p' + (i + 1); return [id, { id, name: ['Ana', 'Leo', 'Bia', 'Rui'][i], color: COLORS[i], x: [0, 1.4, -1.2, 0.3][i], z: [-4, -3, -2.6, 0.2][i], ry: 0.2 - i * 0.1, moving: false, carry: i === 1 ? ['juice', 'juice', 'egg'] : [], emote: null, look }]; })); return S;
+}
+const views = { early, middle, late, kinds, clothes, dressed }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
 if (q.get('bare')) document.body.className = 'bare';
 let V = (views[q.get('view')] || late)(), run = q.get('run') !== '0', t = 0; const world = new World(canvas); world.setLocal('p1');
 const place = () => { const p = V.players.p1; if (q.has('x')) p.x = +q.get('x'); if (q.has('z')) p.z = +q.get('z'); }; place();

@@ -22,14 +22,14 @@ function eyes(b, x, y, z, r = 0.05, { yaw = 0.35, white = 0 } = {}) {
 }
 const cheeks = (b, x, y, z, yaw = 0.6, c = PINK) => b.pair(blob(0.06, 0.04, 0.02, { w: 8, h: 4 }), c, { p: [x, y, z], r: [0, yaw, 0], b: B.head });
 const H = (o = {}) => ({ b: B.head, ...o });
-const orange = (b, y, z, s = 1) => {
+export const orange = (b, y, z, s = 1) => {
   b.add(blob(0.15 * s, 0.135 * s, 0.15 * s, S10), 0xff9a2e, H({ p: [0, y, z] }));
   b.add(cyl(0.012, 0.016, 0.06, 5), 0x6b4a2c, H({ p: [0, y + 0.15 * s, z] }));
   b.add(blob(0.085, 0.018, 0.045, S8), 0x6fb04a, H({ p: [0.07, y + 0.16 * s, z], r: [0, 0.4, 0.25] }));
 };
 
-// gold: the statue's version, all metal and without the player's tint.
-export function capybara({ gold = false } = {}) {
+// gold: the statue's version, all metal and without the player's tint. bare: without the orange, for players with a wardrobe.
+export function capybara({ gold = false, bare = false } = {}) {
   const b = new Builder(), t = gold ? 0 : 1;
   const c = (k) => (gold ? [0xffd257, 0xf0b53a, 0xd9962a][k] : [0xffffff, 0xd9cdc6, 0xa08d86][k]);
   const ink = gold ? 0x9c6218 : INK;
@@ -50,7 +50,7 @@ export function capybara({ gold = false } = {}) {
   if (!gold) cheeks(b, 0.268, 1.07, 0.35, 1.0);
   b.pair(blob(0.075, 0.085, 0.045, S8), c(1), { p: [0.235, 1.345, -0.13], r: [-0.2, 0.3, -0.25], b: B.ear, v: [0.2, 1.28, -0.13], t });
   b.pair(blob(0.042, 0.05, 0.02, { w: 5, h: 4 }), gold ? c(2) : 0xd98c86, { p: [0.238, 1.345, -0.095], r: [-0.2, 0.3, -0.25], b: B.ear, v: [0.2, 1.28, -0.13] });
-  orange(b, 1.45, 0.04);
+  if (!bare) orange(b, 1.45, 0.04);
   return b.build({ ao: 0.28, y0: 0, y1: 0.7, rig: true });
 }
 

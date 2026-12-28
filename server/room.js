@@ -425,7 +425,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
   // ---- Players -------------------------------------------------------------
   // Takes a checked player in. Returns {S, away} for the welcome, or {error}: 'full', 'bad' or 'view'.
-  function join(socket, { id: pid, name, color }) {
+  function join(socket, { id: pid, name, color, look }) {
     const existing = players.get(pid);
     const isReconnect = Boolean(existing);
     if (!isReconnect && players.size >= MAX_PLAYERS) return { error: 'full' };
@@ -459,7 +459,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
     if (!isReconnect) {
       try {
-        const ret = sim.addPlayer(S, { id: pid, name, color });
+        const ret = sim.addPlayer(S, { id: pid, name, color, look });
         collectEvents(ret);
       } catch {
         return { error: 'bad' };
@@ -471,6 +471,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
         if (p && typeof p === 'object') {
           p.name = name;
           p.color = color;
+          sim.wear?.(S, pid, look);
         }
       } catch {}
     }
@@ -554,6 +555,11 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       case 'emote': {
         if (typeof msg.k !== 'string' || !EMOTES.includes(msg.k)) return false;
         try { collectEvents(sim.emote(S, pid, msg.k)); } catch { return false; }
+        return true;
+      }
+      case 'wear': {
+        if (!isPlainObject(msg.look)) return false;
+        try { collectEvents(sim.wear(S, pid, msg.look)); } catch { return false; }
         return true;
       }
       default: return false;

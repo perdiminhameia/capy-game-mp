@@ -94,6 +94,25 @@ test('late garden stays inside the budget wherever the player stands, shadow pas
   console.log('worst view', JSON.stringify(worst)); assert.deepEqual(errors, []); assert.ok(worst.calls <= 120, 'calls ' + worst.calls); assert.ok(worst.triangles <= 150000, 'triangles ' + worst.triangles); await page.close();
 });
 
+test('four players in full dress cost little, and the close view of the wardrobe shows the local player in the free part', async () => {
+  const { page, errors } = await open('webkit', 'view=dressed&run=0');
+  const r = await page.evaluate(() => {
+    step(0.03); const dressed = world.stats(), looks = Object.values(V.players).map((p) => p.look); for (const p of Object.values(V.players)) p.look = { hat: null, shirt: null, shoes: null }; step(0.03); const bare = world.stats();
+    Object.values(V.players).forEach((p, i) => { p.look = looks[i]; }); const out = { more: dressed.triangles - bare.triangles, calls: dressed.calls, spots: [] };
+    for (const [w, h, free] of [[390, 844, { x: 195, y: 180, w: 390, h: 250 }], [844, 390, { x: 175, y: 195, w: 350, h: 390 }]]) for (const [x, z] of [[0, -4], [-7.5, 11], [7.5, -16.5]]) {
+      world.resize(w, h, 1); V.players.p1.x = x; V.players.p1.z = z; world.closeUp = free; for (let i = 0; i < 40; i++) step(1 / 30);
+      const feet = world.screenOf(x, 0, z), top = world.screenOf(x, 1.7, z); out.spots.push({ x: Math.abs(feet.x - free.x), low: feet.y - free.y, high: free.y - top.y, half: free.h / 2 });
+      world.closeUp = null; for (let i = 0; i < 40; i++) step(1 / 30);
+    }
+    const c = world.camera; out.back = !c.view.enabled && Math.abs(c.near - world.dist * 0.3) < 1e-6;
+    // odd clothes
+    V.players.p1.x = 0; V.players.p1.z = -4; world.reset();
+    for (const look of [null, 7, 'frog', { hat: 'constructor', shirt: 'frog', shoes: {} }, { hat: '__proto__' }, {}]) { V.players.p1.look = look; step(0.03); } out.n = world.clothes.frog.n; return out;
+  });
+  assert.deepEqual(errors, []); assert.ok(r.calls <= 120, 'calls ' + r.calls); assert.ok(r.more <= 12000, 'triangles more ' + r.more); assert.ok(r.back, 'the camera goes back'); assert.equal(r.n, 1, 'only the one who wears it as a hat');
+  for (const s of r.spots) assert.ok(s.x < 12 && s.low < s.half && s.high < s.half && s.low + s.high > s.half * 0.7, JSON.stringify(r.spots)); console.log('full dress', r.more, 'triangles more,', r.calls, 'calls'); await page.close();
+});
+
 test('3000 frames of guests, players and effects coming and going create nothing new on the GPU', { timeout: 600000 }, async () => {
   const { page, errors } = await open('webkit', 'view=late&run=0');
   await page.setViewportSize({ width: 195, height: 422 }); await page.waitForFunction(() => world.w === 195);

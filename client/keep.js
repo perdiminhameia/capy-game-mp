@@ -1,0 +1,70 @@
+// The safety copy of what only this phone knows: who it is, its shells and clothes, and the rooms it was in. Safari erases what
+// pages store after a week without a visit; the copy lies in a cookie set by the server (/api/keep), which stays.
+// `kept` in localStorage says that this storage and the copy have met. Without it the storage is new or was erased: the copy is
+// fetched and joined with what there is before anything is written over it.
+const SAVE_AFTER = 1000, TRY_AGAIN = 30000, PATIENCE = 2500;
+const ROOM_ID = /^[a-z0-9]{16}$/, PLAYER_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const list = (value) => (Array.isArray(value) ? value : []);
+const read = (key, or) => { try { return JSON.parse(localStorage.getItem(key)) ?? or; } catch { return or; } };
+const text = (value) => (typeof value === 'string' && value.length <= 24 ? value : null);
+
+export function pack() {
+  const closet = read('closet', {}), get = (key) => localStorage.getItem(key);
+  const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: closet.owned, l: closet.look, r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
+  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+function unpack(data) {
+  try {
+    const bytes = Uint8Array.from(atob(data.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+    const value = JSON.parse(new TextDecoder().decode(bytes));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+}
+async function ask(options) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), PATIENCE);
+  try { return await fetch('/api/keep', { signal: controller.signal, ...options }); } finally { clearTimeout(timer); }
+}
+
+// Resolves to whether storage and copy have met. Never throws.
+export async function restore() {
+  if (localStorage.getItem('kept') === '1') return true;
+  let data;
+  try {
+    const response = await ask();
+    if (!response.ok) return false;
+    ({ data } = await response.json());
+  } catch { return false; }
+  if (localStorage.getItem('kept') === '1') return true; // another tab was quicker
+  const copy = typeof data === 'string' ? unpack(data) : null;
+  if (copy) {
+    if (!localStorage.getItem('id') && PLAYER_ID.test(copy.id)) localStorage.setItem('id', copy.id);
+    for (const [key, value] of [['name', copy.n], ['color', copy.c]]) if (!localStorage.getItem(key) && text(value)) localStorage.setItem(key, value);
+    // Earned here before the copy was found again: that comes on top.
+    const here = read('closet', null), shells = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+    localStorage.setItem('closet', JSON.stringify({ shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], look: here?.look ?? copy.l }));
+    const rooms = list(read('myRooms', []));
+    for (const id of list(copy.r)) if (ROOM_ID.test(id) && rooms.length < 8 && !rooms.some((room) => room?.id === id)) rooms.push({ id, name: 'Sua sala' }); // the lookup brings the name
+    if (rooms.length) localStorage.setItem('myRooms', JSON.stringify(rooms));
+  }
+  localStorage.setItem('kept', '1');
+  return true;
+}
+
+let timer = null, again = null, onRestored = () => {};
+export const whenRestored = (fn) => { onRestored = fn; };
+async function save(keepalive = false) {
+  clearTimeout(timer); timer = null;
+  clearTimeout(again); again = null;
+  const met = localStorage.getItem('kept') === '1';
+  let response = null;
+  try {
+    if (met || await restore()) {
+      if (!met) onRestored();
+      response = await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: pack() }), keepalive });
+    }
+  } catch {}
+  if (!response || response.status >= 500 || response.status === 429) again ??= setTimeout(save, TRY_AGAIN);
+}
+// Something worth keeping changed.
+export function keepSafe() { timer ??= setTimeout(save, SAVE_AFTER); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && timer) save(true); });

@@ -7,7 +7,7 @@ the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. 
 - **Nobody meets strangers.** There is no list of rooms. A room's id is its secret: 16 random characters a-z0-9 (`crypto.randomInt`). Who has
   the invitation link (`<origin>/?room=<id>`) can enter; there are no 4-digit codes. Nothing reveals or hints at ids of others.
 - **Nobody types text.** Player names come from `PLAYER_NAMES`, room names from `ROOM_NAMES` (`shared/names.js`); the server refuses others.
-- **As little data as possible.** No accounts, cookies or analytics. On disk only rooms (made-up name, progress, times): no player ids, names or network
+- **As little data as possible.** No accounts, analytics or tracking. The only cookie is the phone's own safety copy (`docs/SPEC.md`, Wardrobe): it is sent to `/api/keep` alone, `Secure`, and nothing of it is kept or logged. On disk only rooms (made-up name, progress, times): no player ids, names or network
   addresses, neither in files nor in logs. Addresses are used in memory for the limits, and to count
   how many different phones and addresses played on a day: only the two numbers are written down (`usage.json`).
 - Outside the game (`deploy/`): one archive of the rooms a day, kept for 7 days; no access log in the proxy; system logs for a week. The hosting company sees technical data of the
@@ -26,6 +26,7 @@ SIGTERM saves everything and exits, as at home.
   `{{CONTACT}}` replaced by the HTML-escaped contact.
 - `POST /api/rooms` `{name}` → 201 `{id}` · 400 `{error:'bad'}` · 409 `{error:'max'}` · 429 `{error:'wait', seconds}` · 500 `{error:'save'}`
 - `POST /api/rooms/find` `{ids: [1 to 8 ids]}` → 200 `{rooms: [{id, name, players, places}]}`: those that exist, in the order asked. For rooms a phone remembers and invitations.
+- `/api/keep` as at home, with `Secure` on the cookie.
 - `GET /api/rooms` and `/api/rooms/<id>/delete` → 404. Players cannot delete rooms.
 - Same checks for POSTs as at home (JSON, 1 KB, Origin). Any request over the limit: 429 `{error:'wait', seconds}`.
 - Every answer has: `Content-Security-Policy` (only own content, no framing; the import map allowed by its hash, computed from the served page), `X-Content-Type-Options: nosniff`,

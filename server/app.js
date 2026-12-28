@@ -116,6 +116,27 @@ export async function readPost(req, res) {
   return null;
 }
 
+// The safety copy a phone keeps of its own things (client/keep.js). Safari erases what pages store after a week without a visit, but
+// not a cookie that a server set. The copy goes back to the phone at once: nothing of it stays here, and nobody else can read it.
+export const KEEP_PATH = '/api/keep';
+const KEEP_RE = /^[A-Za-z0-9_-]{1,900}$/;
+const KEEP_SECONDS = 365 * 24 * 60 * 60;
+export async function handleKeep(req, res, { secure }) {
+  if (req.method === 'GET') {
+    const found = /(?:^|;\s*)keep=([^;]*)/.exec(req.headers.cookie ?? '')?.[1];
+    answer(req, res, 200, { data: KEEP_RE.test(found ?? '') ? found : null });
+    return;
+  }
+  if (req.method !== 'POST') {
+    answer(req, res, 405, { error: 'bad' }, { Allow: 'GET, POST' });
+    return;
+  }
+  const body = await readPost(req, res);
+  if (!body) return;
+  if (typeof body.data !== 'string' || !KEEP_RE.test(body.data)) refuse(req, res, { error: 'bad' });
+  else answer(req, res, 200, {}, { 'Set-Cookie': `keep=${body.data}; Path=${KEEP_PATH}; Max-Age=${KEEP_SECONDS}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}` });
+}
+
 // Sends what a room operation came to. Ends when the answer is on its way or nobody waits for it any more.
 export async function answerResult(req, res, status, result) {
   if (req.socket.destroyed) return;
@@ -147,7 +168,7 @@ export function refuseJoin(socket, refusal) {
 //   request(req, res, track) -> Promise<boolean>: asked first about every request; true: answered. track: close() waits for it
 //   paths: {asked: file}, pages: {file: (text) -> {text, headers}}: files under other names, or changed on their way
 //   refuseSocket(req) -> null | {status, body}, connected(socket, req), mayTalk(socket) -> boolean,
-//   join(socket, {id, name, color, room}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
+//   join(socket, {id, name, color, look, room}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
 // At home there is none.
 export async function createGameServer(options = {}) {
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -343,6 +364,10 @@ export async function createGameServer(options = {}) {
   // Returns false when the path is not one of the API's.
   async function handleApi(req, res) {
     const pathname = String(req.url || '').split('?')[0];
+    if (pathname === KEEP_PATH) {
+      await handleKeep(req, res, { secure: false }); // at home pages come over plain http
+      return true;
+    }
     const deleting = DELETE_PATH_RE.exec(pathname);
     if (pathname !== '/api/rooms' && !deleting) return false;
 
@@ -486,7 +511,7 @@ export async function createGameServer(options = {}) {
     }
     if (site) {
       if (!site.playerNames.includes(msg.name) || typeof msg.room !== 'string') sendErr(socket, 'bad');
-      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, room: msg.room }).catch(() => socket.terminate());
+      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, look: msg.look, room: msg.room }).catch(() => socket.terminate());
       return;
     }
 
@@ -496,7 +521,7 @@ export async function createGameServer(options = {}) {
       turnAway(socket, refused);
       return;
     }
-    const joined = room.join(socket, { id: msg.id, name: trimmed, color: msg.color });
+    const joined = room.join(socket, { id: msg.id, name: trimmed, color: msg.color, look: msg.look });
     if (joined.error) {
       refuseJoin(socket, joined);
       return;

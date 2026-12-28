@@ -110,6 +110,8 @@
 <div class="top">
 <div class="wallet">
 <span class="coin">●</span> <b id="wallet">0</b>
+<span id="shellsBox"><span id="shellIcon"></span><b id="shells">0</b></span>
+<div id="shellsPop" aria-live="polite" hidden></div>
 </div>
 <button id="room" class="round" aria-label="Sala">
 </button>
@@ -127,6 +129,7 @@
 <button id="toss" hidden></button>
 <div id="toast"></div>
 <div class="bottom">
+<button id="closet" class="round" aria-label="Guarda-roupa"><span id="closetIcon"></span><span id="paws" aria-hidden="true"></span></button>
 <div id="carry" hidden>
 <span id="carryText">
 </span>
@@ -155,6 +158,26 @@
 <button id="close" class="round" aria-label="Fechar">×</button>
 </div>
 <div id="upgradeList">
+</div>
+</section>
+</div>
+<div id="closetSheet" class="overlay sheet-overlay" hidden>
+<section class="sheet closet-sheet">
+<div class="sheet-head">
+<h2>Guarda-roupa</h2>
+<span class="closet-shells"><span id="closetShellIcon"></span><b id="closetShells">0</b></span>
+<button id="closetClose" class="round" aria-label="Fechar">×</button>
+</div>
+<button id="dream" type="button">
+<img id="dreamPicture" alt="" width="40" height="40">
+<span class="dream-info"><b id="dreamName"></b><span class="dream-track"><span id="dreamBar"></span></span></span>
+<span id="dreamCount"></span>
+</button>
+<div id="closetTabs"></div>
+<div id="closetGrid"></div>
+<div class="closet-foot">
+<p id="closetHint" aria-live="polite"></p>
+<button id="closetAction" class="primary" type="button" hidden></button>
 </div>
 </section>
 </div>

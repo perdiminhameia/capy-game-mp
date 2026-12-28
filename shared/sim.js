@@ -5,6 +5,7 @@ import {
   isOpen, padVisible, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
+import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
 
 const TICK = 1 / 24;
 const MAX_STEP = 2 * 60 * 60;
@@ -17,6 +18,7 @@ const GUEST_SPEED = PACE * 6.4;
 const ARRIVAL_SPACING = 0.80 / PACE;
 const NPC_RADIUS = 0.32;
 const EPS = 1e-8;
+const MAX_JOBS_KEPT = 100;     // of people who left
 const MAX_COINS = Number.MAX_SAFE_INTEGER;
 const stations = Object.entries(STATIONS);
 const sources = stations.filter(([, s]) => s.type === 'source');
@@ -49,6 +51,7 @@ export function createState(saved) {
     time: number(own(saved, 'time'), MAX_SAVED_TIME), wallet: count(own(saved, 'wallet')), earned: count(own(saved, 'earned')),
     unlocked: {}, pads: {}, upgrades: {}, players: Object.create(null), helpers: [], guests: [],
     sources: {}, machines: {}, piles: {}, done: false,
+    _jobs: Object.create(null), _happy: 0, _paidAt: 0,
     _events: [], _arrival: 0.1, _first: true, _guestId: 0, _nav: null, _padRotation: 0,
   };
   const unlocked = own(saved, 'unlocked'), pads = own(saved, 'pads');
@@ -84,6 +87,7 @@ export function createState(saved) {
   S.earned = Math.max(accounted, S.earned);
   for (const [id, u] of unlocks) if (S.unlocked[id] && u.helper) addHelper(S, id, u.helper);
   S.done = !!S.unlocked.statue;
+  S._paidAt = S.time;
   // Loading finished what was paid for: the players still get their ending.
   if (S.done && own(unlocked, 'statue') !== true) event(S, 'done', UNLOCKS.statue.pad);
   return S;
@@ -98,6 +102,7 @@ export function addPlayer(S, player) {
   const color = COLORS.includes(player.color) ? player.color : COLORS[0];
   const { x, z } = resolve(S, SPAWN.x, SPAWN.z);
   const p = { id, name, color, x, z, ry: 0, moving: false, carry: [], emote: null,
+    look: cleanLook(player.look), jobs: S._jobs[id] || 0,   // whoever lost the connection goes on counting
     _credit: 0, _played: S.time, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
   S.players[id] = p;
   event(S, 'join', p, { pid: id, name });
@@ -107,6 +112,8 @@ export function removePlayer(S, id) {
   const p = typeof id === 'string' ? S.players[id] : null;
   if (!p) return;
   delete S.players[id];
+  if (Object.keys(S._jobs).length >= MAX_JOBS_KEPT) S._jobs = Object.create(null);
+  S._jobs[id] = p.jobs;
   event(S, 'leave', p, { pid: id, name: p.name });
 }
 
@@ -152,6 +159,22 @@ export function emote(S, id, k) {
   p._played = S.time;
   p.emote = { k, until: S.time + 2.5 };
   event(S, 'emote', p, { pid: id, k });
+}
+
+export function wear(S, id, look) {
+  const p = typeof id === 'string' ? S.players[id] : null;
+  if (p) p.look = cleanLook(look);
+}
+
+// A useful job done by a player; helpers don't count.
+function job(a) { if (!a.role && a.jobs < JOBS) a.jobs++; }
+// Everybody who helped gets the same; who did not keeps counting. Returns whether anybody was paid.
+function payShells(S, amount) {
+  const pids = Object.keys(S.players).filter(id => S.players[id].jobs >= JOBS);
+  if (!pids.length) return false;
+  for (const id of pids) S.players[id].jobs = 0;
+  event(S, 'shells', SPAWN, { pids, amount });
+  return true;
 }
 
 // Cached visibility graph. NPCs walk along a polyline outside conservative, inflated
@@ -266,7 +289,8 @@ function unlock(S, id) {
   readyStations(S);
   if (u.helper) addHelper(S, id, u.helper);
   event(S, 'unlock', u.pad, { id });
-  if (id === 'statue') { S.done = true; event(S, 'done', u.pad); }
+  payShells(S, shellsFor(Object.keys(S.unlocked).length));
+  if (id === 'statue') { S.done = true; S._happy = 0; S._paidAt = S.time; event(S, 'done', u.pad); }
   if (!stations.some(([, s]) => s.solid && s.unlock === id)) return;
   S._nav = null;
   for (const p of Object.values(S.players)) Object.assign(p, resolve(S, p.x, p.z));
@@ -396,12 +420,14 @@ const put = (S, a, id) => {
   const item = STATIONS[id].from;
   a.carry.splice(a.carry.indexOf(item), 1);
   S.machines[id].in++;
+  job(a);
   event(S, 'put', a, { ...actorField(a), item, to: id });
 };
 function serve(S, a, g, rng) {
   const { item, qty } = g.want;
   a.carry.splice(a.carry.indexOf(item), 1);
   g.want.got++;
+  job(a);
   event(S, 'serve', g, { ...actorField(a), item, guest: g.id });
   if (g.want.got < qty) return;
   const base = ITEMS[item].price * qty;
@@ -410,6 +436,7 @@ function serve(S, a, g, rng) {
   S.earned = addCoins(S.earned, amount);
   S.piles[g.pool] += amount;
   event(S, 'pay', STATIONS[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
+  S._happy++;
   g.st = 'happy'; g.want = null; g._happyUntil = S.time + (3 + rng()) / PACE;
 }
 function collect(S, a, id) {
@@ -417,6 +444,7 @@ function collect(S, a, id) {
   if (!amount) return false;
   S.piles[id] = 0;
   S.wallet += amount;
+  job(a);
   event(S, 'collect', STATIONS[id].pile, { ...actorField(a), pool: id, amount });
   return true;
 }
@@ -584,6 +612,10 @@ export function step(S, dt, rng = Math.random) {
     const part = Math.min(TICK, left);
     advance(S, part, rng);
     left -= part;
+  }
+  if (S.done && S._happy >= AFTER.guests && S.time - S._paidAt >= AFTER.every && payShells(S, AFTER.shells)) {
+    S._happy = 0;
+    S._paidAt = S.time;
   }
   const events = S._events;
   S._events = [];

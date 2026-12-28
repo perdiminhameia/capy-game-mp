@@ -39,6 +39,11 @@ Node.js em redes privadas. Wi-Fi de visitantes costuma não funcionar: use a red
 **Quer um ícone na tela inicial?** No iPhone, toque em Compartilhar e em **Adicionar à Tela de Início**. No Android, abra o
 menu de três pontinhos e toque em **Adicionar à tela inicial**.
 
+## Conchinhas e roupas
+
+Quem ajuda ganha **conchinhas** sempre que vocês abrem algo novo. Com elas dá para comprar chapéus, roupas e calçados no
+guarda-roupa (o cabide, embaixo à esquerda). As roupas são só enfeite e ficam guardadas no aparelho de cada pessoa.
+
 ## Salas
 
 - Dá para ter até 5 salas, com até 4 pessoas em cada uma. Cada sala tem suas moedas e seu progresso.

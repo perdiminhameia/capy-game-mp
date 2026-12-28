@@ -1,7 +1,7 @@
 // Pooled effects: things that fly in arcs, and little sprites (sparkles, hearts, confetti, puffs).
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 const PARTY = [0xff6f86, 0xffc42e, 0x6bbf59, 0x5ab8e8, 0xb58be0, 0xff9a2e].map(hex);
-const GOLD = [0xfff0a8, 0xffd84a, 0xffffff].map(hex), SOFT = [hex(0xffffff)], DROP = [hex(0xd9fbff)], NONE = [null];
+const GOLD = [0xfff0a8, 0xffd84a, 0xffffff].map(hex), SOFT = [hex(0xffffff)], DROP = [hex(0xd9fbff)], PINK = [0xff9dbb, 0xffc4d4, 0xff7fa6].map(hex), LAMPS = [0x46f0d8, 0xff5fa2, 0xffe14d].map(hex), NONE = [null];
 // sprite, colours, count, spread, up speed, gravity, life, size, spin, start radius
 const KINDS = {
   spark: ['spark', GOLD, 12, 1.5, 2.6, -3, 0.8, 0.34, 3, 0.5],
@@ -12,6 +12,11 @@ const KINDS = {
   splash: ['puff', DROP, 9, 1.7, 2.6, -9, 0.6, 0.2, 0, 0.35],
   confetti: ['paper', PARTY, 26, 3.2, 6.5, -6, 2.0, 0.22, 9, 0.4],
   coin: ['spark', GOLD, 5, 0.9, 1.6, -2, 0.5, 0.24, 3, 0.2],
+  // what special shoes leave behind (shared/wardrobe.js), one step at a time
+  drops: ['puff', DROP, 4, 0.8, 1.7, -8, 0.5, 0.17, 0, 0.16],
+  lights: ['spark', LAMPS, 2, 0.25, 0.5, 0, 0.55, 0.36, 2, 0.16],
+  hearts: ['heart', NONE, 1, 0.2, 0.8, 0, 0.9, 0.24, 0.3, 0.14],
+  petals: ['paper', PINK, 2, 0.5, 1.3, -2.5, 1.2, 0.17, 5, 0.2],
 };
 const F = 13; // x y z vx vy vz age life size rot spin gravity (kind and colour live beside)
 export class Particles {
