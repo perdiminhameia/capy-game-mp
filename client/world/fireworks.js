@@ -17,7 +17,7 @@ export class Fireworks {
   clear() { this.col.fill(null); for (const r of this.rockets) r.on = false; this.count = 0; }
   launch(x, y, z, size = 1) {
     for (const r of this.rockets) {
-      if (r.on && r.boom > 0.35) continue;            // else the oldest glow is cut short
+      if (r.on && !(r.boom > 0.35)) continue;         // still climbing or just burst; a fading glow may be cut short
       r.on = true; r.x = x; r.y = y; r.z = z; r.t = 0; r.boom = 0; r.size = size; r.col = (r.col + 3 + (Math.random() * 3 | 0)) % COLORS.length; return;
     }
   }
