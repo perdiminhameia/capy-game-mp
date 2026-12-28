@@ -38,7 +38,7 @@ export function beachEarly() {
   S.guests = S.guests.filter((g) => !c.stations[g.pool].unlock).slice(0, 1); S.players.p1.carry = ['coco', 'aguaCoco']; delete S.players.p2;
   return S;
 }
-// The whole beach at work: fifteen guests, five helpers, somebody at the pier. ?end=1 is its ending at sunset.
+// The whole beach at work: fifteen guests, five helpers, everything built and finished.
 export function beachLate() {
   const S = beach(); S.done = true;
   S.helpers = [['h1', 'cashier', 2, -3], ['h2', 'picker', -5.4, 1], ['h3', 'waiter', 0.4, -5], ['h4', 'shader', 6.3, -9.1], ['h5', 'waiter', 4.4, 2.6]].map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: id !== 'h4', rest: false, carry: id === 'h2' ? ['coco', 'coco'] : id === 'h3' ? ['acai', 'camarao', 'queijoCoalho'] : id === 'h5' ? ['aguaCoco'] : [] }));
