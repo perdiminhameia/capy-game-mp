@@ -226,7 +226,7 @@ export async function createPublicServer(options) {
       return verdict === 'ok';
     }
 
-    async function join(socket, { id, name, color, look, room, open, known }) {
+    async function join(socket, { id, name, color, look, patches, room, open, known }) {
       if (open !== undefined && !openRooms) {
         refuseJoin(socket, { error: 'bad' });
         return;
@@ -237,7 +237,7 @@ export async function createPublicServer(options) {
         return;
       }
       socket._joining = true;
-      const joined = await rooms.join({ room, open, known: Array.isArray(known) ? known.slice(0, MAX_IDS) : [] }, socket, { id: hashOf(id), name, color, look }, id);
+      const joined = await rooms.join({ room, open, known: Array.isArray(known) ? known.slice(0, MAX_IDS) : [] }, socket, { id: hashOf(id), name, color, look, patches }, id);
       socket._joining = false;
       if (joined?.error) refuseJoin(socket, joined);
       else if (joined) {

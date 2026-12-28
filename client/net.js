@@ -1,4 +1,5 @@
 import { PROTOCOL } from '/shared/config.js';
+import { patched } from '/shared/patch.js';
 
 export class Net {
   constructor(join, onMessage, onStatus) {
@@ -50,11 +51,17 @@ export class Net {
     this.timer = null;
     if (this.stopped || this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState === WebSocket.OPEN) return;
     const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => this.send({ t: 'join', v: PROTOCOL, ...this.join });
+    ws.onopen = () => this.send({ t: 'join', v: PROTOCOL, patches: true, ...this.join });
     ws.onmessage = e => {
       if (this.ws !== ws || this.stopped) return;
       let message;
       try { message = JSON.parse(e.data); } catch { return; }
+      if (message.t === 'welcome' || message.t === 'snap') {
+        try {
+          if (message.D) message.S = patched(this.known, message.D);
+        } catch { ws.close(); return; } // the next welcome brings everything again
+        this.known = message.S;
+      }
       if (message.t === 'pong' && message.n === this.pendingProbe) {
         this.pendingProbe = null;
         clearTimeout(this.probeTimer);

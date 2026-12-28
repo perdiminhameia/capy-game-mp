@@ -195,14 +195,17 @@ some systems cannot do it at all). When `save.json` is good, `save.bak.json` is 
 
 ## Protocol (WebSocket `/ws`, JSON text; task SRV)
 Client → server
-`{t:'join', v, id, name, color, look, room, code}` id: random, kept in localStorage; the same id reconnecting replaces the old socket;
-room: a room's id, left out: the first room; code: needed when locked, otherwise ignored
+`{t:'join', v, id, name, color, look, room, code, patches}` id: random, kept in localStorage; the same id reconnecting replaces the old socket;
+room: a room's id, left out: the first room; code: needed when locked, otherwise ignored; patches: true from pages that understand snapshots which only tell what changed
 `{t:'move', x, z, ry, moving, in}` up to 20/s · `{t:'buy', id, in}` · `{t:'drop', in}` (in: the place it is meant for) · `{t:'travel', to}` · `{t:'stay'}` · `{t:'emote', k}` · `{t:'wear', look}` · `{t:'got', n: [n…]}` at most 100 · `{t:'ping', n}`
 Server → client
 `{t:'welcome', v, you, S, away, room: {id, name, code}, lan}` away: coins earned while nobody played (0 if none); code: null when open;
-lan: `http://<address>:<port>` for other phones, or null · `{t:'snap', S, ev}` 12/s · `{t:'pong', n}`
+lan: `http://<address>:<port>` for other phones, or null · `{t:'snap', S, ev}` 12/s, with `patches` `{t:'snap', D, ev}` · `{t:'pong', n}`
 `{t:'err', code}` code: 'version' | 'full' | 'bad' | 'room' (no such room) | 'code' (wrong or missing) | 'wait' (with `seconds`). After all but 'bad' the
 server closes the socket.
+`D` is what changed since the view this socket got last, the welcome's first (`shared/patch.js` makes it and puts it in); `client/net.js` turns it into `S` again, so the rest of
+the page knows only whole views. `sim.view()` returns a fresh view every time and nobody changes one: both sides keep the last. A socket too slow for a snapshot gets the changes since the one it has.
+A change that does not fit closes the socket; the next welcome brings everything.
 The simulation steps at 24 Hz and pauses while nobody is connected.
 
 ## `client/world.js` (task 3D)

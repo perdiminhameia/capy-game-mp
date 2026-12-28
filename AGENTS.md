@@ -13,7 +13,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
   game and the tests that need no browser.
 
 ## Structure
-- `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `sim.js` the simulation (server only)
+- `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `patch.js` what changed between two views, `sim.js` the simulation (server only)
 - `server/`: `app.js` HTTP files, the rooms API and WebSocket; `rooms.js` the list of rooms, making, deleting and codes; `room.js` one
   room: its loop, players and saving; `files.js` patient reads and folder syncs; `server.js` the command line entry
 - The public server (`docs/PUBLIC.md`): `server/public.js` start, pages, API and socket rules; `public-rooms.js` a room's life cycle; `limits.js`; `admin.js`,

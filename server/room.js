@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 import { MAX_PLAYERS, PLACES, EMOTES, placeOf } from '../shared/config.js';
+import { changes } from '../shared/patch.js';
 import { readPatiently, fsyncDir } from './files.js';
 
 const STEP_DT = 1 / 24;
@@ -350,18 +351,32 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
     if (players.size === 0) return;
     const viewed = tryView();
     if (!viewed.ok) return; // skip this snapshot; keep pendingEvents for the next one
+    const { view } = viewed;
     const ev = pendingEvents.splice(0, pendingEvents.length);
+    // Players who were told the same last time hear the same now: put into text once.
+    const parts = new Map(); // the view they have, or null for all of it -> the text
+    const evText = JSON.stringify(ev);
+    const partFor = (known) => {
+      let part = parts.get(known);
+      if (part === undefined) {
+        part = known ? `"D":${JSON.stringify(changes(known, view) ?? {})}` : `"S":${JSON.stringify(view)}`;
+        parts.set(known, part);
+      }
+      return part;
+    };
     for (const entry of players.values()) {
       if (entry.socket.readyState !== WebSocket.OPEN) continue;
-      const eventsForSocket = [...(entry.pending || []), ...ev];
+      const late = entry.pending.length > 0;
+      const eventsForSocket = late ? [...entry.pending, ...ev] : ev;
       if (entry.socket.bufferedAmount > MAX_BUFFERED_AMOUNT) {
         // Slow client: keep its events (newest win, at most 200) for its next snapshot.
         entry.pending = eventsForSocket.slice(-200);
         continue;
       }
-      entry.pending = [];
       try {
-        entry.socket.send(JSON.stringify({ t: 'snap', S: viewed.view, ev: eventsForSocket }));
+        entry.socket.send(`{"t":"snap",${partFor(entry.known)},"ev":${late ? JSON.stringify(eventsForSocket) : evText}}`);
+        entry.pending = [];
+        if (entry.known) entry.known = view;
       } catch {}
     }
   }
@@ -442,8 +457,8 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   }
 
   // ---- Players -------------------------------------------------------------
-  // Takes a checked player in. Returns {S, away} for the welcome, or {error}: 'full', 'bad' or 'view'.
-  function join(socket, { id: pid, name, color, look }) {
+  // Takes a checked player in. `patches`: its page understands snapshots that only tell what changed. Returns {S, away} for the welcome, or {error}: 'full', 'bad' or 'view'.
+  function join(socket, { id: pid, name, color, look, patches = false }) {
     const existing = players.get(pid);
     const isReconnect = Boolean(existing);
     if (!isReconnect && players.size >= MAX_PLAYERS) return { error: 'full' };
@@ -496,7 +511,8 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       } catch {}
     }
 
-    players.set(pid, { socket, pending: [] });
+    const entry = { socket, pending: [], known: null }; // known: the view its page has, when it gets changes only
+    players.set(pid, entry);
     socket._playerId = pid;
     startLoop();
     const viewed = tryView();
@@ -513,6 +529,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       if (players.size === 0) stopLoop();
       return { error: 'view' };
     }
+    if (patches) entry.known = viewed.view; // the welcome brings it there
     return { S: viewed.view, away };
   }
 

@@ -1,8 +1,8 @@
-// Fills a public server with simulated players and tells how it keeps up: load.mjs <http(s) address> [players] [seconds] [--spread] [--beach] [--rich=<folder>]
+// Fills a public server with simulated players and tells how it keeps up: load.mjs <http(s) address> [players] [seconds] [--spread] [--beach] [--rich=<folder>] [--whole]
 // Four per room; they walk, meet, buy and send faces like people do. --spread: every five players claim an address of their own, which only a server
 // reached over loopback believes (through an SSH tunnel to its port); without it at most 40 players and 20 new rooms per hour fit.
 // --beach: the rooms begin at the beach. --rich=<DATA_DIR of the server>: with everything built but the ending, written into the new rooms' folders before
-// anybody comes in; so only for a test server on this computer.
+// anybody comes in; so only for a test server on this computer. --whole: like pages from before snapshots told only what changed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
@@ -13,6 +13,7 @@ const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const spread = process.argv.includes('--spread');
 const [base, players, seconds] = [new URL(args[0] ?? 'http://127.0.0.1:8377').origin, Number(args[1] ?? 100), Number(args[2] ?? 60)];
 const place = process.argv.includes('--beach') ? 'summer' : 'spring';
+const patches = !process.argv.includes('--whole');
 const rich = process.argv.find((a) => a.startsWith('--rich'))?.slice('--rich='.length);
 if (rich !== undefined && !(path.isAbsolute(rich) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname))) throw new Error('--rich=<absolute DATA_DIR> of a server on this computer');
 const { unlocks, upgrades, ending } = PLACES[place];
@@ -43,7 +44,7 @@ for (let first = 0; first < players; first += 4) {
     const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`, { headers: headersOf(1000 + Math.floor(n / 5)) });
     const p = { ws, angle: Math.random() * 6, snaps: 0, gaps: [], last: 0, pings: [], sent: new Map() };
     people.push(p);
-    ws.on('open', () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, id: `load-${Date.now()}-${n}`, name: pick(PLAYER_NAMES), color: pick(COLORS), room })));
+    ws.on('open', () => ws.send(JSON.stringify({ t: 'join', v: PROTOCOL, patches, id: `load-${Date.now()}-${n}`, name: pick(PLAYER_NAMES), color: pick(COLORS), room })));
     ws.on('message', (data) => {
       const m = JSON.parse(data);
       if (m.t === 'welcome') { p.in = true; if (m.S.place !== place) throw new Error(`the room is in ${m.S.place}`); }

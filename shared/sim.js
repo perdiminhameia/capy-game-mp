@@ -871,12 +871,13 @@ export function serialize(S) {
 }
 
 export function view(S) {
-  function project(value, ids = false) {
-    if (typeof value === 'number') return Number(value.toFixed(2));
-    if (Array.isArray(value)) return value.map(v => project(v));
+  function project(value, ids = false) { // 12 times a second for every room
+    if (typeof value === 'number') return Number.isInteger(value) ? value : Math.round(value * 100) / 100;
     if (!value || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).filter(([k]) => ids || !k.startsWith('_'))
-      .map(([k, v]) => [k, project(v, k === 'players' && value === S)]));
+    if (Array.isArray(value)) return value.map(v => project(v));
+    const out = {};
+    for (const k of Object.keys(value)) if (ids || k[0] !== '_') out[k] = project(value[k], k === 'players' && value === S);
+    return out;
   }
   return project(S);
 }

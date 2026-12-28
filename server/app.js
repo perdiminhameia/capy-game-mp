@@ -168,7 +168,7 @@ export function refuseJoin(socket, refusal) {
 //   request(req, res, track) -> Promise<boolean>: asked first about every request; true: answered. track: close() waits for it
 //   paths: {asked: file}, pages: {file: (text) -> {text, headers}}: files under other names, or changed on their way
 //   refuseSocket(req) -> null | {status, body}, connected(socket, req), mayTalk(socket) -> boolean,
-//   join(socket, {id, name, color, look, room, open, known}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
+//   join(socket, {id, name, color, look, patches, room, open, known}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
 // At home there is none.
 export async function createGameServer(options = {}) {
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -512,7 +512,7 @@ export async function createGameServer(options = {}) {
     if (site) {
       const { room, open, known } = msg; // a room's id, or what the list of open rooms calls it and the ids this phone knows
       if (!site.playerNames.includes(msg.name) || (typeof room === 'string') === (typeof open === 'string')) sendErr(socket, 'bad');
-      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, look: msg.look, room, open, known }).catch(() => socket.terminate());
+      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, look: msg.look, patches: msg.patches === true, room, open, known }).catch(() => socket.terminate());
       return;
     }
 
@@ -522,7 +522,7 @@ export async function createGameServer(options = {}) {
       turnAway(socket, refused);
       return;
     }
-    const joined = room.join(socket, { id: msg.id, name: trimmed, color: msg.color, look: msg.look });
+    const joined = room.join(socket, { id: msg.id, name: trimmed, color: msg.color, look: msg.look, patches: msg.patches === true });
     if (joined.error) {
       refuseJoin(socket, joined);
       return;

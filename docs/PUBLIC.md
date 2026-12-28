@@ -37,7 +37,7 @@ SIGTERM saves everything and exits, as at home.
 - `welcome.you` is not the `id` the phone sent but a hash of it: the others in a room see only the hash, so they cannot take over somebody's seat with it. `code` and `lan` are null.
 - A room removed by the owner while people play: they get `{t:'err', code:'room'}` and are disconnected.
   They play on until its folder has moved; what they do in those last moments is not in the copy in `deleted/`.
-- Snapshots are compressed (permessage-deflate, level 1, windows of 13 bits, memLevel 7, threshold 512, context kept).
+- Snapshots are compressed (permessage-deflate, level 1, windows of 13 bits, memLevel 7, context kept).
 
 ## Rooms on disk and in memory
 - `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home. Where a room is and its progress in every place
