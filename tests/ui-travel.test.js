@@ -269,7 +269,7 @@ test('the trip and arrival chime, waves replace the springs, and the vendor only
   await until(() => p.evaluate(() => tones.includes(494) && tones.includes(659) && tones.includes(784)), 'arrival chime');
   assert.equal(await p.evaluate(() => gameAudio.noise.buffer.duration), 13);
   assert.equal(await p.evaluate(() => tones.includes(593)), false, 'vendor too far away');
-  c.state.movers.vendor.x = 0; c.snap();
+  Object.assign(c.state.movers.vendor, { x: PLACES.summer.spawn.x, z: PLACES.summer.spawn.z - 2 }); c.snap();
   await until(() => p.evaluate(() => tones.includes(593) && tones.includes(704) && tones.includes(527)), 'vendor near');
   await until(async () => !await show(p, '#arrival'), 'transition over');
   assert.equal(await p.evaluate(() => tones.filter(n => n === 593).length), 1, 'no call every frame');
