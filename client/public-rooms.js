@@ -1,11 +1,13 @@
 import { PLAYER_NAMES, ROOM_NAMES } from '/shared/names.js';
-import { closeRoomSheet, Rooms } from './rooms.js';
+import { closeRoomSheet, knownPlace, labelPlay, placeLine, placeTag, Rooms, seasonPicker, seasonTitle, startText } from './rooms.js';
 import { keepSafe } from './keep.js';
 
 const $ = id => document.getElementById(id);
 const LOOKUP_FAILED = 'Não consegui procurar as salas. Tentando de novo…';
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const validId = id => typeof id === 'string' && /^[a-z0-9]{16}$/.test(id);
+// What a phone remembers of a room; where it was, only when that is a place this page knows.
+const entry = (id, name, place) => ({ id, name, ...(knownPlace(place) && { place }) });
 
 async function post(url, body) {
   const controller = new AbortController();
@@ -30,6 +32,7 @@ export class PublicRooms {
     this.name = this.keptName() ?? pick(PLAYER_NAMES);
     this.roomName = pick(ROOM_NAMES);
     this.showNames();
+    this.season = seasonPicker($('publicSeasonChoice'), () => { $('roomMessage').textContent = ''; this.render(); });
     $('anotherName').onclick = () => { this.name = pick(PLAYER_NAMES.filter(n => n !== this.name)); this.renamed = true; this.showNames(); };
     $('anotherRoomName').onclick = () => { this.roomName = pick(ROOM_NAMES.filter(n => n !== this.roomName)); this.showNames(); };
     $('roomClose').onclick = closeRoomSheet;
@@ -70,8 +73,12 @@ export class PublicRooms {
       const row = el('button', 'open-room-row', '');
       row.type = 'button';
       row.disabled = full || !!this.creating;
-      row.setAttribute('aria-label', full ? `${room.name}, cheia` : `Entrar em ${room.name}, ${count}`);
-      row.append(el('b', '', room.name), el('span', 'open-room-count', count), el('span', 'open-room-enter', full ? 'Cheia' : 'Entrar'));
+      const tag = placeTag(room.place), where = tag ? `, ${seasonTitle(room.place)}` : '';
+      row.setAttribute('aria-label', full ? `${room.name}, cheia${where}` : `Entrar em ${room.name}, ${count}${where}`);
+      const about = el('span', 'open-room-about', ''), under = el('span', 'open-room-under', '');
+      under.append(...(tag ? [tag] : []), el('span', 'open-room-count', count));
+      about.append(el('b', '', room.name), under);
+      row.append(about, el('span', 'open-room-enter', full ? 'Cheia' : 'Entrar'));
       row.onclick = () => { $('roomMessage').textContent = ''; this.onEnter({ open: room.key }); };
       box.append(row);
     }
@@ -95,18 +102,27 @@ export class PublicRooms {
   read() {
     try {
       const rooms = JSON.parse(localStorage.getItem('myRooms') || '[]');
-      return Array.isArray(rooms) ? rooms.filter(r => validId(r.id) && typeof r.name === 'string').slice(0, 8) : [];
+      return Array.isArray(rooms) ? rooms.filter(r => validId(r?.id) && typeof r.name === 'string').slice(0, 8).map(r => entry(r.id, r.name, r.place)) : [];
     } catch { return []; }
   }
   save() { localStorage.setItem('myRooms', JSON.stringify(this.list)); keepSafe(); }
   remember(room, entered = true) {
     if (!validId(room.id)) return;
-    this.list = [{ id: room.id, name: room.name }, ...this.read().filter(r => r.id !== room.id)].slice(0, 8);
+    const list = this.read(), before = list.find(r => r.id === room.id);
+    this.list = [entry(room.id, room.name, room.place ?? before?.place), ...list.filter(r => r.id !== room.id)].slice(0, 8);
     this.save();
     if (entered) {
       this.invite = null;
       try { history.replaceState(null, '', location.pathname); } catch {}
     }
+    this.render();
+  }
+  // The room is at another place now: the list says so also before the next lookup.
+  moved(id, place) {
+    const list = this.read(), room = list.find(r => r.id === id);
+    if (!room || room.place === place) return;
+    this.list = list.map(r => r === room ? entry(id, r.name, place) : r);
+    this.save();
     this.render();
   }
   async fetchRooms(preserveMessage = false) {
@@ -122,7 +138,7 @@ export class PublicRooms {
         const found = data.rooms;
         this.list = this.read().filter(r => !ids.includes(r.id) || found.some(x => x.id === r.id)).map(r => {
           const match = found.find(x => x.id === r.id);
-          return match ? { id: r.id, name: match.name } : r;
+          return match ? entry(r.id, match.name, match.place ?? r.place) : r;
         });
         this.save();
         if (this.invite && ids.includes(this.invite) && !found.some(r => r.id === this.invite)) {
@@ -159,27 +175,44 @@ export class PublicRooms {
     }, 5000);
   }
   render() {
+    const making = !!this.creatingNew || !(this.invite || this.list.length);
     const target = this.creatingNew ? null : this.invite ? this.found?.find(r => r.id === this.invite) : this.list[0];
+    const place = making ? this.season.place : knownPlace(target?.place);
     $('inviteText').hidden = !this.invite || !!this.creatingNew;
     $('inviteText').textContent = this.invite ? (target ? `Você recebeu um convite para ${target.name}` : 'Você recebeu um convite.') : '';
     $('play').disabled = !!this.creating;
-    $('play').textContent = this.creating ? 'Só um instante…' : target ? `Jogar em ${target.name}` : this.invite && !this.creatingNew ? 'Entrar na sala' : this.withOpen ? 'Jogar com amigos' : 'Começar a jogar';
-    const choosing = this.withOpen && !target && (!this.invite || !!this.creatingNew); // a new room: for whom?
+    $('play').textContent = this.creating ? 'Só um instante…' : target ? `Jogar em ${target.name}` : this.invite && !this.creatingNew ? 'Entrar na sala' : this.withOpen ? 'Jogar com amigos' : startText(this.season.place);
+    const choosing = this.withOpen && making; // a new room: for whom?
     for (const id of ['playHint', 'playOpen', 'playOpenHint']) $(id).hidden = !choosing;
     $('playOpen').disabled = !!this.creating;
     this.renderOpen();
-    $('publicRoomName').hidden = !this.creatingNew && !!(this.invite || this.list.length);
+    // While making a room the cards above say where; with friends or everybody, each of the two buttons says it too.
+    labelPlay(making ? this.withOpen ? this.season.place : null : place);
+    labelPlay(choosing ? this.season.place : null, $('playOpen'));
+    document.querySelector('.intro').textContent = placeLine(place);
+    $('publicSeason').hidden = !making;
+    this.season.disabled = !!this.creating;
+    $('publicRoomName').hidden = !making;
     $('anotherRoomName').disabled = !!this.creating;
     const privacy = document.querySelector('.privacy-link');
     privacy.href = this.invite ? `/privacidade?room=${encodeURIComponent(this.invite)}` : '/privacidade';
     const box = $('publicRooms');
     box.replaceChildren();
-    for (const room of this.list) {
-      const row = document.createElement('div'); row.className = 'public-room-row';
-      const enter = document.createElement('button'); enter.type = 'button'; enter.className = 'secondary'; enter.textContent = room.name;
+    const rooms = this.creatingNew ? [] : this.list;
+    if (rooms.length) {
+      const title = document.createElement('p'); title.className = 'list-title'; title.textContent = 'SUAS SALAS';
+      box.append(title);
+    }
+    for (const room of rooms) {
+      const row = document.createElement('div'); row.className = 'public-room-row room-wrap';
+      const enter = document.createElement('button'); enter.type = 'button'; enter.className = 'room-row' + (room.id === target?.id ? ' last' : '');
+      const name = document.createElement('span'); name.className = 'room-name'; name.textContent = room.name;
+      enter.append(name);
+      const tag = placeTag(room.place);
+      if (tag) enter.append(tag);
       enter.disabled = !!this.creating;
       enter.onclick = () => { $('roomMessage').textContent = ''; this.onEnter({ id: room.id }); };
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary'; remove.textContent = '×';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'room-delete'; remove.textContent = '×';
       remove.setAttribute('aria-label', `Tirar ${room.name} desta lista`);
       remove.onclick = () => {
         if (!confirm('Tirar da lista? Sem o convite, não dá para voltar.')) return;
@@ -192,7 +225,14 @@ export class PublicRooms {
     if (this.list.length || this.invite) {
       const create = document.createElement('button'); create.type = 'button'; create.className = 'secondary';
       create.textContent = this.creating ? 'Só um instante…' : this.creatingNew ? 'Voltar' : 'Começar outra sala'; create.disabled = !!this.creating;
-      create.onclick = () => { this.creatingNew = !this.creatingNew; $('roomMessage').textContent = ''; this.render(); }; box.append(create);
+      create.onclick = () => {
+        this.creatingNew = !this.creatingNew;
+        $('roomMessage').textContent = '';
+        this.season.reset();
+        this.render();
+        $('start').scrollTop = 0;
+      };
+      box.append(create);
     }
   }
   enterFromForm() {
@@ -206,12 +246,12 @@ export class PublicRooms {
     if (this.creating) return;
     $('roomMessage').textContent = '';
     this.creating = true;
-    const name = this.roomName;
+    const name = this.roomName, place = this.season.place;
     this.render();
     try {
-      const { response, data } = await post('/api/rooms', this.withOpen ? { name, id: this.playerId() } : { name });
+      const { response, data } = await post('/api/rooms', { name, ...(this.withOpen && { id: this.playerId() }), ...(place !== 'spring' && { place }) });
       if (response.ok && validId(data.id)) {
-        this.remember({ id: data.id, name }, false);
+        this.remember({ id: data.id, name, place }, false);
         this.invite = null; this.creatingNew = false;
         try { history.replaceState(null, '', location.pathname); } catch {}
         this.onEnter({ id: data.id, unlock });
@@ -226,6 +266,7 @@ export class PublicRooms {
     $('error').hidden = true;
     $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', locked: 'Essa sala foi trancada ou ficou vazia. Escolha outra ou comece a sua.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
     this.render();
+    $('roomMessage').scrollIntoView({ block: 'nearest' }); // the tap may have been far down the list
   }
   openRoomSheet(options) {
     const { room } = options;

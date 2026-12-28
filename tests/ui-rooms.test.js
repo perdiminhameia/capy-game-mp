@@ -522,3 +522,63 @@ test('a refused reconnect closes the open sheet; the invited row needs no code; 
   assert.match(await text(c, '#deleteMessage'), /4 números/);
   assert.equal(c.httpLog.filter(r => r.url.includes('/delete')).length, 0);
 }));
+
+const season = (c, id) => c.page.locator(`#newRoomSeason [data-place=${id}]`);
+const placeLabel = (c) => c.page.locator('#play').getAttribute('data-place-label');
+
+test('making a room: the season is a radio group, spring first, and the beach is sent and said', () => withClient(async c => {
+  await c.page.locator('#name').fill('Ana');
+  await c.page.locator('#newRoom').click();
+  await until(() => c.page.locator('#newRoomPanel').isVisible(), 'new room panel');
+  assert.equal(await c.page.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 2);
+  assert.equal(await c.page.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await season(c, 'summer').getAttribute('aria-checked'), 'false');
+  assert.equal(await text(c, '#newRoomAbout'), 'Cuidem juntos de uma fonte termal.');
+  // The keyboard moves the choice as in any radio group, and Enter chooses without making the room.
+  await season(c, 'spring').focus();
+  await c.page.keyboard.press('ArrowRight');
+  assert.equal(await season(c, 'summer').getAttribute('aria-checked'), 'true');
+  assert.equal(await c.page.evaluate(() => document.activeElement.dataset.place), 'summer');
+  await c.page.keyboard.press('ArrowRight');
+  assert.equal(await season(c, 'spring').getAttribute('aria-checked'), 'true');
+  await season(c, 'summer').press('Enter');
+  assert.equal(await text(c, '#newRoomAbout'), 'Cuidem juntos de uma praia.');
+  assert.equal(await text(c, '#createRoom'), 'Criar sala na praia');
+  assert.equal(c.httpLog.length, 0);
+  await c.page.locator('#newRoomCancel').click();
+  await c.page.locator('#newRoom').click();
+  assert.equal(await season(c, 'spring').getAttribute('aria-checked'), 'true', 'spring again');
+  assert.equal(await text(c, '#createRoom'), 'Criar sala');
+  await season(c, 'summer').click();
+  await c.page.locator('#newRoomLocked').click();
+  await c.page.locator('#newRoomCode').fill('9876');
+  await c.page.locator('#createRoom').click();
+  await until(() => c.page.evaluate(() => !document.querySelector('#game').hidden), 'joined the beach room');
+  const post = c.httpLog.find(r => r.url === '/api/rooms' && r.method === 'POST');
+  assert.deepEqual(JSON.parse(post.body), { name: 'Spring de Ana', code: '9876', place: 'summer' });
+}));
+
+test('every row says where its room is, same names are told apart, and unknown places say nothing', () => withClient(async c => {
+  const room = (id, name, more) => ({ id, name, locked: false, players: 0, places: 4, ...more });
+  c.setRooms([
+    room('first', 'Spring Principal', { first: true, place: 'spring' }), room('beach1', 'Spring do Leo', { place: 'summer' }),
+    room('leo2', 'Spring do Leo', { place: 'spring' }), room('later1', 'Spring de outono', { place: 'autumn' }), room('old1', 'Spring antiga'),
+  ]);
+  await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'beach1', code: null })));
+  await c.page.reload();
+  await until(async () => (await c.page.locator('#roomList .room-row').count()) === 5, 'rooms load');
+  const tags = await c.page.locator('#roomList .room-row').evaluateAll(rows => rows.map(r => r.querySelector('.place-tag')?.textContent ?? null));
+  assert.deepEqual(tags, ['Nível 1 · Primavera', 'Nível 2 · Verão', 'Nível 1 · Primavera', null, null]);
+  assert.equal(await c.page.locator('.place-tag svg').count(), 3, 'each tag has its little picture');
+  assert.equal(await c.page.getByRole('button', { name: 'Spring do Leo, Nível 2 · Verão' }).count(), 1);
+  assert.equal(await text(c, '#play'), 'Jogar em Spring do Leo');
+  assert.equal(await placeLabel(c), 'Nível 2 · Verão', 'the main button says where it leads');
+  assert.equal(await text(c, '.intro'), 'Cuidem juntos de uma praia.');
+  // The room travels: the next poll says so.
+  c.setRooms([room('beach1', 'Spring do Leo', { place: 'spring' })]);
+  await until(async () => (await placeLabel(c)) === 'Nível 1 · Primavera', 'the list follows');
+  assert.equal(await text(c, '.intro'), 'Cuidem juntos de uma fonte termal.');
+  c.setRooms([room('beach1', 'Spring do Leo', { place: 'autumn' })]);
+  await until(async () => (await placeLabel(c)) === null, 'an unknown place says nothing');
+  assert.equal(await c.page.locator('.place-tag').count(), 0);
+}));

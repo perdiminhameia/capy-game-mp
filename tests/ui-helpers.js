@@ -2,8 +2,8 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { WebSocketServer } from '../vendor/ws/wrapper.mjs';
-import { early } from './fixtures.js';
-import { PROTOCOL, MAX_ROOMS, ROOM_NAME_MAX } from '../shared/config.js';
+import { beach, early } from './fixtures.js';
+import { PROTOCOL, MAX_ROOMS, PLACES, ROOM_NAME_MAX } from '../shared/config.js';
 import { launch } from '../scripts/pw.mjs';
 
 // The renderer for a new place is in a separate delivery. Record the client contract independently of its art.
@@ -48,7 +48,7 @@ export async function setup({ publicMode = false, openRooms = null, stubWorld = 
     try {
       const path = decodeURIComponent(req.url.split('?')[0]);
       if (path === '/api/rooms' && req.method === 'GET') {
-        return sendJson(res, 200, { max: MAX_ROOMS, rooms: roomsData.map(({ id, name, locked, players, places, first }) => ({ id, name, locked, players, places, first: !!first })) });
+        return sendJson(res, 200, { max: MAX_ROOMS, rooms: roomsData.map(({ id, name, locked, players, places, first, place }) => ({ id, name, locked, players, places, first: !!first, place })) });
       }
       if (path === '/api/rooms/open' && openRooms) return sendJson(res, 200, { rooms: openRooms });
       if (path === '/api/rooms/find' && req.method === 'POST' && publicMode) {
@@ -67,7 +67,8 @@ export async function setup({ publicMode = false, openRooms = null, stubWorld = 
         if (!name || name.length > ROOM_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(name) || (code !== null && !/^\d{4}$/.test(code))) return sendJson(res, 400, { error: 'bad' });
         if (!publicMode && roomsData.length >= MAX_ROOMS) return sendJson(res, 409, { error: 'max' });
         const id = Array.from({ length: publicMode ? 16 : 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
-        roomsData.push({ id, name, locked: code !== null, players: 0, places: 4 });
+        if (body.place !== undefined && !Object.hasOwn(PLACES, body.place)) return sendJson(res, 400, { error: 'bad' });
+        roomsData.push({ id, name, locked: code !== null, players: 0, places: 4, place: body.place || 'spring' });
         roomCodes[id] = code;
         return sendJson(res, 201, { id });
       }
@@ -130,7 +131,8 @@ export async function setup({ publicMode = false, openRooms = null, stubWorld = 
         if (room.players >= room.places) return refuse(ws, { code: 'full' });
         const first = !sharedRoom || !state;
         if (first) {
-          state = welcomeState?.() ?? early();
+          // A room that began at the beach is welcomed there.
+          state = welcomeState?.() ?? (room.place === 'summer' ? { ...beach(), open: ['summer'] } : early());
           if (!welcomeState) state.wallet = 1000;
         }
         const template = Object.values(state.players)[0];

@@ -41,7 +41,7 @@ menu de três pontinhos e toque em **Adicionar à tela inicial**.
 
 ## Da fonte à praia
 
-Terminem a **Primavera** para abrir o **Verão**. Toquem na casinha e escolham uma opção em **Estações**. Toda a sala viaja
+Numa sala que começa na Primavera, terminem a **Primavera** para abrir o **Verão**. Toquem na casinha e escolham uma opção em **Estações**. Toda a sala viaja
 junta, mas qualquer pessoa pode tocar em **Agora não** para ficar. Cada lugar guarda as próprias moedas e melhorias.
 Na praia, parem no coqueiro para pegar cocos, abram no balcão e sirvam água de coco a quem está na água. Para pegar ou
 deixar alguma coisa numa árvore, num balcão ou numa barraca, é preciso parar.
@@ -57,6 +57,8 @@ guarda-roupa (o cabide, embaixo à esquerda). As roupas são só enfeite e ficam
 
 ## Salas
 
+- Quem cria uma sala escolhe onde começar: **Nível 1 · Primavera** (fácil), a fonte termal, ou **Nível 2 · Verão** (médio), a praia.
+  A lista de salas mostra em que estação cada uma está. Numa sala que começou na praia, a Primavera também fica aberta.
 - Dá para ter até 5 salas, com até 4 pessoas em cada uma. Cada sala tem suas moedas e seu progresso.
 - Uma sala pode ser **aberta** ou ter um **código** de 4 números.
 - Para convidar alguém, entre na sala, toque na casinha no alto da tela e em **Convidar pelo WhatsApp**. O link já leva o

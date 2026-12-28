@@ -2,7 +2,7 @@ import { PLACES, TRIP_SECONDS, isOpen, handsStuck, playerCapacity, placeOf } fro
 import { distanceTo } from '/shared/move.js';
 import { CLOTHES, JOBS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
-import { canTravel, placeId, placeWithArticle } from './rooms.js';
+import { canTravel, finishedIn, placeId, placeWithArticle } from './rooms.js';
 const $ = id => document.getElementById(id);
 const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
 const NOTE_TIME = 5000, NOTE_GAP = 1500;   // ms a hint about something new stays, and at least until the next one
@@ -316,7 +316,8 @@ export class HUD {
         if (S.unlocked[this.firstPad] || (this.starter && S.pads[this.firstPad] > 0 && near)) this.finishGuide();
       }
     }
-    const beach = this.place === 'spring' && !this.beachSeen && canTravel(S, 'summer') && $('celebration').hidden;
+    // Also in a room that began at the beach: the news is for who finished spring.
+    const beach = this.place === 'spring' && !this.beachSeen && finishedIn(S, 'spring') && $('celebration').hidden;
     const shop = this.guideDone && this.affordable && !this.upgradesSeen && !this.note;   // one hint at a time
     const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : beach ? 'A praia abriu!' :
       !this.guideDone ? guides[this.place][progress.step] : shop ? 'Você já pode comprar uma melhoria!' : '';

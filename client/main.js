@@ -177,6 +177,7 @@ function resetScene(S, ev = []) {
   predictor.place(S.players[pid]);
   hud.setPlace(S, currentRoom.id);
   audio.setPlace(place);
+  rooms.moved?.(currentRoom.id, place);
 }
 function error(title, text) {
   $("errorTitle").textContent = title;
@@ -230,7 +231,7 @@ function playerId() {
 }
 function openRoomSheet() {
   if (!currentRoom || !latest) return;
-  if (canTravel(latest, "summer")) hud.sawBeach();
+  if (finishedIn(latest, "spring")) hud.sawBeach();
   rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players), onLeave: () => location.reload() });
   showTravel();
 }

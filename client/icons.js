@@ -25,3 +25,17 @@ const paths = {
 export function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.upgrade}</svg>`;
 }
+// Little pictures of the places, in the game's colours: a whole one for choosing a season, a tiny mark for the lists.
+const palm = '<path d="M27 37c2-7 2-15-1-21" fill="none" stroke="#9a6a3f" stroke-width="3.4" stroke-linecap="round"/><g fill="#4f9a5b"><path d="M26 17c-5-6-12-5-15 0 5-2 10-1 15 0z"/><path d="M26 17c-1-8-8-11-13-9 6 1 9 4 13 9z"/><path d="M26 17c3-8 10-9 14-6-5 0-9 2-14 6z"/><path d="M26 17c6-4 13-2 15 4-5-3-9-4-15-4z"/></g><circle cx="24.500" cy="19" r="2.400" fill="#8a5a34"/><circle cx="28.800" cy="19.200" r="2.400" fill="#75492a"/>';
+const orange = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f29a32"/><circle cx="${x - r * .35}" cy="${y - r * .35}" r="${r * .22}" fill="#ffd08a"/><path d="M${x} ${y - r}c${r * .2}-${r * .7} ${r * .9}-${r * .8} ${r * 1.2}-${r * .5}-${r * .3} ${r * .6}-${r * .8} ${r * .7}-${r * 1.2} ${r * .5}z" fill="#5f9e52"/>`;
+const blossom = (x, y) => `<g fill="#f7a8bd">${[0, 72, 144, 216, 288].map(a => `<ellipse cx="${x}" cy="${y - 3.200}" rx="2.300" ry="3" transform="rotate(${a} ${x} ${y})"/>`).join('')}</g><circle cx="${x}" cy="${y}" r="1.700" fill="#ffd45e"/>`;
+const scenes = {
+  spring: '<rect width="64" height="44" rx="12" fill="#fbe3b8"/><path d="M0 29c14-9 28-6 40-2s18 1 24-2v7c0 7-5 12-12 12H12C5 44 0 39 0 32z" fill="#a9c58c"/><ellipse cx="32" cy="33" rx="24" ry="9" fill="#d9c6a2"/><ellipse cx="32" cy="32.500" rx="20" ry="6.500" fill="#8fd0c6"/><path d="M19 22c-3-4 3-6 0-11M47 21c-3-4 3-6 0-11" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>' + orange(32, 25, 8.500) + blossom(10, 12),
+  summer: '<rect width="64" height="44" rx="12" fill="#bfe6ea"/><circle cx="49" cy="12" r="7" fill="#ffc93f"/><path d="M0 26c6-2 10 1 16 0s10-2 16 0 10 1 16 0 10-2 16 0v8H0z" fill="#4fb3bb"/><path d="M0 33c12-4 24-2 36 0s20 0 28-2v1c0 7-5 12-12 12H12C5 44 0 39 0 32z" fill="#f4d99b"/>' + palm,
+};
+const marks = {
+  spring: ['0 0 20 20', orange(10, 11.500, 7)],
+  summer: ['9 7 34 32', palm],
+};
+export const scene = (place) => scenes[place] ? `<svg class="scene" viewBox="0 0 64 44" aria-hidden="true">${scenes[place]}</svg>` : '';
+export const mark = (place) => marks[place] ? `<svg class="mark" viewBox="${marks[place][0]}" aria-hidden="true">${marks[place][1]}</svg>` : '';

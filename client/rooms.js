@@ -1,5 +1,5 @@
 import { PLACES, ROOM_NAME_MAX } from '/shared/config.js';
-import { icon } from './icons.js';
+import { icon, mark, scene } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const DIGITS = /^\d{4}$/;
@@ -21,10 +21,75 @@ function el(tag, className, text) {
 
 export const placeId = S => Object.hasOwn(PLACES, S?.place) ? S.place : 'spring';
 export const placeTitle = id => `${PLACES[id].name} · ${PLACES[id].level}`;
+export const seasonTitle = id => `Nível ${PLACES[id].number} · ${PLACES[id].name}`;
+export const knownPlace = id => typeof id === 'string' && Object.hasOwn(PLACES, id) ? id : null;
+// What the start screen says about where the main button leads, and the button that makes a new room there.
+export const placeLine = id => ({ summer: 'Cuidem juntos de uma praia.' })[id] || 'Cuidem juntos de uma fonte termal.';
+export const startText = id => ({ summer: 'Começar na praia' })[id] || 'Começar a jogar';
+
+// The small tag of the lists: where a room is now. A place nobody knows says nothing.
+export function placeTag(id) {
+  if (!knownPlace(id)) return null;
+  const tag = el('span', 'place-tag');
+  tag.dataset.place = id;
+  tag.innerHTML = mark(id);
+  tag.append(seasonTitle(id));
+  return tag;
+}
+// Under the words of a button that enters; drawn by the style sheet, so that the button's own text stays what it does.
+export function labelPlay(id, button = $('play')) {
+  if (knownPlace(id)) button.dataset.placeLabel = seasonTitle(id);
+  else delete button.dataset.placeLabel;
+}
+
+// Where a new room begins: one card for each of the PLACES, a radio group for screen readers. Spring is chosen at first.
+export function seasonPicker(box, onChange) {
+  const ids = Object.keys(PLACES);
+  let chosen = ids[0];
+  const show = () => [...box.children].forEach((card) => {
+    const on = card.dataset.place === chosen;
+    card.setAttribute('aria-checked', String(on));
+    card.tabIndex = on ? 0 : -1;
+  });
+  const choose = (id) => {
+    if (id === chosen) return;
+    chosen = id;
+    show();
+    onChange();
+  };
+  box.replaceChildren(...ids.map((id, i) => {
+    const place = PLACES[id], card = el('button', 'season');
+    card.type = 'button';
+    card.dataset.place = id;
+    card.setAttribute('role', 'radio');
+    card.setAttribute('aria-label', `${seasonTitle(id)}, ${place.level}`);
+    card.innerHTML = scene(id);
+    const words = el('span', 'season-words');
+    words.append(el('span', 'season-number', `Nível ${place.number}`), el('b', 'season-name', place.name), el('span', 'season-level', place.level));
+    card.append(words);
+    card.onclick = () => choose(id);
+    card.onkeydown = (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      choose(ids[(i + step + ids.length) % ids.length]);
+      box.querySelector('[aria-checked=true]').focus();
+    };
+    return card;
+  }));
+  show();
+  return {
+    get place() { return chosen; },
+    reset() { choose(ids[0]); },
+    set disabled(value) { for (const card of box.children) card.disabled = value; },
+  };
+}
+
 export const finishedIn = (S, id) => S.doneIn?.includes(id) || (placeId(S) === id &&
   !!PLACES[id].unlocks[PLACES[id].ending] && (S.done || S.unlocked[PLACES[id].ending]));
+// `open`: places of a room that began there, open without the one before being finished.
 export const canTravel = (S, to) => Object.hasOwn(PLACES, to) && placeId(S) !== to &&
-  (!PLACES[to].after || finishedIn(S, PLACES[to].after));
+  (!PLACES[to].after || !!S.open?.includes(to) || finishedIn(S, PLACES[to].after));
 const article = id => ({ spring: 'a ', summer: 'o ' })[id] || '';
 export const placeWithArticle = id => article(id) + PLACES[id].name;
 
@@ -37,7 +102,7 @@ export function showPlaces(S, onTravel, waiting) {
   const box = $('places');
   if ($('roomSheet').hidden) return;
   const current = placeId(S), busy = !!S.trip || waiting;
-  const signature = JSON.stringify([current, busy, Object.keys(PLACES).filter(id => finishedIn(S, id))]);
+  const signature = JSON.stringify([current, busy, Object.keys(PLACES).map(id => [finishedIn(S, id), canTravel(S, id)])]);
   if (box.dataset.signature === signature) return;
   box.dataset.signature = signature;
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.to : null;
@@ -47,7 +112,8 @@ export function showPlaces(S, onTravel, waiting) {
     const card = el('article', 'place-card' + (here ? ' here' : ''));
     card.dataset.place = id;
     if (here) card.setAttribute('aria-current', 'location');
-    const title = el('h4', null, placeTitle(id));
+    const title = el('h4', null, seasonTitle(id));
+    title.append(el('span', 'place-level', place.level));
     if (done) {
       const star = el('span', 'place-star', '★');
       star.setAttribute('role', 'img');
@@ -113,6 +179,7 @@ export class Rooms {
       : null;
     this.inviteHandled = false;
 
+    this.season = seasonPicker($('newRoomSeason'), () => this.showSeason());
     $('newRoom').onclick = () => this.openNewRoom();
     $('newRoomCancel').onclick = () => this.setPanel(null);
     $('newRoomOpen').onclick = () => this.setNewLocked(false);
@@ -199,8 +266,10 @@ export class Rooms {
       row.type = 'button';
       row.className = 'room-row' + (full ? ' full' : '') + (last && last.id === room.id ? ' last' : '');
       row.disabled = full;
-      row.setAttribute('aria-label', room.name);
+      const tag = placeTag(room.place);
+      row.setAttribute('aria-label', tag ? `${room.name}, ${seasonTitle(room.place)}` : room.name);
       row.append(el('span', 'room-name', room.name));
+      if (tag) row.append(tag);
       if (room.locked) {
         const lock = el('span', 'room-lock');
         lock.innerHTML = icon('lock');
@@ -252,12 +321,9 @@ export class Rooms {
 
   updatePlayButton() {
     const button = $('play');
-    if (!this.loaded) {
-      button.disabled = false;
-      button.textContent = 'Jogar';
-      return;
-    }
-    const target = this.targetRoom();
+    const target = this.loaded ? this.targetRoom() : null;
+    labelPlay(target?.place);
+    document.querySelector('.intro').textContent = placeLine(target?.place);
     if (!target) {
       button.disabled = false;
       button.textContent = 'Jogar';
@@ -306,6 +372,7 @@ export class Rooms {
     this.openPanelId = id;
     $('roomMessage').textContent = '';
     for (const key of Object.keys(PANELS)) $(PANELS[key]).hidden = key !== id;
+    $('start').scrollTop = 0;
     $('play').hidden = id !== null;
     $('roomsSection').hidden = id !== null;
     $('inviteText').hidden = id !== null;
@@ -375,8 +442,16 @@ export class Rooms {
     $('newRoomMessage').textContent = '';
     $('newRoomCode').value = '';
     this.setNewLocked(false);
+    this.season.reset();
+    this.showSeason();
     this.setPanel('new');
-    setTimeout(() => $('newRoomName').focus(), 0);
+    // Not into the name field: a keyboard would cover the choice of the season.
+    setTimeout(() => $('newRoomSeason').querySelector('[aria-checked=true]').focus({ preventScroll: true }), 0);
+  }
+
+  showSeason() {
+    $('newRoomAbout').textContent = placeLine(this.season.place);
+    $('createRoom').textContent = this.season.place === 'spring' ? 'Criar sala' : 'Criar sala na praia';
   }
 
   async createRoom() {
@@ -399,19 +474,19 @@ export class Rooms {
     if (this.creating) return; // a double tap makes one room
     this.creating = true;
     $('createRoom').disabled = true;
-    try { await this.requestRoom(name, code); } finally {
+    try { await this.requestRoom(name, code, this.season.place); } finally {
       this.creating = false;
       $('createRoom').disabled = false;
     }
   }
 
-  async requestRoom(name, code) {
+  async requestRoom(name, code, place) {
     let response;
     try {
       response = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, code }),
+        body: JSON.stringify({ name, code, ...(place !== 'spring' && { place }) }),
       });
     } catch {
       $('newRoomMessage').textContent = 'Não deu para criar a sala. Tente de novo.';
