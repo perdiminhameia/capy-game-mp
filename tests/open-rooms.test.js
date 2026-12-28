@@ -70,6 +70,16 @@ test('a new room is locked; only who made it opens it, and only then is it liste
   assert.ok(page.includes('desconhecidos') && !page.includes('com pessoas conhecidas.') && !page.includes('<!--'));
 });
 
+test('the list says where a room is, also after a trip', async (t) => {
+  const { port } = await start(t, { openRooms: true, sim: realSim });
+  const { status, json: { id } } = await post(port, '/api/rooms', { name: ROOM, id: OWNER, place: 'summer' }); assert.equal(status, 201);
+  const owner = await enter(port, OWNER, id); await setOpen(owner, true);
+  assert.equal((await listed(port))[0].place, 'summer');
+  owner.send({ t: 'travel', to: 'spring' });
+  await sleep(7900); // the countdown
+  await until(async () => (await listed(port))[0]?.place === 'spring', 'in spring');
+});
+
 test('a room made without an owner can never be opened', async (t) => {
   const { port } = await start(t, { openRooms: true });
   const c = await enter(port, OWNER, await make(port));

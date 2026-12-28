@@ -62,6 +62,12 @@ test('guests order cheese only while some is about: never more than there is on 
 });
 
 // ---- The net --------------------------------------------------------------------------
+test('cheese in somebody’s hands can still be ordered, with the truck gone and the kitchen empty', () => {
+  const wants = (carry) => { const S = room({ unlocked: allBut('castle') }), rng = rngOf(5), p = add(S, 'p1', { x: 0, z: 9 }); let n = 0;
+    for (let i = 0; i < 120 * 24; i++) { S.sources.truck.n = 0; p.carry = [...carry]; step(S, dt, rng); n = Math.max(n, S.guests.filter((g) => g.want?.item === 'queijoCoalho').length); } return n; };
+  assert.equal(wants([]), 0); assert.ok(wants(['espetinho', 'queijo']) > 0);
+});
+
 test('the net fills by itself, and much faster while somebody stands beside it', () => {
   const fill = (prepare) => { const S = quiet({ unlocked: allBut('castle') }), p = add(S, 'p1', PIER); p.carry = Array(playerCapacity(S)).fill('coco'); S.sources.net = { n: 0, p: 0 }; step(S, 1); prepare(S, p); Object.assign(S.sources.net, { n: 0, p: 0 }); step(S, net.every * 0.2 / PACE); return S.sources.net.p; };
   assert.ok(Math.abs(fill(() => {}) - 0.2 * net.boost) < 0.01);
@@ -93,6 +99,12 @@ test('the mark wanders slowly; whoever stands still behind the chairs pushes the
   s.x = s.mark - 1; for (const id in S.players) delete S.players[id];
   const p = add(S, 'p1', behind(S, 'chairsA', 1)); for (let i = 0; i < 24; i++) { movePlayer(S, 'p1', { x: p.x + (i % 8 < 4 ? 0.14 : -0.14), z: p.z, ry: 0, moving: true }); step(S, dt); } assert.ok(s.x < s.mark - 0.9, 'walking past is not pushing');
   movePlayer(S, 'p1', { x: p.x, z: p.z, ry: 0, moving: false }); step(S, 3); assert.equal(s.x, s.mark); assert.equal(s.ok, true);
+});
+
+test('from the front nobody pushes a parasol, however close', () => {
+  const S = quiet({ unlocked: allBut('castle', 'onca') }), c = stations.chairsA, shade = S.shades.chairsA, p = add(S, 'p1', { x: 0, z: 9 });
+  const pushed = (z) => { shade.x = shade.mark - 1.2; const from = shade.x; for (let i = 0; i < 24; i++) { Object.assign(p, { x: c.x + shade.x, z }); step(S, dt); } return shade.x - from; };
+  assert.equal(pushed(c.z + c.solid.d / 2 + PLAYER_RADIUS), 0); assert.ok(pushed(c.z - c.solid.d / 2 - PLAYER_RADIUS) > 0.3);
 });
 
 test('guests in the shade give something extra, however long they waited; in the sun they are like guests in a pool', () => {
