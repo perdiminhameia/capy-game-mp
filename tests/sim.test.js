@@ -185,7 +185,8 @@ test('first guest is seated under three seconds and stays indefinitely at zero m
   assert.equal(g.st, 'wait');
   assert.deepEqual(g.want, { item: 'orange', qty: 1, got: 0 });
   assert.ok(g.mood > 0.97);
-  assert.deepEqual(pos(g), { x: STATIONS.poolA.x + STATIONS.poolA.seats[0][0], z: STATIONS.poolA.z });
+  const seat = STATIONS.poolA.seats[g.seat];
+  assert.deepEqual(pos(g), { x: STATIONS.poolA.x + seat[0], z: STATIONS.poolA.z + seat[1] });
   run(S, 45 / PACE);
   assert.equal(g.mood, 0);
   run(S, 300);
@@ -323,7 +324,7 @@ test('statue requires all prior unlocks and only celebrates once, then play cont
   assert.ok(distance(p, UNLOCKS.statue.pad) > PAD_RADIUS);
   assert.equal(ev.filter(e => e.e === 'done').length, 1);
   run(S, 1);
-  Object.assign(p, near('poolA', 'left'));
+  Object.assign(p, near(S.guests.find(g => g.st === 'wait').pool, 'left'));
   p.carry.push('orange');
   const more = run(S, 0.3);
   assert.ok(more.some(e => e.e === 'serve' && e.pid === p.id));
@@ -511,10 +512,17 @@ test('guests find the shore in every reachable layout, including while a pool ap
     for (const id of Object.keys(S.piles)) assert.ok(S.guests.some(g => g.pool === id && g.st === 'wait'), id);
   }
   t.diagnostic(`checked ${layouts.length} dependency-valid unlock combinations`);
-  const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true }, wallet: UNLOCKS.poolC.cost });
-  player(S, 'p1', UNLOCKS.poolC.pad);
-  run(S, 1.8);
-  const walker = S.guests.find(g => g.st === 'walk' && distanceTo('poolC', g.x, g.z) === 0);
+  const crossing = S => S.guests.find(g => g.st === 'walk' && distanceTo('poolC', g.x, g.z) === 0);
+  let S;
+  for (let seed = 1; seed <= 40 && !(S?.unlocked.poolC && crossing(S)); seed++) {
+    S = createState({ unlocked: { tree2: true, poolB: true, juicer: true }, wallet: UNLOCKS.poolC.cost });
+    player(S, 'p1', UNLOCKS.poolC.pad);
+    const rng = rngOf(seed);
+    // Up to the moment before the pool is there.
+    for (let i = 0; i < 100 && (S.pads.poolC ?? 0) < UNLOCKS.poolC.cost - 20; i++) run(S, dt, rng);
+    if (crossing(S)) break;
+  }
+  const walker = crossing(S);
   assert.ok(walker, 'a walker starts inside the future pool footprint');
   for (let i = 0; i < 120; i++) {
     run(S, dt);

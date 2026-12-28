@@ -110,7 +110,7 @@ export class Atlas {
     if (beach) {
       for (const k in BEACH_PAINT) this.icon(k, BEACH_PAINT[k]);
       for (const k in BEACH_SIGNS) this.icon(k, BEACH_SIGNS[k]);
-      this.speech('vendorCall', 'Olha o biscoito!'); this.speech('honk', 'Fom fom!');
+      this.speech('vendorCall', 'Olha o biscoito!'); this.speech('honk', 'Bip bip!');
     }
     // the bubble: white disc with a tail, and a pale track for the mood ring
     for (const kind of ['bubble', 'say']) this.paint(kind, 132, 152, (g) => {
@@ -121,6 +121,7 @@ export class Atlas {
     this.paint('padFill', 224, 224, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(4, 4, 216, 216, 58); g.fill(); });
     this.paint('pill', 132, 64, (g) => { g.fillStyle = '#4b3027'; g.beginPath(); g.roundRect(2, 2, 128, 60, 30); g.fill(); });
     for (const ch of '0123456789') this.text('n' + ch, ch, 62, 0, 8, this.glyphs);
+    this.text('full', 'Cheio por agora', 34, 0, 7);
     this.names = {};
     for (const id in unlocks) { const n = unlocks[id].name; if (!this.names[n]) this.names[n] = this.text('t' + n, n, 34, 0, 7); }
     // slots for players' names, painted when somebody new appears

@@ -262,7 +262,7 @@ test('shade: the parasol glides, one mark and a sun per guest tell, and the push
   const { page, errors } = await open('webkit', 'view=beach-sun&run=0');
   const r = await page.evaluate(() => {
     const sprite = (layer, name) => { const u = world.atlas.at[name].uv; let n = 0; for (let i = 0; i < layer.n; i++) if (layer.d[i * 17 + 7] === u[0] && layer.d[i * 17 + 8] === u[1]) n++; return n; }, out = {};
-    V.players.p1.x = 5.6; V.players.p1.z = -9.1; V.piles = {}; world.reset(); for (let i = 0; i < 20; i++) step(1 / 30);
+    V.players.p1.x = 6.8 + V.shades.chairsA.mark; V.players.p1.z = -9.45; V.piles = {}; world.reset(); for (let i = 0; i < 20; i++) step(1 / 30);
     const p = world.life.byPool.chairsA; out.bad = [sprite(world.onGround, 'shadeMark'), sprite(world.onGround, 'shadeOk'), sprite(world.overlay, 'sun'), p.mesh.material.opacity];
     out.waiting = V.guests.filter((g) => g.pool.startsWith('chairs') && g.st === 'wait').length;
     out.push = world.players.get('p1').push;

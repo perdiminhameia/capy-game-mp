@@ -36,20 +36,24 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to
   who stops beside it, as everything does (see Rules). A place without vendors has no `S.movers`.
-- A `truck` comes along the promenade from x = `from`, stops at its `x`, honks (event `honk`) and stays until its `load` pieces are taken, reverses out the way it came
-  (still facing where it wants to go, so it never drives through the guests at the gate), waits there for `pause` s / PACE and comes again. It stands beyond the walkable area and
+- A `truck` comes along the promenade from x = `from`, stops at its `x` and stays until its `load` pieces are taken, reverses out the way it came
+  (still facing where it wants to go, so it never drives through the guests at the gate), waits there for `pause` s / PACE and comes again. It honks (event `honk`) when it starts to come and once more when it stands; everybody hears both, wherever they are, louder than anything else. It stands beyond the walkable area and
   never pushes anybody. `S.movers[id]` `{x, z, ry, moving, here}`: it hands out, over the fence, only while `here`; `S.sources[id].n` is what is left on it, 0 while it leaves and is away.
   Guests order what comes from a truck only while more of it is about (on the truck, also on its way here, in machines, in hands) than already ordered, and never more than that:
   a queue for something that is not there would block the seats. When some is thrown away, who ordered it waits for the next truck.
 - A `net` is a source that grows `boost` times as fast while a player who plays (`PLAYING`) stands still within its reach. `soil` helps it like everything that grows.
 - Shade: pools with `shade` (beach chairs) have `S.shades[id]` `{x, mark, ok}`: where the parasol and the mark stand along the chairs (metres from the centre). The mark moves
-  slowly to and fro (`SHADE`, by the clock of the place, each chairs' at another moment). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
+  slowly to and fro (`SHADE`, by the clock of the place, each chairs' at another moment). Whoever stands still on the mark (within `SHADE.reach` of centre x + `mark`, `SHADE.back` behind the back edge, on the side of the sea) brings the parasol there, wherever it is; two are
   twice as fast. While it is `ok` (not farther than `SHADE.near` from the mark), guests served there add `tip` times the price to their tip, however long they waited: it is the same `pay` event with a bigger `tip`.
   In the sun they are like guests in a pool: nothing gets worse, nobody leaves. The second chairs, nearer to the sea, give more, as they are farther to walk to. A helper `shader` goes where
-  the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
+  the parasol is farthest off, once it is no longer `ok`, pushes it all the way at its foot, and rests like the others.
 - Trucks, nets and parasols are not in saves: arriving and loading begin with a full truck on its way, a full net and parasols on their marks, like the full trees. Nothing somebody has paid
   or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
-- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income. Looking after the shade
+- Savings box: an unlock with `fills` (the beach's castle) can be paid into almost from the start, but nobody has to: it holds nothing up and may be left entirely to the end. It takes only
+  so much (`padLimit`): the shares in `fills` of what is unlocked, whatever the order; the whole `cost` once everything else is unlocked, so it always comes last. Full for now its pad says "Cheio por agora".
+  Coins in it don't come back. More than the limit, from an older save, stays and waits. The castle stands from the start (solid, without `unlock`) as a heap of sand that grows with
+  `pads.castle`; its pad lies in front of it. One hint tells about it, after the fourth unlock.
+- Balance of the beach: one practice player who leaves the castle to the end finishes in about 40 minutes, the last 5 of them for the castle, two at least 25 % sooner; filling it as early as possible takes one about 7 minutes longer. Everything else comes about every two minutes, and every new dish raises the income. Looking after the shade
   earns one person alone clearly more than the time it takes, and the second chairs raise the income of one by 8 % or more (`tests/places-balance.test.js`, `tests/places-shade.test.js`).
 - The beach's ending: golden hour and fireworks for about 20 s; the camera looks up to the sea for the first 8 s, walking brings it back.
 - `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
@@ -124,7 +128,7 @@ Rules
   When a price goes down in an update, a pad paid beyond it unlocks at the next load and the rest returns to the wallet;
   a statue completed that way still sends `done`, so it is celebrated.
   When a solid appears on someone, resolve() pushes them out.
-- Guests appear at GATE as seats free up, walk (never through pools), hop into a free seat, want 1–3 (later up to 4) of an
+- Guests appear at GATE as seats free up, walk (never through pools), hop into a free seat, any one of all that are open by chance, want 1–3 (later up to 4) of an
   unlocked product, newer products more likely. Mood falls to 0 in about 45 s / PACE and stays: they wait forever.
   Once served: st 'happy' (3–4 s) / PACE, coins = price×qty + tip (up to +60 % at mood 1, 0 at mood 0, raised by `service`) go to the pile, then they leave.
 - The first guest arrives within 3 s and wants 1 orange; the first unlock is reachable in about 1 minute.

@@ -1,7 +1,7 @@
 // The second half of the beach: truck, net, shade, the jaguar, the ending, and saves of people who played the first half (docs/SPEC.md, Places).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, HELPER_REST, ITEMS, PACE, PLACES, PLAYER_RADIUS, PLAYING, SHADE, TRIP_SECONDS, UNLOCKS, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, HELPER_REST, ITEMS, PACE, PLACES, PLAYER_RADIUS, PLAYING, SHADE, TRIP_SECONDS, UNLOCKS, padLimit, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, createState, dropCarry, emote, movePlayer, serialize, startTrip, step, view } from '../shared/sim.js';
 import { AFTER, JOBS } from '../shared/wardrobe.js';
@@ -18,20 +18,20 @@ function rngOf(seed) { let x = seed >>> 0; return () => { x = (Math.imul(x, 1664
 const FENCE = { x: truck.x, z: summer.world.maxZ - PLAYER_RADIUS }, PIER = { x: net.x, z: summer.world.minZ + PLAYER_RADIUS };
 
 // ---- The truck ---------------------------------------------------------------------
-test('the truck comes, honks, waits until everything is taken, reverses out the way it came and comes again', () => {
+test('the truck honks and comes, honks again, waits until everything is taken, reverses out the way it came and comes again', () => {
   const S = quiet({ unlocked: allBut('castle') }), m = S.movers.truck, p = add(S, 'p1', FENCE), seen = [], ev = [];
   assert.deepEqual(json(view(S)).movers.truck, { x: truck.from, z: truck.z, ry: -1.57, moving: true, here: false });
   const drive = (until, most = 60) => { for (let i = 0; i < most * 24 && !until(); i++) { const x = m.x; ev.push(...step(S, dt)); seen.push(m.x); assert.ok(Math.abs(m.x - x) <= PACE * truck.speed * dt + 1e-9, 'never jumps'); assert.equal(m.ry, -Math.PI / 2); } assert.ok(until()); };
   p.carry = Array(playerCapacity(S)).fill('biscoito');
   drive(() => m.here); assert.equal(m.x, truck.x); assert.equal(m.moving, false);
-  assert.deepEqual(ev.filter((e) => e.e === 'honk'), [{ e: 'honk', x: truck.x, z: truck.z, id: 'truck' }]);
+  assert.deepEqual(ev.filter((e) => e.e === 'honk'), [truck.from, truck.x].map((x) => ({ e: 'honk', x, z: truck.z, id: 'truck' })));
   step(S, 120); assert.deepEqual([m.here, S.sources.truck.n], [true, truck.load], 'it has time');
   for (let left = truck.load; left; left--) { assert.equal(m.here, true); p.carry = p.carry.slice(1); const n = S.sources.truck.n; drive(() => S.sources.truck.n === n - 1, 2); }
   assert.ok(p.carry.includes('queijo')); p.carry = [];
   drive(() => m.moving, 1); assert.equal(m.here, false); drive(() => !m.moving); assert.deepEqual([m.x, m.here, S.sources.truck.n], [truck.from, false, 0]); assert.deepEqual(p.carry, [], 'nothing to take while it is away');
   const away = S.time; drive(() => m.moving); assert.ok(Math.abs(S.time - away - truck.pause / PACE) < 0.1); assert.equal(S.sources.truck.n, truck.load);
   drive(() => S.sources.truck.n < truck.load); assert.equal(m.here, true, 'only once it stands');
-  assert.equal(ev.filter((e) => e.e === 'honk').length, 2);
+  assert.deepEqual(ev.filter((e) => e.e === 'honk').map((e) => e.x), [truck.from, truck.x, truck.from, truck.x], 'coming and there, every time');
   assert.ok(Math.min(...seen) >= truck.x && Math.max(...seen) <= truck.from, 'never past the gate');
 });
 
@@ -77,10 +77,10 @@ test('the net fills by itself, and much faster while somebody stands beside it',
 });
 
 // ---- Shade ----------------------------------------------------------------------------
-const behind = (S, id, dx = 0) => ({ x: stations[id].x + S.shades[id].x + dx, z: stations[id].z - stations[id].solid.d / 2 - PLAYER_RADIUS });
+const onMark = (S, id, dx = 0) => ({ x: stations[id].x + S.shades[id].mark + dx, z: stations[id].z - stations[id].solid.d / 2 - SHADE.back });
 const noJaguar = allBut('onca', 'castle', 'caramela', 'net');
 
-test('the mark wanders slowly; whoever stands still behind the chairs pushes the parasol there, two twice as fast', () => {
+test('the mark wanders slowly; whoever stands still on it brings the parasol there from anywhere, two twice as fast', () => {
   const S = quiet({ unlocked: noJaguar }), s = S.shades.chairsA, marks = []; let fastest = 0;
   assert.deepEqual([s.x === s.mark, s.ok], [true, true], 'it begins in the shade');
   const x = s.x; for (let i = 0; i < SHADE.period * 24; i++) { const before = s.mark; step(S, dt); fastest = Math.max(fastest, Math.abs(s.mark - before) / dt); marks.push(s.mark); assert.equal(s.ok, Math.abs(s.x - s.mark) <= SHADE.near); }
@@ -91,24 +91,24 @@ test('the mark wanders slowly; whoever stands still behind the chairs pushes the
     who.forEach((at, i) => { add(S, `p${i}`, at(S)); });
     const from = s.x; step(S, 0.5); return s.x - from;
   };
-  const one = pushed((S) => behind(S, 'chairsA')); assert.ok(Math.abs(one - SHADE.push / 2) < 0.05, `${one}`);
-  assert.ok(Math.abs(pushed((S) => behind(S, 'chairsA', 0.5), (S) => behind(S, 'chairsA', -0.2)) - 2 * one) < 0.1);
-  assert.equal(pushed((S) => behind(S, 'chairsA', SHADE.reach)), 0, 'too far to the side');
+  const one = pushed((S) => onMark(S, 'chairsA')); assert.ok(Math.abs(one - SHADE.push / 2) < 0.05, `${one}`);
+  assert.ok(Math.abs(pushed((S) => onMark(S, 'chairsA', 0.5), (S) => onMark(S, 'chairsA', -0.5)) - 2 * one) < 0.1);
+  assert.equal(pushed((S) => onMark(S, 'chairsA', SHADE.reach + 0.1)), 0, 'beside the mark');
+  assert.equal(pushed((S) => ({ x: stations.chairsA.x + S.shades.chairsA.x - 0.3, z: onMark(S, 'chairsA').z })), 0, 'behind the parasol is not on the mark');
   const { x: cx, z, solid } = stations.chairsA;
   assert.equal(pushed(() => ({ x: cx, z: z + solid.d / 2 + PLAYER_RADIUS })), 0, 'in front of the chairs');
   s.x = s.mark - 1; for (const id in S.players) delete S.players[id];
-  const p = add(S, 'p1', behind(S, 'chairsA', 1)); for (let i = 0; i < 24; i++) { movePlayer(S, 'p1', { x: p.x + (i % 8 < 4 ? 0.14 : -0.14), z: p.z, ry: 0, moving: true }); step(S, dt); } assert.ok(s.x < s.mark - 0.9, 'walking past is not pushing');
+  const p = add(S, 'p1', onMark(S, 'chairsA')); for (let i = 0; i < 24; i++) { movePlayer(S, 'p1', { x: p.x + (i % 8 < 4 ? 0.14 : -0.14), z: p.z, ry: 0, moving: true }); step(S, dt); } assert.ok(s.x < s.mark - 0.9, 'walking past is not pushing');
   movePlayer(S, 'p1', { x: p.x, z: p.z, ry: 0, moving: false }); step(S, 3); assert.equal(s.x, s.mark); assert.equal(s.ok, true);
 });
 
-test('from the front nobody pushes a parasol, however close', () => {
+test('as far off as it can be, the parasol is there within four seconds; from the front nobody moves it', () => {
   const S = quiet({ unlocked: allBut('castle', 'onca') }), c = stations.chairsA, shade = S.shades.chairsA, p = add(S, 'p1', { x: 0, z: 9 });
-  const pushed = (z) => { shade.x = shade.mark - 1.2; const from = shade.x; for (let i = 0; i < 24; i++) { Object.assign(p, { x: c.x + shade.x, z }); step(S, dt); } return shade.x - from; };
-  assert.equal(pushed(c.z + c.solid.d / 2 + PLAYER_RADIUS), 0); assert.ok(pushed(c.z - c.solid.d / 2 - PLAYER_RADIUS) > 0.3);
+  for (const side of [-1, 1]) { shade.x = side * SHADE.swing; Object.assign(p, { x: c.x + shade.mark, z: c.z + c.solid.d / 2 + PLAYER_RADIUS }); const from = shade.x; step(S, 1); assert.equal(shade.x, from); Object.assign(p, onMark(S, 'chairsA')); step(S, 4); assert.equal(shade.x, shade.mark); }
 });
 
 test('guests in the shade give something extra, however long they waited; in the sun they are like guests in a pool', () => {
-  const S = room({ unlocked: noJaguar, upgrades: { service: 1 } }), rng = rngOf(4); step(S, 25, rng); S._arrival = 1e9; const p = add(S, 'p1', { x: 0, z: 9 });
+  const S = room({ unlocked: noJaguar, upgrades: { service: 1 } }), rng = rngOf(4); step(S, 25, rng); S._arrival = 1e9; S.helpers = []; const p = add(S, 'p1', { x: 0, z: 9 });
   const at = (pool) => S.guests.find((g) => g.pool === pool && g.st === 'wait'), [A, T] = [at('chairsA'), at('tideA')];
   for (const off of [0, 2]) { S.shades.chairsA.x = S.shades.chairsA.mark - off; for (const g of [A, T]) g.mood = 1; step(S, 5, rng); assert.ok(Math.abs(A.mood - T.mood) < 1e-9, 'patience is the same everywhere'); }
   const tip = (pool, shade, mood) => {
@@ -183,6 +183,50 @@ test('everybody who played the first half finds everything again, whatever they 
   assert.equal(room({ unlocked: Object.fromEntries(Object.keys(OLD).filter((id) => id !== 'caramelo').map((id) => [id, true])), pads: { caramelo: 1899 } }).pads.caramelo, 1899);
 });
 
+// ---- The savings box ---------------------------------------------------------------------
+const CAPS = { palm2: 100, tideB: 200, vendor: 300, freezer: 450, palm3: 600, arara: 800, tideC: 1100, mico: 1500, acai: 2000, chairsA: 2600, caramelo: 3400, truck: 5400, chairsB: 8100, onca: 11500, net: 15500, caramela: 31500 };
+const pours = (S, seconds = 3) => { const before = S.pads.castle ?? 0; step(S, seconds); return (S.pads.castle ?? 0) - before; };
+
+test('the sandcastle takes a share with every unlock, whatever their order, and all of it only at the end', () => {
+  const S = quiet({ wallet: 0 }); assert.equal(padVisible(S, 'castle'), false);
+  for (const [id, cap] of Object.entries(CAPS)) { S.unlocked[id] = true; assert.equal(padLimit(S, 'castle'), cap, id); assert.equal(padVisible(S, 'castle'), true); }
+  for (const id in unlocks) if (id !== 'castle') assert.equal(padLimit(S, id), unlocks[id].cost);
+  assert.equal(padLimit({ place: 'summer', unlocked: { palm2: true, net: true } }, 'castle'), 4100, 'tied to what is there, not to how many');
+  const { fills } = unlocks.castle, late = sum(fills); for (const id in fills) assert.equal(padLimit({ place: 'summer', unlocked: allBut('castle', id) }, 'castle'), late - fills[id], `${id} is missing`);
+  assert.equal(padLimit({ place: 'spring', unlocked: {} }, 'statue'), UNLOCKS.statue.cost);
+});
+
+test('coins go into the castle up to that share and no further, come not out again, and it never finishes early', () => {
+  const S = quiet({ unlocked: { palm2: true }, wallet: 1000, earned: 5000 }), p = add(S, 'p1', unlocks.castle.pad);
+  assert.equal(pours(S), 100); assert.equal(S.wallet, 900); assert.equal(pours(S, 20), 0); assert.deepEqual([S.wallet, S.unlocked.castle], [900, undefined]);
+  S.unlocked.tideB = true; assert.equal(pours(S), 100);
+  p.x += 3; S.unlocked.vendor = true; assert.equal(pours(S), 0, 'only on the pad');
+  const again = createState(json(serialize(S))); assert.deepEqual([again.pads.castle, again.wallet, again.done], [200, 800, false]);
+  assert.ok(distanceTo('castle', unlocks.castle.pad.x, unlocks.castle.pad.z, stations) > PLAYER_RADIUS, 'one stands in front of it, not in it');
+  for (const [id, { pad }] of Object.entries(unlocks)) if (id !== 'castle') assert.ok(Math.hypot(pad.x - unlocks.castle.pad.x, pad.z - unlocks.castle.pad.z) > 2, id);
+});
+
+test('what was in the castle before stays: above the share it waits, and one that is finished is finished', () => {
+  const S = quiet({ unlocked: { palm2: true, tideB: true }, pads: { castle: 9000 }, wallet: 500 }); add(S, 'p1', unlocks.castle.pad);
+  assert.equal(S.pads.castle, 9000); assert.equal(pours(S), 0); assert.equal(S.wallet, 500);
+  assert.equal(room({ unlocked: allBut(), pads: { castle: 10500 } }).done, true, 'paid at the old price');
+  // Somebody paid everything although something is missing: it is finished with the last thing.
+  const T = quiet({ unlocked: allBut('castle', 'net'), pads: { castle: 31500 }, wallet: 10 }); assert.equal(T.done, false); add(T, 'p1', unlocks.castle.pad);
+  assert.equal(pours(T), 0); assert.equal(T.done, false); T.unlocked.net = T.unlocked.caramela = true; const ev = step(T, 2); assert.equal(T.done, true); assert.equal(T.wallet, 10); assert.equal(ev.filter((e) => e.e === 'done').length, 1);
+  assert.equal(room({ unlocked: allBut('castle'), pads: { castle: 31500 } }).done, true);
+});
+
+// ---- Guests -----------------------------------------------------------------------------
+test('guests go to any free seat of any pool that is open, in both places', () => {
+  for (const place of ['spring', 'summer']) {
+    const all = Object.fromEntries(Object.keys(PLACES[place].unlocks).map((id) => [id, true])), saved = place === 'spring' ? { unlocked: all } : { unlocked: SPRING, place, places: { summer: { unlocked: all } } };
+    const seats = {}, rng = rngOf(3); let same = 0; const S = createState(json(saved)); S.helpers = []; const pools = Object.keys(S.piles);
+    for (let i = 0; i < 1200; i++) { S.guests = []; S._arrival = 0; step(S, dt, rng); const [g] = S.guests, seat = `${g.pool}:${g.seat}`; seats[seat] = (seats[seat] ?? 0) + 1; same += g.pool === pools[0]; }
+    assert.equal(Object.keys(seats).length, pools.length * 3, place); assert.ok(Math.min(...Object.values(seats)) > 1200 / pools.length / 3 / 2, JSON.stringify(seats));
+    S.guests = []; S._arrival = 0; step(S, 60, rng); const taken = S.guests.map((g) => `${g.pool}:${g.seat}`); assert.equal(new Set(taken).size, taken.length); assert.equal(taken.length, pools.length * 3, 'every seat, nobody twice');
+  }
+});
+
 // ---- The ending -------------------------------------------------------------------------
 test('the sandcastle finishes the beach: once, for whoever is there, and afterwards there are shells for happy guests', () => {
   const S = room({ unlocked: allBut('castle'), wallet: unlocks.castle.cost }), p = add(S, 'p1', unlocks.castle.pad); p.jobs = JOBS;
@@ -198,10 +242,10 @@ test('the sandcastle finishes the beach: once, for whoever is there, and afterwa
 
 // ---- Everything together ------------------------------------------------------------------
 test('half an hour at the full beach with four people who go everywhere: coins, counts and walkers stay right, also over crashes and trips', (t) => {
-  let S = room({ unlocked: allBut('castle', 'caramela'), wallet: 20000, earned: 90000 }); const turn = rngOf(99), crowd = rngOf(7), ids = ['p1', 'p2', 'p3', 'p4'], seen = new Set(), goal = {};
+  let S = room({ unlocked: allBut('castle', 'caramela'), wallet: 50000, earned: 90000 }); const turn = rngOf(99), crowd = rngOf(7), ids = ['p1', 'p2', 'p3', 'p4'], seen = new Set(), goal = {};
   S.earned = coins(S); for (const id of ids) add(S, id, { x: 0, z: 9 });
   const spots = () => [...Object.entries(stations).filter(([, s]) => s.reach && s.solid).map(([id, s]) => resolve(S, s.x + (turn() - 0.5) * 2, s.z + (s.solid.d / 2 + 0.6) * (turn() < 0.5 ? -1 : 1))),
-    ...Object.keys(S.shades ?? {}).map((id) => behind(S, id)), ...Object.entries(unlocks).filter(([id]) => padVisible(S, id)).map(([, u]) => u.pad)];
+    ...Object.keys(S.shades ?? {}).map((id) => onMark(S, id)), ...Object.entries(unlocks).filter(([id]) => padVisible(S, id)).map(([, u]) => u.pad)];
   for (let i = 0; i < 1800 * 24; i++) {
     for (const [j, id] of ids.entries()) {
       const p = S.players[id];

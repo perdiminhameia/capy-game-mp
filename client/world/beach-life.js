@@ -1,7 +1,7 @@
 // What moves at the beach's second half: the truck, the net, the parasols with their marks, the castle going up and the
 // ending at sunset. One per visit of the beach; World calls it from its own frame. Nothing is allocated per frame.
 import * as THREE from 'three';
-import { SHADE, PLAYER_RADIUS } from '/shared/config.js';
+import { SHADE } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
 import { Batch } from './kit.js';
 import { MOVING_MODELS, SHRIMP, parasolGeometry } from './beach-things.js';
@@ -55,11 +55,11 @@ export class BeachLife {
   draw(dt) { this.wheels.end(); this.bays.end(); this.fireworks.update(dt); }
 
   // ---- shade ------------------------------------------------------------------------------------------------------
-  // Does somebody at (x, z) stand where the parasol can be pushed from?
-  pushes(x, z) {
+  // Is somebody at (x, z) at work on a parasol: at its foot, or on the mark while it is on its way there?
+  pushes(x, z, foot) {
     for (let i = 0; i < this.shades.length; i++) {
-      const p = this.shades[i]; if (!p.known || !p.mesh.visible || z > p.back + 0.05) continue;
-      if (Math.hypot(x - p.s.x - p.x, z - p.back) <= SHADE.reach + PLAYER_RADIUS * 0.5) return true;
+      const p = this.shades[i]; if (!p.known || !p.mesh.visible || !foot && Math.abs(p.mark - p.x) < 0.05) continue;
+      if (foot ? z < p.back + 0.05 && Math.hypot(x - p.s.x - p.x, z - p.back) <= 1.4 : Math.hypot(x - p.s.x - p.mark, z - p.back + SHADE.back) <= SHADE.reach) return true;
     }
     return false;
   }
@@ -90,7 +90,7 @@ export class BeachLife {
     if (close) return;
     this.coins(V, p);
     // one sign for the mark, glowing on the sand behind the chairs; a little sun by each guest who has no shade
-    const mx = s.x + p.mark, mz = p.back - 0.95, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
+    const mx = s.x + p.mark, mz = p.back - SHADE.back, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
     g.push(p.ok ? at.shadeOk : at.shadeMark, mx, 0.06, mz, 0, 0, size, size);
     if (p.ok) return;
     for (let i = 0; i < V.guests.length; i++) {
@@ -180,7 +180,7 @@ export class BeachLife {
   }
   honk() {
     const w = this.world, s = this.truckId && w.cfg.stations[this.truckId]; if (!s) return;
-    this.honking = 2.2; const q = this.truckX === null ? s.x : this.truckX; w.particles.burst('note', q - 1.3, 1.9, s.z + 0.5, 4);
+    this.honking = 2.2; const q = this.truckX === null ? s.x : this.truckX; if (Math.abs(q - s.x) < 1) w.particles.burst('note', q - 1.3, 1.9, s.z + 0.5, 4);
   }
   sunset(V, dt, here) {
     const w = this.world, on = this.evening > 0 && here;

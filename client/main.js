@@ -392,7 +392,7 @@ function frame(now) {
   // A fault in drawing one frame must not end the game loop's work for the interface.
   try {
     if (events.length) {
-      audio.events(events, pid, V.players[pid]);
+      audio.events(events, pid);
       world.events(events, V);
     }
     world.render(V, dt);

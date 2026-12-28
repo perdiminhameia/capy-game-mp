@@ -2,7 +2,7 @@
 // Models live in world/*.js. Each kind of thing is an instanced batch that is refilled every frame, so what comes and
 // goes in V costs neither draw calls nor GPU objects.
 import * as THREE from 'three';
-import { PLACES, EMOTES } from '/shared/config.js';
+import { PLACES, EMOTES, padLimit } from '/shared/config.js';
 import { Batch, clearKit } from './world/kit.js';
 import { makeLook, waterMaterial, steamMaterial } from './world/shading.js';
 import { capybara, guest, helper, towel, tray, COLOR_HEX, GUEST_TOP, HELPER_TOP } from './world/animals.js';
@@ -353,18 +353,19 @@ export class World {
   }
 
   drawPads(V, dt) { if (this.near > 0.3) return; for (let i = 0; i < this.padIds.length; i++) try { this.drawPad(V, this.padIds[i], dt); } catch (e) { this.trouble(e); } }
-  // The frame lies on the ground; icon, price and name go first into the top layer, so no scenery or passer-by hides them
+  // A savings box (`fills`) shows what it still takes for now, and never calls. The frame lies on the ground; icon, price and name go first into the top layer, so no scenery or passer-by hides them
   // and the guests' bubbles still come out above. While somebody is on the pad, the icon makes room in its corner.
   drawPad(V, id, dt) {
     const p = this.pads[id], u = this.cfg.unlocks[id], on = padShown(V, id, u.after), x = u.pad.x, z = u.pad.z, busy = on && this.crowded(V, x, z) ? 1 : 0; p.hit += dt;
-    if (!on) { p.on = false; return; } const paid = num(V.pads[id], 0); if (!p.on) { p.on = true; p.age = this.fresh ? 9 : 0; p.fill = paid / u.cost; p.aside = busy; } p.age += dt;
-    p.fill += (paid / u.cost - p.fill) * Math.min(1, dt * 10); p.aside += (busy - p.aside) * (1 - Math.exp(-dt * 11)); if (!this.sees(x, z, 1.9)) return;
-    const g = this.onGround, o = this.overlay, at = this.atlas.at, left = whole(u.cost - paid), rich = V.wallet >= left, k = p.age < 1 ? 1 - Math.exp(-p.age * 7) * Math.cos(p.age * 12) : 1;
+    if (!on) { p.on = false; return; } const limit = padLimit(V, id), paid = num(V.pads?.[id], 0), full = u.fills && paid >= limit, share = limit ? Math.min(1, paid / limit) : 1; if (!p.on) { p.on = true; p.age = this.fresh ? 9 : 0; p.fill = share; p.aside = busy; } p.age += dt;
+    p.fill += (share - p.fill) * Math.min(1, dt * 10); p.aside += (busy - p.aside) * (1 - Math.exp(-dt * 11)); if (!this.sees(x, z, 1.9)) return;
+    const g = this.onGround, o = this.overlay, at = this.atlas.at, left = whole(limit - paid), rich = !u.fills && V.wallet >= left, k = p.age < 1 ? 1 - Math.exp(-p.age * 7) * Math.cos(p.age * 12) : 1;
     const beat = rich ? 1 + Math.sin(this.time * 4) * 0.025 : 1, s = 2.05 * k * beat * (p.hit < 0.15 ? 1.03 : 1), y = 0.065;
     g.push(at.padFill, x, y, z, 0, 0, s, s, PAD_BASE, 0.5); if (p.fill > 0.005) g.push(at.padFill, x, y, z, 0, 0, s, s, PAD_FILL, 0.95, 3 + p.fill); g.push(at.padEdge, x, y, z, 0, 0, s, s, rich ? PAD_ON : PAD_OFF, 1);
     const e = p.aside, size = (1 - e * 0.32) * k; if (e > 0.02) o.push(at.padFill, x - e * 1.02, y, z - (0.36 + e * 0.42) * k, 0, 0, size * 1.22, size * 1.22, CREAM, e);
     o.push(at[this.padIcons[id]] || at.spark, x - e * 1.02, y, z - (0.36 + e * 0.42) * k, 0, 0, size, size);
-    const h = 0.52 * k, w = o.numberWidth(left, h), c = 0.42 * k; o.push(at.coin, x, y, z + 0.62 * k, -w / 2 - 0.05, 0, c, c); o.number(left, x, y, z + 0.62 * k, c / 2 + 0.03, 0, h);
+    const h = 0.52 * k, w = o.numberWidth(left, h), c = 0.42 * k;
+    if (full) o.push(at.full, x, y, z + 0.62 * k, 0, 0, 0.46 * k * at.full.aspect, 0.46 * k); else { o.push(at.coin, x, y, z + 0.62 * k, -w / 2 - 0.05, 0, c, c); o.number(left, x, y, z + 0.62 * k, c / 2 + 0.03, 0, h); }
     const name = this.atlas.names[u.name], nh = 0.46 * k; o.push(name, x, y, z + 1.32 * k, 0, 0, nh * name.aspect, nh);
   }
   // Does anybody's body reach into the picture above (x, z)?
@@ -389,8 +390,8 @@ export class World {
     for (const id in V.players) try { this.drawPlayer(V, id, V.players[id], dt); } catch (e) { this.trouble(e); }
     if (here) for (let i = 0; i < V.helpers.length; i++) try { this.drawHelper(V.helpers[i], dt); } catch (e) { this.trouble(e); }
   }
-  // Arms forward while at a parasol's foot: players stand still to push, the jaguar is at work there.
-  pushing(a, at, dt) { a.push += ((at && this.life?.pushes(a.x, a.z) ? 1 : 0) - a.push) * (this.fresh ? 1 : 1 - Math.exp(-dt * 10)); }
+  // Arms forward: for players on the mark who bring the parasol, and for the jaguar at the parasol's foot.
+  pushing(a, at, dt) { a.push += ((at && this.life?.pushes(a.x, a.z, at === 'foot') ? 1 : 0) - a.push) * (this.fresh ? 1 : 1 - Math.exp(-dt * 10)); }
   drawPlayer(V, id, q, dt) {
     const a = this.actor(this.players, id, q, capyTop(q), dt); if (!a || !this.sees(a.x, a.z, 1.2) || (id !== this.pid && this.inTheWay(a.x, a.z))) return;
     this.pushing(a, !q.moving && !(q.carry && q.carry.length), dt);
@@ -418,7 +419,7 @@ export class World {
   drawHelper(q, dt) {
     const kind = own(this.cfg.helpers, q.role); if (!kind) return; const a = this.actor(this.helpers, q.id, q, this.spec.helperTops[kind], dt); if (!a || !this.sees(a.x, a.z, 1.2) || this.inTheWay(a.x, a.z)) return;
     const b = this.batches[kind];
-    this.pushing(a, q.role === 'shader' && q.rest !== true, dt);
+    this.pushing(a, q.role === 'shader' && q.rest !== true && 'foot', dt);
     if (kind === 'macaw') {
       a.y = this.flightHeight(a); b.push(a.x, a.y, a.z, a.ry, 0.07, Math.sin(a.phase) * 0.07 * a.walk, 0.94).anim(this.time * 14 + a.seed * 6, 1, 0, -0.07);
     } else this.drawWalker(a, b, 0.94, null, -0.08);
