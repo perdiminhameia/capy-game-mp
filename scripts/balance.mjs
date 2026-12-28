@@ -112,15 +112,19 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends) {
   const others = bots.filter(b => b !== bot);
   const factoryBot = bots.length > 1 && S.unlocked[plan.share] && bot === bots[0];
   const runnerBot = bots.length > 1 && S.unlocked[plan.share] && !factoryBot;
+  const shaded = id => S.shades?.[id]?.ok ? 1 + at[id].tip / 1.5 : 1;
   const claimed = (type, id) => others.some(b => b.action?.type === type && b.action.id === id && valid(S, b, S.players[b.id]));
-  const poolDemand = {}, need = {}, teammate = {}, waiting = {};
+  const poolDemand = {}, need = {}, gifts = {}, teammate = {}, waiting = {};
   for (const g of S.guests) if (g.st === 'wait') {
     const n = g.want.qty - g.want.got, item = g.want.item;
     poolDemand[g.pool] ??= {};
     poolDemand[g.pool][item] = (poolDemand[g.pool][item] || 0) + n;
     need[item] = (need[item] || 0) + n;
+    gifts[item] = (gifts[item] || 0) + n * (shaded(g.pool) - 1);
     waiting[item] = (waiting[item] || 0) + 1;
   }
+  // What one of it is worth now: more when guests in the shade want it.
+  const worth = item => ITEMS[item].price * (1 + (gifts[item] || 0) / (need[item] || 1));
   const waiter = S.helpers.filter(h => h.role === 'waiter');
   for (const a of [...others.map(b => S.players[b.id]), ...waiter]) for (const i of a.carry) teammate[i] = (teammate[i] || 0) + 1;
   // Buy a useful level only when its price is a modest part of current income.
@@ -154,15 +158,15 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends) {
   for (const [id, orders] of Object.entries(poolDemand)) {
     let value = 0;
     for (const [item, n] of Object.entries(orders)) value += Math.min(n, itemCount(p.carry, item)) * ITEMS[item].price;
-    if (value) offer('serve', id, value * (factoryBot ? 1.5 : runnerBot ? 2.6 : 2.1), goals(S, id));
+    if (value) offer('serve', id, value * shaded(id) * (factoryBot ? 1.5 : runnerBot ? 2.6 : 2.1), goals(S, id));
   }
   for (const [id, m] of supply) if (S.machines[id]) {
     const n = Math.min(itemCount(p.carry, m.from), m.maxIn - S.machines[id].in);
     const rawValue = (need[m.from] || 0) > (teammate[m.from] || 0) ? 0.3 : 1;
-    if (n) offer('put', id, (ITEMS[recipes[id].dish].price * (1 + n) / m.need) * rawValue * (factoryBot ? 1.7 : runnerBot ? 0.82 : 1.05), goals(S, id), m.from);
+    if (n) offer('put', id, (worth(recipes[id].dish) * (1 + n) / m.need) * rawValue * (factoryBot ? 1.7 : runnerBot ? 0.82 : 1.05), goals(S, id), m.from);
   }
   if (tends) for (const [id, shade] of Object.entries(S.shades ?? {})) if (Math.abs(shade.x - shade.mark) > SHADE.near * 0.8) {
-    offer('shade', id, 0.35 * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [behind(S, id)]);
+    offer('shade', id, at[id].tip * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [behind(S, id)]);
   }
   if (p.carry.length < cap) {
     for (const [id, s] of supply) {
@@ -171,7 +175,7 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends) {
       const item = s.item || s.to;
       const own = itemCount(p.carry, item), abroad = teammate[item] || 0;
       let target = Math.max(0, (need[item] || 0) - abroad - own);
-      let price = ITEMS[item].price * (factoryBot ? 0.52 : runnerBot ? 0.7 : 0.62);
+      let price = worth(item) * (factoryBot ? 0.52 : runnerBot ? 0.7 : 0.62);
       for (const [machine, m] of machines) {
         const b = S.machines[machine], { after, dish } = recipes[machine];
         if (!b || m.from !== item || b.out >= m.maxOut) continue;
@@ -182,7 +186,7 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends) {
         const stock = Math.min(m.maxIn - b.in, Math.max(0, Math.ceil((short + ahead) * m.need)));
         if (stock > 0) {
           target += Math.max(0, stock - own - abroad);
-          price = Math.max(price, (ITEMS[dish].price / m.need) * (factoryBot ? 0.97 : runnerBot ? 0.36 : waiter.length ? 0.75 : 0.52));
+          price = Math.max(price, (worth(dish) / m.need) * (factoryBot ? 0.97 : runnerBot ? 0.36 : waiter.length ? 0.75 : 0.52));
         }
       }
       const canPick = Math.min(s.type === 'net' ? cap : n, target, cap - p.carry.length);

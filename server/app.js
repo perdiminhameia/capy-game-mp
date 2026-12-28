@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from '../vendor/ws/wrapper.mjs';
 import { PROTOCOL, COLORS, MAX_ROOMS, MAX_PLAYERS } from '../shared/config.js';
-import { isPlainObject, isFiniteNumber, sendJson } from './room.js';
+import { isPlainObject, isFiniteNumber, roomPlace, sendJson } from './room.js';
 import { createRooms, isRoomCode, roomName } from './rooms.js';
 
 const PING_INTERVAL_MS = 5_000;
@@ -353,11 +353,11 @@ export async function createGameServer(options = {}) {
 
   // Makes a room (id null) or deletes one.
   async function changeRooms(req, res, body, id) {
-    const name = roomName(body.name);
+    const name = roomName(body.name), place = roomPlace(body.place);
     let result = { error: 'bad' };
     if (id !== null) {
       if (isRoomCode(body.code ?? null)) result = await rooms.remove(id, addressOf(req), body.code);
-    } else if (name !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code);
+    } else if (name !== null && place !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code, place);
     await answerResult(req, res, id !== null ? 200 : 201, result);
   }
 
@@ -376,7 +376,7 @@ export async function createGameServer(options = {}) {
         max: MAX_ROOMS,
         rooms: rooms.list().map((room) => ({
           id: room.id, name: room.name, locked: room.code !== null,
-          players: room.playerCount, places: MAX_PLAYERS, first: room.id === 'first',
+          players: room.playerCount, places: MAX_PLAYERS, first: room.id === 'first', place: room.place,
         })),
       });
       return true;
