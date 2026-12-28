@@ -299,9 +299,13 @@ test('the vendor waits for a player who comes close, not for a phone put down', 
 test('the vendor hands biscuits to whoever stops beside him, not to whoever passes, and gets new ones', () => {
   const S = withVendor(), m = S.movers.vendor; step(S, 5);
   const p = add(S, 'p1', { x: m.x + 0.9, z: m.z + 0.9 });
-  Object.assign(p, { moving: true, _lastMotion: S.time + 60 });
-  assert.equal(step(S, 2).some((e) => e.e === 'pick'), false); assert.deepEqual(p.carry, []);
-  p.moving = false;
+  // Past him within reach, there and back; then the thumb is lifted.
+  for (let i = 0; i < 48; i++) {
+    movePlayer(S, 'p1', { x: p.x + (i % 24 < 12 ? -1 : 1) * 0.14, z: p.z, ry: 1, moving: true });
+    assert.equal(step(S, dt).some((e) => e.e === 'pick'), false);
+  }
+  assert.deepEqual(p.carry, []);
+  movePlayer(S, 'p1', { x: p.x, z: p.z, ry: 1, moving: false });
   const ev = step(S, 2);
   assert.deepEqual(p.carry, Array(playerCapacity(S)).fill('biscoito'));
   assert.equal(S.sources.vendor.n, vendor.max - 4);

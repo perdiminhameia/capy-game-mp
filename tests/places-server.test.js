@@ -93,6 +93,16 @@ test('no message gets a room to a place that is not open', async (t) => {
   ana.send({ t: 'emote', k: 'wave' }); await ana.until((m) => m.t === 'snap' && m.ev.some((e) => e.e === 'emote'), 'plays on');
 });
 
+test('who loses the connection while walking and comes back stands: the hands work again without a further word', async (t) => {
+  const { port, sim } = await home(t, { state: { ...YOUNG, piles: {} } }), ana = await comeIn(port), [S] = sim.states;
+  S._arrival = 1e9;
+  const p = S.players['player-ana']; Object.assign(p, { x: UNLOCKS.tree2.pad.x + 1.6, z: UNLOCKS.tree2.pad.z });
+  ana.send({ t: 'move', x: p.x, z: p.z, ry: 0, moving: true }); await ana.settled(); await sleep(400);
+  assert.deepEqual(p.carry, [], 'walking, as far as anybody knows');
+  await comeIn(port);
+  await until(() => p.carry.length === 4, 'the hands fill');
+});
+
 test('anybody can stop a trip with a message', async (t) => {
   const { port, sim } = await home(t, { state: FINISHED, sim: quickSim(TRIP_SECONDS) }), ana = await comeIn(port), leo = await comeIn(port, 'player-leo');
   ana.send({ t: 'travel', to: 'summer' }); await leo.until((m) => m.t === 'snap' && m.ev.some((e) => e.e === 'trip' && e.pid === 'player-ana' && e.to === 'summer'), 'trip');

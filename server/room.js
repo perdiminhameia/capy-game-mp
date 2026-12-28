@@ -485,6 +485,8 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
           p.name = name;
           p.color = color;
           sim.wear?.(S, pid, look);
+          // The word that they stopped may have got lost with the old connection; whoever walks says so again at once.
+          sim.movePlayer(S, pid, { x: p.x, z: p.z, ry: p.ry, moving: false });
         }
       } catch {}
     }

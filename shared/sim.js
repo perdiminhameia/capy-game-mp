@@ -12,6 +12,8 @@ const MAX_SAVED_TIME = 1e9;
 const TOUCH = 0.18 / PACE;
 const PAD_HOLD = 0.35;
 const MOVE_CREDIT = 1;         // seconds of walking a player may catch up after a network stall
+const SETTLE = 0.1;            // seconds from the phone's word that nobody walks until the hands do something: a turning thumb passes the middle
+const CRAWL = 0.25 * 2 / 15;   // who gets less than a quarter of the usual way in two packets (15 a second) stands, whatever the thumb does
 const MOOD_TIME = 45 / PACE;
 const GUEST_SPEED = PACE * 6.4;
 const ARRIVAL_SPACING = 0.80 / PACE;
@@ -143,7 +145,7 @@ function arrive(S) {
   for (const p of Object.values(S.players)) Object.assign(p, resolve(S, rules(S).spawn.x, rules(S).spawn.z), {
     ry: 0, moving: false, carry: [], emote: null,
     // Every place has a clock of its own. Whoever was idle still is.
-    _credit: 0, _played: S.time - (before - p._played), _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity,
+    _credit: 0, _calmAt: S.time, _trail: [], _played: S.time - (before - p._played), _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity,
   });
 }
 
@@ -177,7 +179,7 @@ export function addPlayer(S, player) {
   const { spawn } = rules(S), { x, z } = resolve(S, spawn.x, spawn.z);
   const p = { id, name, color, x, z, ry: 0, moving: false, carry: [], emote: null,
     look: cleanLook(player.look), jobs: S._left[id]?.jobs ?? 0, pay: S._left[id]?.pay ?? [],   // whoever comes back goes on where they were
-    _credit: 0, _played: S.time, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
+    _credit: 0, _calmAt: S.time, _trail: [], _played: S.time, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
   S.players[id] = p;
   event(S, 'join', p, { pid: id, name });
 }
@@ -206,6 +208,7 @@ export function movePlayer(S, id, input) {
   const len = Math.hypot(dx, dz), speed = playerSpeed(S);
   const credit = number(p._credit + (S.time - p._moveTime), MOVE_CREDIT);
   const travel = Math.min(credit, len / speed);
+  const from = point(p.x, p.z);
   p._moveTime = p._lastMotion = S.time;
   // Unused time stays available: packets arrive late and in bursts.
   p._credit = credit - travel;
@@ -213,6 +216,20 @@ export function movePlayer(S, id, input) {
   p.ry = input.ry % (2 * Math.PI);
   p.moving = input.moving === true;
   if (p.moving) p._played = S.time;
+  settle(S, p, point(x, z), dist(p, from), CRAWL * speed);
+}
+
+// `_calmAt`: from when on the hands take and put down; never while walking. The packets of somebody who walks are the clock, not the time between them:
+// on a weak network they come late and all at once, and a gap says nothing. `at`: where the phone is; `moved`: how far that brought the player here.
+function settle(S, p, at, moved, little) {
+  if (!p.moving) {
+    if (p._calmAt === Infinity || moved > 0.02) p._calmAt = S.time + SETTLE;
+    p._trail = [];
+    return;
+  }
+  if (p._trail.length < 2 || moved > little || p._trail.some(q => dist(q, at) > little)) p._calmAt = Infinity;
+  else if (p._calmAt === Infinity) p._calmAt = S.time;
+  p._trail = [...p._trail.slice(-1), at];
 }
 
 export function buyUpgrade(S, id) {
@@ -560,17 +577,14 @@ function playerActions(S, p, rng) {
   if (p._cool > EPS) return false;
   const guest = S.guests.find(g => g.st === 'wait' && p.carry.includes(g.want.item) && within(S, p, g.pool));
   if (guest) { serve(S, p, guest, rng); return true; }
+  // Taking and putting down is for who stops: whoever walks past keeps what they carry, and nothing else.
+  if (S.time + EPS < p._calmAt) return false;
   for (const [id, m] of machines) if (S.machines[id] && within(S, p, id) && S.machines[id].in < m.maxIn && p.carry.includes(m.from)) {
     put(S, p, id); return true;
   }
   if (p.carry.length >= playerCapacity(S)) return false;
   for (const [id, m] of machines) if (S.machines[id]?.out && within(S, p, id)) { pick(S, p, id, m.to); return true; }
-  for (const [id, s] of goods) if (S.sources[id]?.n && within(S, p, id)) {
-    // A vendor is in everybody's way and would fill the hands of whoever passes: one has to stop beside him.
-    if (s.type === 'vendor' && p.moving) continue;
-    pick(S, p, id, s.item);
-    return true;
-  }
+  for (const [id, s] of goods) if (S.sources[id]?.n && within(S, p, id)) { pick(S, p, id, s.item); return true; }
   return false;
 }
 

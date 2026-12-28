@@ -29,8 +29,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
   from now on places a version doesn't know stay in the save as they are (so their ids are only letters a-z).
 - Coins earned while nobody played are those of the place the room is in.
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
-  is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to a
-  player who stands still (`moving` false): it is in everybody's way and would else fill the hands of whoever passes. A place without vendors has no `S.movers`.
+  is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to
+  who stops beside it, as everything does (see Rules). A place without vendors has no `S.movers`.
 - A `truck` comes along the promenade from x = `from`, stops at its `x`, honks (event `honk`) and stays until its `load` pieces are taken, drives on (to -`from`),
   and comes again after `pause` s. `S.movers[id]` `{x, z, ry, moving, here}`: it hands out only while `here`; `S.sources[id].n` is what is left on it.
   Guests order what comes from a truck only while more of it is about (on the truck, in machines, in hands) than already ordered.
@@ -96,6 +96,9 @@ awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h
 Rules
 - Taking and putting down is for who stops: walking past a tree, a counter or a vendor changes nothing in the hands. Stopped is who doesn't get anywhere, also with the thumb still
   on the screen (walking against a counter). Serving guests and collecting coins happen in passing too.
+  Exactly: 0.1 s after the phone said `moving` false (a thumb that turns around passes the middle), or as soon as two packets in a row brought it less than a quarter of the way
+  it could have gone (0.13 to 0.2 s; so strolling with the thumb nearly in the middle is standing). Packets are the clock: a gap between them says nothing, the last word counts.
+  Whoever comes back over a new connection stands until the phone says otherwise.
 - A player near a source with free hands picks one item every 0.18 s / PACE; near a machine gives matching input and takes output
   at the same pace; near a pool gives a waiting guest what it wants. Never picks and gives back in a loop.
 - Hands hold mixed items up to `playerCapacity`. Coins do not use hands. Walking within PILE_REACH of a pile collects it all.
