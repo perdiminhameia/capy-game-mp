@@ -309,6 +309,7 @@ export class World {
   }
   // Small round count on the front of a machine; the input one shows the progress around it.
   count(n, x, y, z, p) {
+    y += 0.45 * Math.sin(PITCH); z += 0.45 * Math.cos(PITCH);   // towards the camera: the circle leans back, its top would sink into the counter
     const g = this.onGround, at = this.atlas.at; g.push(at.badge, x, y, z, 0, 0, 0.5, 0.5, null, 1, 0, UPRIGHT);
     if (p > 0) g.push(at.ring, x, y, z, 0, 0, 0.56, 0.56, RING[1], 1, 1 + clamp(p, 0, 1), UPRIGHT); g.number(Math.min(99, whole(n)), x, y, z, 0, 0, 0.36, 1, UPRIGHT);
   }

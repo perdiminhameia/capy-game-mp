@@ -219,3 +219,24 @@ test('20 journeys keep one renderer and release the old place’s geometries and
   assert.deepEqual(errors, []); assert.ok(r.same); assert.equal(r.atlasFreed, 20); assert.equal(r.waterFreed, 20); assert.equal(r.detached, 20);
   for (let i = 0; i < r.result.length; i++) assert.deepEqual(r.result[i], i % 2 ? r.initial : r.result[0], `journey ${i + 1}`); await page.close();
 });
+
+test('the counts on the machines show whole circles, in every place', async () => {
+  for (const view of ['late', 'beach']) {
+    const { page, errors } = await open('webkit', `view=${view}&run=0`);
+    const seen = await page.evaluate(() => {
+      const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), out = {};
+      V.helpers = []; V.guests = []; for (const id in V.players) if (id !== 'p1') delete V.players[id];
+      // dark pixels of the badges around the front of a station
+      const dark = (s) => { step(0); const src = world.renderer.domElement, k = src.width / world.w, at = world.screenOf(s.x, 0.4, s.z + 0.85); c.width = src.width; c.height = src.height; g.drawImage(src, 0, 0);
+        const d = g.getImageData((at.x - 40) * k, (at.y - 18) * k, 80 * k, 36 * k).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 75) < 14 && Math.abs(d[i + 1] - 48) < 14 && Math.abs(d[i + 2] - 39) < 14) n++; return n; };
+      for (const id in V.machines) {
+        const s = world.cfg.stations[id]; V.machines[id] = { in: 0, out: 1, p: 0 }; const me = V.players.p1; me.x = s.x - 3 * Math.sign(s.x || 1); me.z = s.z + 1; me.carry = []; for (let i = 0; i < 90; i++) step(1 / 30);
+        const whole = dark(s), { layers } = world.batches[world.models[id]].mesh; layers.set(1); const free = dark(s); layers.set(0); out[id] = [whole, free];
+      }
+      return out;
+    });
+    assert.deepEqual(errors, []); assert.ok(Object.keys(seen).length >= 2);
+    for (const [id, [whole, free]] of Object.entries(seen)) assert.ok(free > 200 && whole >= free * 0.97, `${id}: ${whole} of ${free} pixels`);
+    await page.close();
+  }
+});
