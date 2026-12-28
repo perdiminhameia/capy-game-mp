@@ -86,7 +86,7 @@ export class HUD {
     text('upgradePlace', this.config.name);
     for (const node of this.names.values()) node.remove();
     this.names.clear();
-    for (const id of ['guide', 'guideArrow', 'toss', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
+    for (const id of ['guide', 'guideArrow', 'toss', 'carry', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
     $('closet').classList.remove('news');
     this.toast('');
     if (id === 'summer') {
