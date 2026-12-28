@@ -1,8 +1,8 @@
 // Every animal is built facing +z, feet at y = 0, about 1.4 m tall, neck at (0, .85, 0).
 import { Builder, blob, rbox, cyl, torus, lathe, BONE as B } from './kit.js';
 
-const INK = 0x33241f, WHITE = 0xfffaf0, PINK = 0xf29a9a;
-const S8 = { w: 6, h: 5 }, S10 = { w: 8, h: 5 };
+export const INK = 0x33241f, WHITE = 0xfffaf0, PINK = 0xf29a9a;
+export const S8 = { w: 6, h: 5 }, S10 = { w: 8, h: 5 };
 const pear = (v) => { const k = 1 - v.y * 0.35; v.x *= k; v.z *= k; };
 
 export const COLOR_HEX = { caramel: 0xd2904e, cocoa: 0x8a5a3c, cream: 0xf0d9ac, rose: 0xeb9c9c, mint: 0x8fd0ae, sky: 0x8bbde4 };
@@ -14,14 +14,14 @@ function body(b, { fur, belly, limb = fur, arm = limb, t = 0, r = 0.37 }) {
   b.pair(blob(0.095, 0.21, 0.1, S8), arm, { p: [r + 0.005, 0.57, 0.05], r: [0, 0, 0.28], b: B.armL, v: [r - 0.06, 0.74, 0.03], t });
 }
 // Round open eyes, swapped by the rig for happy closed arcs while soaking.
-function eyes(b, x, y, z, r = 0.05, { yaw = 0.35, white = 0 } = {}) {
+export function eyes(b, x, y, z, r = 0.05, { yaw = 0.35, white = 0 } = {}) {
   if (white) b.pair(blob(white, white, white * 0.5, S8), WHITE, { p: [x, y, z - 0.02], r: [-0.15, yaw, 0], b: B.head });
   b.pair(blob(r, r * 1.25, r * 0.6, S8), INK, { p: [x, y, z], r: [-0.1, yaw, 0], b: B.eye, v: [x, y, z] });
   b.pair(blob(r * 0.36, r * 0.36, r * 0.25, { w: 5, h: 4 }), 0xffffff, { p: [x + r * 0.2, y + r * 0.55, z + r * 0.5], b: B.eye, v: [x, y, z] });
   b.pair(torus(r * 1.25, r * 0.36, 6, 3, Math.PI), INK, { p: [x, y - r * 0.5, z + r * 0.35], r: [-0.1, yaw, 0], b: B.joy, v: [x, y, z] });
 }
 const cheeks = (b, x, y, z, yaw = 0.6, c = PINK) => b.pair(blob(0.06, 0.04, 0.02, { w: 8, h: 4 }), c, { p: [x, y, z], r: [0, yaw, 0], b: B.head });
-const H = (o = {}) => ({ b: B.head, ...o });
+export const H = (o = {}) => ({ b: B.head, ...o });
 export const orange = (b, y, z, s = 1) => {
   b.add(blob(0.15 * s, 0.135 * s, 0.15 * s, S10), 0xff9a2e, H({ p: [0, y, z] }));
   b.add(cyl(0.012, 0.016, 0.06, 5), 0x6b4a2c, H({ p: [0, y + 0.15 * s, z] }));
