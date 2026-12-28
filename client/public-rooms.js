@@ -59,8 +59,7 @@ export class PublicRooms {
   renderOpen() {
     if (!this.withOpen) return;
     $('openRooms').hidden = !!this.invite && !this.creatingNew; // somebody invited has a place to go
-    const own = new Map((this.found ?? []).filter(r => r.open && this.list.some(x => x.id === r.id)).map(r => [r.open, r.id]));
-    const state = JSON.stringify([this.openList, [...own], !!this.creating]);
+    const state = JSON.stringify([this.openList, !!this.creating]);
     if (state === this.shownOpen) return; // a row under a finger must not be replaced for nothing
     this.shownOpen = state;
     const box = $('openRoomList');
@@ -73,8 +72,7 @@ export class PublicRooms {
       row.disabled = full || !!this.creating;
       row.setAttribute('aria-label', full ? `${room.name}, cheia` : `Entrar em ${room.name}, ${count}`);
       row.append(el('b', '', room.name), el('span', 'open-room-count', count), el('span', 'open-room-enter', full ? 'Cheia' : 'Entrar'));
-      const id = own.get(room.key); // a room of ours is entered by right
-      row.onclick = () => { $('roomMessage').textContent = ''; this.onEnter(id ? { id } : { open: room.key }); };
+      row.onclick = () => { $('roomMessage').textContent = ''; this.onEnter({ open: room.key }); };
       box.append(row);
     }
   }
@@ -226,7 +224,7 @@ export class PublicRooms {
     // Gone, or only not to be opened right now: this phone may hold the family's only link, so nothing but a lookup lets go of it.
     this.refused = code === 'room' ? room : null;
     $('error').hidden = true;
-    $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', locked: 'Essa sala foi trancada. Escolha outra ou comece a sua.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
+    $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', locked: 'Essa sala foi trancada ou ficou vazia. Escolha outra ou comece a sua.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
     this.render();
   }
   openRoomSheet(options) {

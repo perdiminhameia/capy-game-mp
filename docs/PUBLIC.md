@@ -87,8 +87,10 @@ Off, nothing below exists: no list, no owners on disk, the pages as before. On, 
 - `POST /api/rooms` also takes `id`, the phone's secret player id. `room.json` keeps `owner`: a random salt and SHA-256 of salt and id. It recognises who made the room and tells nothing
   to who reads it. A room without it (made earlier) can never be opened. The id is in the phone's safety copy, so ownership comes back with it.
 - `GET /api/rooms/open` → `{rooms: [{key, name, players, places}]}`: open rooms with somebody inside, full ones last, at most 50. `key` is random, new at every opening, only in memory.
-- `join` has either `room` (an id: a member) or `open` (a key: a **visitor**). A visitor never gets the room's id: `welcome.room.id` is then `v` and a hash. `welcome.room` also has `open`, `owner`, `visitor`.
-  Whoever made the room, or is inside as a member, stays a member with a key too. `find` adds `open: key` to an open room, so that a phone enters its own rooms by right.
+- `join` has either `room` (an id: a member) or `open` (a key: a **visitor**) with `known`, up to 8 ids of rooms the phone remembers. A visitor never gets the room's id: `welcome.room.id` is then `v` and a hash. `welcome.room` also has `open`, `owner`, `visitor`.
+  Whoever made the room, knows its id (`known`) or is inside as a member, is a member with a key too.
+- Accepted: a person who is a visitor first and a member later has two ids for one room, so the ending may be celebrated twice, or its hat missed. Turning open rooms off again leaves `owner` in
+  `room.json` until the room is gone.
 - `{t:'open', on}` from who made the room opens or locks it; from others: `err bad`. All inside hear `{t:'room', open}`. Locking throws the key away and sends all visitors
   away at the same moment (`err locked`, socket closed); members stay. A key that is unknown, or whose room is empty or being removed: `err locked`.
 - An open room everybody has left locks itself after 60 s (so that a lost connection does not lock it) and after a restart. Meanwhile it is not listed and takes no visitors.

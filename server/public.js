@@ -121,7 +121,7 @@ export async function createPublicServer(options) {
 
     async function makeRoom(req, res, { name, id }, address) {
       let result = { error: 'bad' };
-      if (ROOM_NAMES.includes(name) && (id === undefined || (typeof id === 'string' && ID_RE.test(id)))) {
+      if (ROOM_NAMES.includes(name) && (!openRooms || id === undefined || (typeof id === 'string' && ID_RE.test(id)))) {
         const { seconds, undo } = limits.newRoom(address);
         result = seconds ? { error: 'wait', seconds } : await rooms.make(name, openRooms ? id : undefined);
         if (!seconds && result.error) undo();
@@ -225,14 +225,18 @@ export async function createPublicServer(options) {
       return verdict === 'ok';
     }
 
-    async function join(socket, { id, name, color, look, room, open }) {
+    async function join(socket, { id, name, color, look, room, open, known }) {
+      if (open !== undefined && !openRooms) {
+        refuseJoin(socket, { error: 'bad' });
+        return;
+      }
       const seconds = limits.join(socket._address);
       if (seconds) {
         turnAway(socket, { error: 'wait', seconds });
         return;
       }
       socket._joining = true;
-      const joined = await rooms.join({ room, open }, socket, { id: hashOf(id), name, color, look }, id);
+      const joined = await rooms.join({ room, open, known: Array.isArray(known) ? known.slice(0, MAX_IDS) : [] }, socket, { id: hashOf(id), name, color, look }, id);
       socket._joining = false;
       if (joined?.error) refuseJoin(socket, joined);
       else if (joined) {

@@ -219,8 +219,8 @@ export async function createPublicRooms({
 
   // ---- Players ---------------------------------------------------------------
   // Takes a checked player in. Resolves to {S, away, room} for the welcome, {error}, or null when nobody waits for it any more.
-  // target: {room: its id} or {open: its key in the list}; playerId: the phone's own secret, to know who made the room.
-  async function join({ room: id, open: key }, socket, player, playerId) {
+  // target: {room: its id} or {open: its key in the list, known: ids of rooms this phone was in by right}; playerId: the phone's own secret, to know who made the room.
+  async function join({ room: id, open: key, known = [] }, socket, player, playerId) {
     const entry = key === undefined ? rooms.get(id) : openKeys.get(key);
     if (key !== undefined && !takesVisitors(entry)) return { error: 'locked' };
     if (!entry) return { error: 'room' };
@@ -239,14 +239,14 @@ export async function createPublicRooms({
       }
       if (shuttingDown || socket.readyState !== WebSocket.OPEN) return null;
       if (rooms.get(entry.id) !== entry) return { error: 'room' };
-      return enter(entry, socket, player, turn, key, openRooms && isOwner(entry, playerId));
+      return enter(entry, socket, player, turn, { key, invited: key === undefined || known.includes(entry.id), owner: openRooms && isOwner(entry, playerId) });
     } finally {
       settle(entry);
     }
   }
 
   // Everything that decides who gets in happens here at one go.
-  function enter(entry, socket, player, turn, key, owner) {
+  function enter(entry, socket, player, turn, { key, invited, owner }) {
     const { room } = entry;
     if (key !== undefined && (entry.open?.key !== key || !takesVisitors(entry))) return { error: 'locked' };
     const seat = seats.get(player.id);
@@ -254,14 +254,14 @@ export async function createPublicRooms({
       try { socket.close(1000, 'replaced'); } catch {}
       return null;
     }
-    if (!seat && seats.size >= maxOnline) return { error: 'crowded' };
     lockIfLeft(entry);
     // Who is inside by right, in another tab perhaps, does not become a visitor.
-    const visitor = key !== undefined && !owner && !(seat?.entry === entry && !seat.visitor);
+    const visitor = !invited && !owner && !(seat?.entry === entry && !seat.visitor);
     if (owner && seat?.entry !== entry && room.playerCount >= MAX_PLAYERS) { // visitors never keep out who made the room
       const last = [...seats].filter(([, s]) => s.entry === entry && s.visitor).sort(([, a], [, b]) => b.turn - a.turn)[0];
       if (last) sendAway(...last, 'full');
     }
+    if (!seat && seats.size >= maxOnline) return { error: 'crowded' };
     const wasEmpty = room.playerCount === 0;
     const joined = room.join(socket, player);
     if (!joined.error || joined.error === 'view') entry.lastPlayedAt = now(); // in both cases a save follows
@@ -414,10 +414,8 @@ export async function createPublicRooms({
 
   // ---- Looking up ------------------------------------------------------------------
   // Those of the ids that are rooms.
-  const find = (ids) => [...new Set(ids)].flatMap((id) => rooms.get(id) ?? []).map((entry) => ({
-    id: entry.id, name: entry.name, players: entry.room?.playerCount ?? 0, places: MAX_PLAYERS,
-    ...(takesVisitors(entry) ? { open: entry.open.key } : {}), // so that a phone finds its own rooms in the list
-  }));
+  const find = (ids) => [...new Set(ids)].flatMap((id) => rooms.get(id) ?? []).map(({ id, name, room }) => (
+    { id, name, players: room?.playerCount ?? 0, places: MAX_PLAYERS }));
 
   // For the owner: never an id.
   function list() {

@@ -880,3 +880,13 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
 .open-state p { margin: 4px 0 0; }
 .open-state .secondary { margin-top: 10px; background: #fffaf0; min-height: 48px; }
 #room.open::after { content: ''; position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: #6bbf59; border: 2px solid #fff9ec; }
+/* Both buttons and the warning have to be seen without scrolling, also on small phones. */
+@media (max-height: 740px) {
+  html[data-open-rooms="on"] #start .hero, html[data-open-rooms="on"] #start .eyebrow, html[data-open-rooms="on"] #start .intro { display: none; }
+}
+@media (max-height: 620px) {
+  html[data-open-rooms="on"] #openRoomList { height: 54px; }
+  html[data-open-rooms="on"] #start h1 { font-size: 24px; }
+  html[data-open-rooms="on"] #start h1 br { display: none; }
+  html[data-open-rooms="on"] #start .play-hint { margin: 2px 0 4px; font-size: 12px; }
+}

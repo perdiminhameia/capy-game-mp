@@ -164,7 +164,7 @@ function startGame({ room = null, code = null, open = null, unlock = false } = {
   input.enabled = true;
   const join = { id, name, color, look: { ...closet.look } };
   if (room) join.room = room;
-  if (open) join.open = open;
+  if (open) Object.assign(join, { open, known: rooms.read().map((r) => r.id) }); // a room we were invited to is ours in the list too
   if (code) join.code = code;
   net = new Net(join, (m) => {
     if (m.t === "err") {
@@ -190,6 +190,7 @@ function startGame({ room = null, code = null, open = null, unlock = false } = {
           rooms.remember(m.room);
           net.join.room = m.room.id; // inside by right: also after the room is locked
           delete net.join.open;
+          delete net.join.known;
         }
         if (unlock && m.room.owner) net.send({ t: "open", on: true });
         unlock = false;
