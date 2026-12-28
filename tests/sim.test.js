@@ -586,7 +586,6 @@ test('whoever put the phone down does not make the helpers rest longer', () => {
   const only = alive(S, ['p1']);
   for (let i = 0; i < (PLAYING + HELPER_REST[3] + 1) * 24; i++) { only(i); run(S, dt); }
   lasts(breaks(S, 90, only), HELPER_REST[0]);
-  emote(S, 'p2', 'wave'); // back again
   const back = i => { only(i); if (i % 240 === 0) emote(S, 'p2', 'wave'); };
   for (let i = 0; i < 20 * 24; i++) { back(i); run(S, dt); }
   lasts(breaks(S, 90, back), HELPER_REST[1]);
@@ -600,6 +599,48 @@ test('coins paid into a pad beyond a price that went down come back, once', () =
   assert.equal(S.wallet, 35, 'the pad still being paid gives back; what was already bought does not');
   assert.equal(S.earned, 9000);
   assert.equal(createState(JSON.parse(JSON.stringify(serialize(S)))).wallet, 35);
+});
+
+test('a statue that a lower price completes at loading is still celebrated, once', () => {
+  const { statue, ...others } = allUnlocked;
+  const S = createState({ unlocked: others, pads: { statue: UNLOCKS.statue.cost + 2000 } });
+  player(S);
+  assert.equal(S.done, true);
+  assert.equal(S.wallet, 2000);
+  assert.deepEqual(run(S, dt).filter(e => e.e === 'done'), [{ e: 'done', ...UNLOCKS.statue.pad }]);
+  assert.equal(run(S, 1).some(e => e.e === 'done'), false);
+  const again = createState(JSON.parse(JSON.stringify(serialize(S))));
+  assert.equal(run(again, 1).some(e => e.e === 'done'), false);
+});
+
+test('the pace: everything takes 1 / 0.85 of the time it was designed with, controls answer as before', () => {
+  const near1 = (a, b, what) => assert.ok(Math.abs(a - b) < 0.02 * b, `${what}: ${a}, expected ${b}`);
+  const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true } });
+  near1(playerSpeed(S), 4.1 * 0.85, 'walking');
+  S.sources.tree1.n = 0; S.machines.juicer.in = 2;
+  run(S, 1);
+  near1(S.sources.tree1.p, 0.85 / 2.4, 'growing');
+  near1(S.machines.juicer.p, 0.85 / 2.2, 'machines');
+  const g = S.guests[0], before = pos(g);
+  run(S, 0.5);
+  near1(distance(g, before), 6.4 * 0.85 * 0.5, 'guests');
+  run(S, 5);
+  const waiting = S.guests.find(g => g.st === 'wait'), mood = waiting.mood;
+  run(S, 9);
+  near1(mood - waiting.mood, 9 * 0.85 / 45, 'patience');
+  const T = createState({ upgrades: { basket: 5 } }), p = player(T, 'p1', near('tree1'));
+  T.sources.tree1.n = 5;
+  const picks = []; let n = 0;
+  while (picks.length < 5 && n++ < 100) if (run(T, dt).some(e => e.e === 'pick')) picks.push(T.time);
+  assert.equal(p.carry.length, 5);
+  assert.ok(Math.abs((picks[4] - picks[0]) / 4 - 0.18 / 0.85) < dt / 2, 'handing over');
+  const team = createState({ unlocked: allUnlocked }), h = team.helpers.find(h => h.role === 'picker');
+  let top = 0;
+  for (let i = 0; i < 240; i++) { const at = pos(h); run(team, dt); top = Math.max(top, distance(h, at) / dt); }
+  near1(top, 2.1 * 0.85, 'helpers');
+  const Q = createState({ wallet: 10 }); player(Q, 'p1', UNLOCKS.tree2.pad);
+  assert.equal(run(Q, 0.33).some(e => e.e === 'pour'), false);
+  assert.equal(run(Q, 0.15).some(e => e.e === 'pour'), true);
 });
 
 test('every helper of a team works, and their events say where things went', () => {

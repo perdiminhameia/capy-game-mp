@@ -84,6 +84,8 @@ export function createState(saved) {
   S.earned = Math.max(accounted, S.earned);
   for (const [id, u] of unlocks) if (S.unlocked[id] && u.helper) addHelper(S, id, u.helper);
   S.done = !!S.unlocked.statue;
+  // Loading finished what was paid for: the players still get their ending.
+  if (S.done && own(unlocked, 'statue') !== true) event(S, 'done', UNLOCKS.statue.pad);
   return S;
 }
 

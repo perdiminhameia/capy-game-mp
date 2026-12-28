@@ -30,16 +30,16 @@ for (let seed = 1; seed <= 5; seed++) test(`balance: solo, co-op and unlock-only
   t.diagnostic(`solo ${solo.time.toFixed(1)}s; co-op ${duo.time.toFixed(1)}s; unlock-only ${onlyUnlocks.time.toFixed(1)}s; first unlock ${first.toFixed(1)}s; longest gaps ${solo.gap.toFixed(1)}, ${duo.gap.toFixed(1)}, ${onlyUnlocks.gap.toFixed(1)}s`);
 });
 
-test('late in the game the helpers alone earn well under half of what they and one busy player earn', t => {
+test('late in the game the helpers alone earn less than half of what they and one busy player earn', t => {
   const unlocked = Object.fromEntries(Object.keys(UNLOCKS).filter(id => id !== 'statue').map(id => [id, true]));
   for (const level of [2, 9]) {
     const upgrades = Object.fromEntries(Object.entries(UPGRADES).map(([id, u]) => [id, Math.min(level, u.costs.length)]));
-    const earned = count => {
-      const run = limit => play({ saved: { unlocked, upgrades }, count, seed: 1, upgrades: false, padsToo: false, limit }).S.earned;
-      return run(900) - run(60);
-    };
+    const earned = count => [1, 2, 3, 4].reduce((sum, seed) => {
+      const run = limit => play({ saved: { unlocked, upgrades }, count, seed, upgrades: false, padsToo: false, limit }).S.earned;
+      return sum + run(900) - run(60);
+    }, 0);
     const alone = earned(0), solo = earned(1), share = alone / solo;
     assert.ok(share > 0.1 && share <= 0.45, `level ${level}: the helpers earn ${share} of ${solo}`);
-    t.diagnostic(`upgrades at ${level}: ${(share * 100).toFixed(0)} % of ${solo} coins in 14 minutes`);
+    t.diagnostic(`upgrades at ${level}: ${(share * 100).toFixed(0)} % of ${solo} coins in 4 x 14 minutes`);
   }
 });

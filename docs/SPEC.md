@@ -59,7 +59,8 @@ Rules
   Next to it a button offers to throw away everything in the hands; only the tap does it. It costs nothing. When full hands
   have had no taker for 5 s (`handsStuck`), the guide points to it.
 - Pads: after standing 0.35 s inside PAD_RADIUS, the wallet pours in at about cost/1.6 s (at least 25 coins/s), whole coins; partial payments stay.
-  When a price goes down in an update, a pad paid beyond it unlocks at the next load and the rest returns to the wallet.
+  When a price goes down in an update, a pad paid beyond it unlocks at the next load and the rest returns to the wallet;
+  a statue completed that way still sends `done`, so it is celebrated.
   When a solid appears on someone, resolve() pushes them out.
 - Guests appear at GATE as seats free up, walk (never through pools), hop into a free seat, want 1–3 (later up to 4) of an
   unlocked product, newer products more likely. Mood falls to 0 in about 45 s / PACE and stays: they wait forever.
@@ -68,7 +69,7 @@ Rules
 - Helpers: the cashier empties piles into the wallet; pickers carry raw goods to the machines that need them; waiters carry
   products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 10, 18, 25, 32 s
   while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
-  playing until 30 s (`PLAYING`) after walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
+  playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
 Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
