@@ -164,5 +164,5 @@ export const STATION_MODELS = { compost: [compost, false], pool: [pool, false], 
 export const modelOf = (id) => (id.startsWith('pool') ? 'pool' : id.startsWith('melon') ? 'patch' : id.replace(/\d+$/, ''));
 export const SLOTS = { tree: TREE_FRUIT, coop: EGGS, patch: MELONS };
 // Goods on a counter: k-th thing in the crate / on the tray.
-export const inSlot = (k, out) => { out[0] = -0.7 + (k % 2) * 0.3; out[1] = 0.65 + Math.floor(k / 4) * 0.25; out[2] = 0.42 - (Math.floor(k / 2) % 2) * 0.32; return out; };
-export const outSlot = (k, out) => { out[0] = 0.4 + (k % 2) * 0.31; out[1] = 0.635 + Math.floor(k / 4) * 0.42; out[2] = 0.42 - (Math.floor(k / 2) % 2) * 0.32; return out; };
+export const inSlot = (k, out, model) => { out[0] = -0.7 + (k % 2) * 0.3; out[1] = (model === 'freezer' ? 0.88 : model === 'opener' ? 0.69 : 0.65) + Math.floor(k / 4) * 0.25; out[2] = 0.42 - (Math.floor(k / 2) % 2) * 0.32; return out; };
+export const outSlot = (k, out, model) => { out[0] = 0.4 + (k % 2) * 0.31; out[1] = (model === 'freezer' ? 0.885 : model === 'opener' ? 0.675 : 0.635) + Math.floor(k / 4) * 0.42; out[2] = 0.42 - (Math.floor(k / 2) % 2) * 0.32; return out; };

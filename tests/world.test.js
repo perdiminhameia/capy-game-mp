@@ -148,3 +148,74 @@ test('a lost WebGL context comes back', async () => {
   assert.ok(r.before > 100 && r.after > r.before * 0.6, JSON.stringify(r)); assert.ok(r.stats.calls > 30);
   assert.deepEqual(errors.filter((e) => !/context lost|context restored/i.test(e)), []); await page.close();
 });
+
+for (const name of ['webkit', 'chromium']) test(`${name}: a beach welcome, stock, flight, every event and mismatched views`, async () => {
+  const { page, errors } = await open(name, 'view=beach&run=0');
+  const r = await page.evaluate(() => {
+    V.players.p2.emote = { k: 'heart', until: V.time + 30 }; V.helpers[1].rest = true;
+    V.players.p1.look = { hat: 'beach', shirt: 'hawaii', shoes: 'lights' }; step(0.03);
+    const B = world.batches, station = PLACES.summer.stations.vendor, speech = () => {
+      const o = world.overlay, u = world.atlas.at.vendorCall.uv;
+      for (let i = 0; i < o.n; i++) if (o.d[i * 17 + 7] === u[0] && o.d[i * 17 + 8] === u[1]) return true;
+      return false;
+    };
+    const out = { place: world.place, model: B.vendor.n, vendorX: B.vendor.m[12], water: world.water.count, steam: !!world.steam, wings: B.macaw.m[13], bag: B.bag.n, stocked: B.biscoito.n, speech: speech() };
+    V.sources.vendor.n = 0; step(0.03); out.packetsLost = out.stocked - B.biscoito.n; out.quiet = !speech();
+    V.movers.vendor.x += 0.25; step(0.03); out.followed = B.vendor.m[12] > out.vendorX + 0.2;
+    const all = sample(); all.sold = { ...all.pick, item: station.item, src: 'vendor' };
+    let f = world.flights.next;
+    for (const e of Object.values(all)) { world.events([e], V); step(0.03); }
+    out.events = (world.flights.next - f + world.flights.all.length) % world.flights.all.length;
+    const free = { x: 195, y: 180, w: 390, h: 250 }; world.closeUp = free; world.reset(); step(0.03); out.close = world.screenOf(V.players.p1.x, 1.15, V.players.p1.z); world.closeUp = null;
+    for (const id of ['constructor', 'toString', '__proto__', 'nowhere', 'bag', 'palm', null, 7]) {
+      world.setPlace(id); V.guests[0].kind = id; V.guests[1].pool = id; V.players.p1.carry = [id]; V.helpers[0].role = id; V.movers[id] = { x: 1, z: 0 };
+      step(0.03); f = world.flights.next; world.events([{ e: 'made', at: id }, { e: 'pay', pool: id }, { e: 'put', pid: 'p1', item: id, to: id }, { e: 'pour', id }], V); step(0.03);
+      if (world.place !== 'summer' || world.flights.next !== f) throw Error('unknown table entry');
+    }
+    V = views.late(); world.events(Object.values(sample()), V); step(0.03); out.foreignSpring = !world.water.visible && B.capy.n > 0 && !B.vendor.n;
+    world.setPlace('spring'); V = views.beach(); world.events(Object.values(sample()), V); step(0.03); out.foreignBeach = !world.water.visible && world.batches.capy.n > 0 && !world.batches.fox.n;
+    V = views.late(); step(0.03); out.back = world.water.visible && world.water.count === 4;
+    return out;
+  });
+  assert.deepEqual(errors, []); assert.equal(r.place, 'summer'); assert.equal(r.model, 1); assert.equal(r.vendorX, 1); assert.equal(r.bag, 1);
+  assert.equal(r.water, 3); assert.equal(r.steam, false); assert.ok(r.wings > 1 && r.wings < 1.4); assert.equal(r.packetsLost, 5); assert.ok(r.speech && r.quiet && r.followed, JSON.stringify(r));
+  assert.ok(r.events >= 15 && r.close.visible && Math.abs(r.close.x - 195) < 5, JSON.stringify(r)); assert.ok(r.foreignSpring && r.foreignBeach && r.back); await page.close();
+});
+
+test('both early and busy beaches stay within the budget, including shadows and landscape', async () => {
+  const { page, errors } = await open('webkit', 'view=beach&run=0');
+  const worst = await page.evaluate(() => {
+    const place = PLACES.summer, out = {};
+    for (const view of ['beach', 'beach-early']) {
+      V = views[view](); const w = (out[view] = { calls: 0, triangles: 0 });
+      for (const [cw, ch] of [[390, 844], [844, 390], [1280, 720]]) {
+        world.resize(cw, ch, 1); const b = place.world;
+        for (let i = 0; i <= 6; i++) for (let j = 0; j <= 8; j++) {
+          const x = b.minX + (b.maxX - b.minX) * i / 6, z = b.minZ + (b.maxZ - b.minZ) * j / 8;
+          V.players.p1.x = x; V.players.p1.z = z; world.setLocal(null); world.setLocal('p1'); step(0.02);
+          const s = world.stats(); w.calls = Math.max(w.calls, s.calls); if (s.triangles > w.triangles) { w.triangles = s.triangles; w.at = [cw, x, z]; }
+        }
+      }
+    }
+    return out;
+  });
+  console.log('worst beaches', JSON.stringify(worst)); assert.deepEqual(errors, []);
+  for (const [view, s] of Object.entries(worst)) assert.ok(s.calls <= 120 && s.triangles <= 150000, view + ' ' + JSON.stringify(s)); await page.close();
+});
+
+test('20 journeys keep one renderer and release the old place’s geometries and textures', async () => {
+  const { page, errors } = await open('webkit', 'view=late&run=0');
+  const r = await page.evaluate(() => {
+    const renderer = world.renderer, canvas = renderer.domElement, result = [], count = () => ({ ...renderer.info.memory, children: world.scene.children.length });
+    let atlasFreed = 0, waterFreed = 0, detached = 0, same = true; step(0.03); const initial = count();
+    for (let i = 0; i < 20; i++) {
+      const old = world.land;
+      world.atlas.texture.addEventListener('dispose', () => atlasFreed++); world.water.geometry.addEventListener('dispose', () => waterFreed++);
+      travel(); if (!old.parent) detached++;
+      step(0.03); step(0.03); result.push(count()); same &&= world.renderer === renderer && renderer.domElement === canvas;
+    }
+    return { result, initial, same, atlasFreed, waterFreed, detached };
+  });
+  assert.deepEqual(errors, []); assert.ok(r.same); assert.equal(r.atlasFreed, 20); assert.equal(r.waterFreed, 20); assert.equal(r.detached, 20);
+  for (let i = 0; i < r.result.length; i++) assert.deepEqual(r.result[i], i % 2 ? r.initial : r.result[0], `journey ${i + 1}`); await page.close();
+});

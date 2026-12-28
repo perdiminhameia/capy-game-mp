@@ -65,7 +65,7 @@ export const roundShape = (hw, hd, r) => {
 };
 
 // Bones understood by the shader (shading.js).
-export const BONE = { none: 0, legL: 1, legR: 2, armL: 3, armR: 4, head: 5, tail: 6, ear: 7, spinY: 8, spinX: 9, piston: 10, sway: 11, eye: 12, joy: 13 };
+export const BONE = { none: 0, legL: 1, legR: 2, armL: 3, armR: 4, head: 5, tail: 6, ear: 7, spinY: 8, spinX: 9, piston: 10, sway: 11, eye: 12, joy: 13, wingL: 14, wingR: 15, frond: 16 };
 
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Color();
@@ -102,7 +102,7 @@ export class Builder {
   pair(geo, color, o = {}) {
     const [x, y, z] = o.p, r = o.r || [0, 0, 0], v = o.v || [0, 0, 0];
     this.add(geo, color, o);
-    return this.add(geo, color, { ...o, p: [-x, y, z], r: [r[0], -r[1], -r[2]], v: [-v[0], v[1], v[2]], b: o.b === 1 || o.b === 3 ? o.b + 1 : o.b });
+    return this.add(geo, color, { ...o, p: [-x, y, z], r: [r[0], -r[1], -r[2]], v: [-v[0], v[1], v[2]], b: o.b === BONE.legL || o.b === BONE.armL || o.b === BONE.wingL ? o.b + 1 : o.b });
   }
   // ao darkens the parts near the ground (between y0 and y1), which settles things on it.
   build({ ao = 0, y0 = 0, y1 = 1, rig = false } = {}) {
