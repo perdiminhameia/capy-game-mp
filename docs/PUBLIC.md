@@ -69,7 +69,7 @@ SIGTERM saves everything and exits, as at home.
 - `server/usage.js`: `createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, fsp, readText })` → `{ read(), came(phone, address), close() }`; samples every 10 s.
   `read()` → `{cpu: 0..1 of one core used by this process (last minute), memory: {process, used, total} bytes, disk: {used, total} bytes, traffic: {month:'2027-01', bytes, limit}, warnings: [Portuguese text], history: [{at, players, cpu}] one per 5 min, 24 h, today: '2027-01-10', days: [{day, phones, addresses}] 60 days}`.
   `came(phone, address)`: somebody got into a room. Different ones are told apart by hashes in memory, with a random key that is forgotten at the end of the São Paulo day or of the server
-  (after a restart the same phone counts once more).
+  (after a restart the same phone counts once more). Who plays on past midnight counts on the day he came in.
   Traffic: bytes received and sent of all interfaces but `lo` in `/proc/net/dev`, summed over the calendar month (America/Sao_Paulo), kept in `<dataDir>/usage.json` (a damaged file: start again from zero, log it) and surviving restarts and counter resets.
   Warnings at 70 %: players, processor (for 5 minutes), memory, disk, traffic, rooms. `alert(text)` is called once when a warning begins, again at the earliest 6 h later. Failures here never disturb the game.
 

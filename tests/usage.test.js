@@ -516,7 +516,7 @@ test('counts different phones and addresses per São Paulo day, and writes down 
 
 test('who came before a slow file is read adds up; damaged days are left out; 60 days are kept', async (t) => {
   const days = Array.from({ length: 70 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10), phones: 5, addresses: 3 }));
-  const fsp = memoryFsp({ [path.join(DIR, 'usage.json')]: JSON.stringify({ version: 1, month: '2027-01', bytes: 0, lastCounters: {}, history: [], days: [...days, { day: 'x', phones: 1, addresses: 1 }, null] }) });
+  const fsp = memoryFsp({ [path.join(DIR, 'usage.json')]: JSON.stringify({ version: 1, month: '2027-01', bytes: 0, lastCounters: {}, history: [], days: [...days, { day: 'x', phones: 1, addresses: 1 }, { day: { toString: 1 }, phones: 1, addresses: 1 }, null] }) });
   const read = fsp.readFile;
   let release;
   const gate = new Promise((resolve) => { release = resolve; });

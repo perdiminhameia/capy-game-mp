@@ -152,7 +152,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   const isCounter = (v) => isPlainObject(v) && nonNegative(v.rx) && nonNegative(v.tx);
   const isHistoryEntry = (v) => isPlainObject(v) && nonNegative(v.at) && nonNegative(v.players) && nonNegative(v.cpu);
 
-  const isDay = (v) => isPlainObject(v) && DAY_RE.test(v.day ?? '') && nonNegative(v.phones) && nonNegative(v.addresses);
+  const isDay = (v) => isPlainObject(v) && typeof v.day === 'string' && DAY_RE.test(v.day) && nonNegative(v.phones) && nonNegative(v.addresses);
 
   // What happened to usage.json so far: 'pending' (the first read has not settled), 'missing' (no file yet),
   // 'ok' (read or damaged), 'unreadable' (an error but ENOENT: count in memory, retry, never overwrite it meanwhile).
