@@ -1,18 +1,23 @@
-import { COLORS, ITEMS, PLACES, UNLOCKS, handsStuck, isOpen, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, handsStuck, isOpen, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, buyUpgrade, createState, dropCarry, gotShells, movePlayer, step } from '../shared/sim.js';
 
 const dt = 1 / 24;
-// What the practice players go by in each place: from which unlock on they buy upgrades, share the work and buy more of them; who collects the coins.
+// What the practice players go by in each place: from which unlock on they buy upgrades, share the work, buy more of them and buy all of them; who collects the coins.
 const PLANS = {
   spring: { upgrades: 'tree2', share: 'juicer', machines: 'juicer', deeper: 'melons', cashier: 'otter' },
-  summer: { upgrades: 'palm2', share: 'freezer', machines: 'palm2', deeper: 'caramelo', cashier: 'arara' },
+  summer: { upgrades: 'palm2', share: 'freezer', machines: 'palm2', deeper: 'caramelo', all: 'truck', cashier: 'arara' },
 };
 const GUIDES = Object.fromEntries(Object.entries(PLANS).map(([id, plan]) => {
   const { stations: at, unlocks, upgrades } = PLACES[id], stations = Object.entries(at);
-  const supply = stations.filter(([, s]) => ['source', 'machine', 'vendor'].includes(s.type));
-  return [id, { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: supply.filter(([, s]) => s.solid),
-    factory: Object.fromEntries(supply.filter(([, s]) => s.type === 'machine').map(([id, s]) => [s.to, id])) }];
+  const supply = stations.filter(([, s]) => ['source', 'machine', 'vendor', 'net', 'truck'].includes(s.type)), machines = supply.filter(([, s]) => s.type === 'machine');
+  // What a machine makes in the end: `after`: the machines its product still goes through, `dish`: what guests get.
+  const recipes = Object.fromEntries(machines.map(([id, m]) => {
+    const after = [];
+    for (let next = m; (next = machines.find(([, o]) => o.from === next.to));) { after.push(next[0]); next = next[1]; }
+    return [id, { after, dish: at[after.at(-1) ?? id].to }];
+  }));
+  return [id, { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: supply.filter(([, s]) => s.solid), machines, recipes }];
 }));
 const guide = S => GUIDES[S.place];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -31,77 +36,58 @@ function ray(S, a, b) {
 }
 
 function navigator() {
-  let key, graphs;
+  let key, graph;
   return (S, start, goals, action) => {
     const { stations, still, at } = guide(S);
     const layout = Object.keys(S.unlocked).sort().join(',');
-    if (key !== layout) { key = layout; graphs = new Map(); }
-    // Don't let an incidental juice pickup or deposit fill our last free slot
-    // or steal an orange on the way to a guest. Leave any range we start in.
+    if (key !== layout) { key = layout; graph = null; }
+    // Walking past changes nothing in the hands, but where we stop nothing else should be within reach.
     const allowed = action.type === 'pick' || action.type === 'put' ? action.id : '';
-    const avoid = still.filter(([id]) => id !== allowed && isOpen(S, id));
-    function safe(a, b) {
-      for (const [id, s] of avoid) {
-        const from = distanceTo(id, a.x, a.z, at);
-        const near = s.reach + 0.03;
-        const n = Math.ceil(distance(a, b) / 0.24);
-        let outside = from >= near;
-        for (let i = 1; i <= n; i++) {
-          const d = distanceTo(id, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, at);
-          if (d >= near) outside = true;
-          else if (outside || d < from - 0.02 || i === n) return false;
-        }
-      }
-      return ray(S, a, b);
+    const quiet = goals.filter(g => still.every(([id, s]) => id === allowed || !isOpen(S, id) || distanceTo(id, g.x, g.z, at) >= s.reach + 0.03));
+    if (quiet.length) goals = quiet;
+    const pass = (a, b) => ray(S, a, b);
+    const straight = goals.filter(g => pass(start, g)).sort((a, b) => distance(start, a) - distance(start, b))[0];
+    const optimistic = Math.min(...goals.map(g => distance(start, g)));
+    if (straight && distance(start, straight) <= optimistic + 0.45) return [straight];
+    if (!graph) {
+      const nodes = stations.filter(([id, s]) => isOpen(S, id) && s.solid).flatMap(([, s]) => [-1, 1].flatMap(dx => [-1, 1].map(dz =>
+        point(s.x + dx * (s.solid.w / 2 + 0.53), s.z + dz * (s.solid.d / 2 + 0.53))))).filter(p => distance(p, resolve(S, p.x, p.z)) < 1e-5);
+      graph = { nodes, edges: nodes.map((a, i) => nodes.map((b, j) => i !== j && pass(a, b) ? distance(a, b) : Infinity)) };
     }
-    function search(careful) {
-      const pass = careful ? safe : (a, b) => ray(S, a, b);
-      const straight = goals.filter(g => pass(start, g)).sort((a, b) => distance(start, a) - distance(start, b))[0];
-      const optimistic = Math.min(...goals.map(g => distance(start, g)));
-      if (straight && distance(start, straight) <= optimistic + 0.45) return [straight];
-      const label = careful ? allowed : 'solids only';
-      let graph = graphs.get(label);
-      if (!graph) {
-        const forbidden = new Set(careful ? avoid.map(([id]) => id) : []);
-        const nodes = stations.filter(([id, s]) => isOpen(S, id) && s.solid).flatMap(([id, s]) => {
-          const extra = forbidden.has(id) ? s.reach + 0.07 : 0.53;
-          return [-1, 1].flatMap(dx => [-1, 1].map(dz =>
-            point(s.x + dx * (s.solid.w / 2 + extra), s.z + dz * (s.solid.d / 2 + extra))));
-        }).filter(p => distance(p, resolve(S, p.x, p.z)) < 1e-5 && (!careful || avoid.every(([id, s]) => distanceTo(id, p.x, p.z, at) >= s.reach + 0.03)));
-        const edges = nodes.map((a, i) => nodes.map((b, j) => i !== j && pass(a, b) ? distance(a, b) : Infinity));
-        graph = { nodes, edges };
-        graphs.set(label, graph);
+    const { nodes, edges } = graph;
+    const seen = new Set(), parent = nodes.map(() => -1);
+    const cost = nodes.map(p => pass(start, p) ? distance(start, p) : Infinity);
+    let end = straight, best = straight ? distance(start, straight) : Infinity, last = -1;
+    while (seen.size < nodes.length) {
+      let i = -1, min = best;
+      for (let j = 0; j < nodes.length; j++) if (!seen.has(j) && cost[j] < min) { i = j; min = cost[j]; }
+      if (i < 0) break;
+      seen.add(i);
+      for (const g of goals) {
+        const d = min + distance(nodes[i], g);
+        if (d < best && pass(nodes[i], g)) { end = g; last = i; best = d; }
       }
-      const { nodes, edges } = graph;
-      const seen = new Set(), parent = nodes.map(() => -1);
-      const cost = nodes.map(p => pass(start, p) ? distance(start, p) : Infinity);
-      let end = straight, best = straight ? distance(start, straight) : Infinity, last = -1;
-      while (seen.size < nodes.length) {
-        let i = -1, min = best;
-        for (let j = 0; j < nodes.length; j++) if (!seen.has(j) && cost[j] < min) { i = j; min = cost[j]; }
-        if (i < 0) break;
-        seen.add(i);
-        for (const g of goals) {
-          const d = min + distance(nodes[i], g);
-          if (d < best && pass(nodes[i], g)) { end = g; last = i; best = d; }
-        }
-        for (let j = 0; j < nodes.length; j++) if (min + edges[i][j] < cost[j]) { cost[j] = min + edges[i][j]; parent[j] = i; }
-      }
-      if (!end) return null;
-      const path = [end];
-      while (last !== -1) { path.unshift(nodes[last]); last = parent[last]; }
-      return path;
+      for (let j = 0; j < nodes.length; j++) if (min + edges[i][j] < cost[j]) { cost[j] = min + edges[i][j]; parent[j] = i; }
     }
-    return search(true) || search(false) || [];
+    if (!end) return [];
+    const path = [end];
+    while (last !== -1) { path.unshift(nodes[last]); last = parent[last]; }
+    return path;
   };
 }
 
 function goals(S, id) {
   const s = guide(S).at[id], m = S.movers?.[id], free = p => distance(p, resolve(S, p.x, p.z)) < 1e-5;
-  if (m) return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, z]) => point(m.x + x, m.z + z)).filter(free);
+  if (s.type === 'vendor') return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, z]) => point(m.x + x, m.z + z)).filter(free);
   const x = s.solid.w / 2 + s.reach - 0.1, z = s.solid.d / 2 + s.reach - 0.1;
-  return [point(s.x - x, s.z), point(s.x + x, s.z), point(s.x, s.z - z), point(s.x, s.z + z)];
+  const around = [point(s.x - x, s.z), point(s.x + x, s.z), point(s.x, s.z - z), point(s.x, s.z + z)];
+  return ['truck', 'net'].includes(s.type) ? around.filter(free) : around;
 }
+// Behind the chairs, as far ahead of the parasol as one can push it from.
+const behind = (S, id) => {
+  const s = guide(S).at[id], { x, mark } = S.shades[id];
+  return point(s.x + x + Math.max(-0.95, Math.min(0.95, mark - x)), s.z - s.solid.d / 2 - 0.55);
+};
 
 function valid(S, bot, p) {
   const { at } = guide(S);
@@ -111,13 +97,17 @@ function valid(S, bot, p) {
   if (type === 'pad') return padVisible(S, id) && S.wallet > 0;
   if (type === 'pile') return S.piles[id] > 0;
   if (type === 'toss') return handsStuck(S, p);
+  if (type === 'shade') {
+    const { x, mark } = S.shades[id], s = at[id];
+    return Math.abs(x - mark) > 0.06 && (bot.at < bot.path.length || Math.hypot(p.x - s.x - x, p.z - s.z + s.solid.d / 2) <= SHADE.reach);
+  }
   if (type === 'put') return p.carry.includes(item) && S.machines[id].in < at[id].maxIn;
   if (type === 'serve') return S.guests.some(g => g.st === 'wait' && g.pool === id && p.carry.includes(g.want.item));
-  return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target && (S.sources[id]?.n || S.machines[id]?.out);
+  return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target && (at[id].type === 'net' || S.sources[id]?.n || S.machines[id]?.out);
 }
 
-function choose(S, bot, bots, upgradesEnabled, padsEnabled) {
-  const { plan, at, unlocks, upgrades, pads, supply, factory } = guide(S);
+function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends) {
+  const { plan, at, unlocks, upgrades, pads, supply, machines, recipes } = guide(S);
   const p = S.players[bot.id], cap = playerCapacity(S);
   const others = bots.filter(b => b !== bot);
   const factoryBot = bots.length > 1 && S.unlocked[plan.share] && bot === bots[0];
@@ -140,7 +130,7 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled) {
     for (const [id, max] of levels) {
       if (id === 'helpers' && S.helpers.length < 2 || id === 'machines' && !S.unlocked[plan.machines]) continue;
       const lv = S.upgrades[id] || 0, price = upgrades[id].costs[lv];
-      if (lv < max && price < limit && price <= S.wallet && (S.unlocked[plan.deeper] || lv < 2)) {
+      if (lv < (S.unlocked[plan.all] ? 9 : max) && price < (lv < max ? limit : limit / 2) && price <= S.wallet && (S.unlocked[plan.deeper] || lv < 2)) {
         if (buyUpgrade(S, id)) break;
       }
     }
@@ -152,9 +142,9 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled) {
     return { type: 'pad', id, goals: [unlocks[id].pad] };
   }
   let best = -Infinity, action;
-  function offer(type, id, value, g, item, target) {
+  function offer(type, id, value, g, item, target, wait = 0) {
     if (claimed(type, id)) return;
-    const cost = 0.9 + Math.min(...g.map(pos => distance(p, pos))) / playerSpeed(S);
+    const cost = 0.9 + wait + Math.min(...g.map(pos => distance(p, pos))) / playerSpeed(S);
     const score = value / cost;
     if (score > best) { best = score; action = { type, id, goals: g, item, target }; }
   }
@@ -169,28 +159,35 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled) {
   for (const [id, m] of supply) if (S.machines[id]) {
     const n = Math.min(itemCount(p.carry, m.from), m.maxIn - S.machines[id].in);
     const rawValue = (need[m.from] || 0) > (teammate[m.from] || 0) ? 0.3 : 1;
-    if (n) offer('put', id, (ITEMS[m.to].price * (1 + n) / m.need) * rawValue * (factoryBot ? 1.7 : runnerBot ? 0.82 : 1.05), goals(S, id), m.from);
+    if (n) offer('put', id, (ITEMS[recipes[id].dish].price * (1 + n) / m.need) * rawValue * (factoryBot ? 1.7 : runnerBot ? 0.82 : 1.05), goals(S, id), m.from);
+  }
+  if (tends) for (const [id, shade] of Object.entries(S.shades ?? {})) if (Math.abs(shade.x - shade.mark) > SHADE.near * 0.8) {
+    offer('shade', id, 0.35 * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [behind(S, id)]);
   }
   if (p.carry.length < cap) {
     for (const [id, s] of supply) {
-      const n = S.sources[id]?.n || S.machines[id]?.out;
-      if (!n) continue;
+      const n = S.sources[id]?.n || S.machines[id]?.out || 0;
+      if (!n && (s.type !== 'net' || !S.sources[id]) || s.type === 'truck' && !S.movers[id].here) continue;
       const item = s.item || s.to;
       const own = itemCount(p.carry, item), abroad = teammate[item] || 0;
       let target = Math.max(0, (need[item] || 0) - abroad - own);
       let price = ITEMS[item].price * (factoryBot ? 0.52 : runnerBot ? 0.7 : 0.62);
-      if (s.type === 'source') for (const [prod, machine] of Object.entries(factory)) {
-        const m = at[machine], b = S.machines[machine];
+      for (const [machine, m] of machines) {
+        const b = S.machines[machine], { after, dish } = recipes[machine];
         if (!b || m.from !== item || b.out >= m.maxOut) continue;
-        const short = (need[prod] || 0) - (teammate[prod] || 0) - itemCount(p.carry, prod) - b.out - b.in / m.need;
-        const stock = Math.min(m.maxIn - b.in, Math.max(0, Math.ceil((short + (factoryBot ? 1.25 : 0)) * m.need)));
+        let short = need[dish] || 0;
+        for (const [id, o] of machines) if (id === machine || after.includes(id)) short -= (teammate[o.to] || 0) + itemCount(p.carry, o.to) + S.machines[id].out + S.machines[id].in / o.need;
+        // A truck is emptied, so that it comes again; from the net one brings some in advance.
+        const ahead = s.type === 'truck' ? s.load : s.type === 'net' ? 3 : factoryBot ? 1.25 : 0;
+        const stock = Math.min(m.maxIn - b.in, Math.max(0, Math.ceil((short + ahead) * m.need)));
         if (stock > 0) {
           target += Math.max(0, stock - own - abroad);
-          price = Math.max(price, (ITEMS[prod].price / m.need) * (factoryBot ? 0.97 : runnerBot ? 0.36 : waiter.length ? 0.75 : 0.52));
+          price = Math.max(price, (ITEMS[dish].price / m.need) * (factoryBot ? 0.97 : runnerBot ? 0.36 : waiter.length ? 0.75 : 0.52));
         }
       }
-      const canPick = Math.min(n, target, cap - p.carry.length);
-      if (canPick > 0) offer('pick', id, price * (canPick + 0.6), goals(S, id), item, own + canPick);
+      const canPick = Math.min(s.type === 'net' ? cap : n, target, cap - p.carry.length);
+      const wait = canPick <= n ? 0 : (canPick - n) * s.every / s.boost / PACE / (1 + SOIL_RATE_PER_LEVEL * (S.upgrades.soil || 0));
+      if (canPick > 0) offer('pick', id, price * (canPick + 0.6), goals(S, id), item, own + canPick, wait);
     }
   }
   // A vendor stops where people serve: when nobody wants anything of what fills the hands, all of it goes into the compost basket.
@@ -212,30 +209,32 @@ const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 // A room at the beach has finished spring.
 const roomAt = (place, saved) => place === 'spring' ? saved
   : { unlocked: Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true])), place, places: { [place]: saved } };
-const complete = S => S.done || guide(S).pads.every(id => S.unlocked[id]);
 
-// saved: the progress to start with; padsToo: false: nothing is unlocked on the way
-export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = true, padsToo = true, limit = 7200, debug = false } = {}) {
-  const S = createState(roomAt(place, saved)), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [];
+const at = (S, id) => guide(S).at[id];
+
+// saved: the progress to start with; padsToo: false: nothing is unlocked on the way; shade: 'push' as people do, 'never' (nor do helpers), or 'always' there by itself
+export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = true, padsToo = true, shade = 'push', limit = 7200, debug = false } = {}) {
+  const S = createState(roomAt(place, saved)), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [], income = {}, dishes = {}, tips = {};
   let tosses = 0;
   const bots = Array.from({ length: count }, (_, i) => ({ id: `bot${i + 1}`, ready: i * 0.12, at: 0, path: [] }));
   for (const [i, bot] of bots.entries()) addPlayer(S, { id: bot.id, name: `Bot ${i + 1}`, color: COLORS[i] });
+  if (shade !== 'push') S.helpers = S.helpers.filter(h => h.role !== 'shader');
   let debugAt = 0;
-  for (let i = 0; i < limit * 24 && !(padsToo && complete(S)); i++) {
+  for (let i = 0; i < limit * 24 && !(padsToo && S.done); i++) {
     for (const b of bots) {
       const p = S.players[b.id];
       if (!valid(S, b, p)) {
         if (b.action) { b.action = null; b.ready = S.time + 0.075; }
         if (S.time + 1e-6 < b.ready) continue;
-        b.action = choose(S, b, bots, upgrades, padsToo);
+        b.action = choose(S, b, bots, upgrades, padsToo, shade === 'push');
         if (!b.action) { b.ready = S.time + 0.25; continue; }
         b.path = nav(S, p, b.action.goals, b.action); b.at = 0; b.layout = Object.keys(S.unlocked).length;
-        b.until = S.time + 15;
+        b.until = S.time + (at(S, b.action.id)?.type === 'net' ? 30 : 15);
       } else if (b.layout !== Object.keys(S.unlocked).length) {
         b.path = nav(S, p, b.action.goals, b.action); b.at = 0; b.layout = Object.keys(S.unlocked).length;
       }
       // A vendor walks on until somebody comes close.
-      const m = b.action.type === 'pick' && S.movers?.[b.action.id];
+      const m = b.action.type === 'pick' && at(S, b.action.id).type === 'vendor' && S.movers[b.action.id];
       if (m && !(S.time < b.look)) { b.path = nav(S, p, distance(p, m) < 1.2 ? [p] : goals(S, b.action.id), b.action); b.at = 0; b.look = S.time + 0.25; }
       while (b.at < b.path.length && distance(p, b.path[b.at]) < 0.025) b.at++;
       if (b.at < b.path.length) {
@@ -248,8 +247,12 @@ export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = 
         if (b.action.type === 'toss') { dropCarry(S, p.id); tosses++; }
       }
     }
-    for (const e of step(S, dt, rng))
+    if (shade === 'always') for (const s of Object.values(S.shades)) s.x = s.mark;
+    for (const e of step(S, dt, rng)) {
       if (e.e === 'unlock' || e.e === 'upgrade') purchases.push({ time: S.time, ...e });
+      if (e.e === 'pay') income[e.pool] = (income[e.pool] || 0) + e.amount, tips[e.pool] = (tips[e.pool] || 0) + e.tip;
+      if (e.e === 'serve') dishes[e.item] = (dishes[e.item] || 0) + 1;
+    }
     const paid = Object.values(S.players).filter(p => p.pay.length);
     if (paid.length) shells.push({ time: S.time, amount: paid[0].pay[0].amount, pids: paid.map(p => p.id) });
     for (const p of paid) gotShells(S, p.id, p.pay.map(({ n }) => n));
@@ -261,7 +264,7 @@ export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = 
   }
   let prev = 0, gap = 0;
   for (const p of purchases) { gap = Math.max(gap, p.time - prev); prev = p.time; }
-  return { S, time: S.time, purchases, shells, tosses, gap: Math.max(gap, S.time - prev) };
+  return { S, time: S.time, purchases, shells, income, tips, dishes, tosses, gap: Math.max(gap, S.time - prev) };
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
@@ -272,13 +275,13 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
     process.exitCode = 2;
   } else {
     const result = play({ place, count, seed, upgrades: !args.includes('--no-upgrades'), debug: args.includes('--debug') });
-    const { unlocks, upgrades } = PLACES[place], finished = complete(result.S);
+    const { unlocks, upgrades } = PLACES[place], finished = result.S.done;
     for (const p of result.purchases) {
       const what = p.e === 'unlock' ? unlocks[p.id].name : `${upgrades[p.id].name} ${p.level}`;
       console.log(`${stamp(p.time)}  ${p.e.padEnd(7)}  ${what} (${p.id})`);
     }
     console.log(`Longest purchase gap: ${stamp(result.gap)} (${result.gap.toFixed(1)} s)`);
-    console.log(`${!finished ? 'Not finished' : result.S.done ? 'Statue' : 'Everything open'}: ${stamp(result.time)} (${result.time.toFixed(1)} s), ${count} bot(s), seed ${seed}`);
+    console.log(`${finished ? 'Finished' : 'Not finished'}: ${stamp(result.time)} (${result.time.toFixed(1)} s), ${count} bot(s), seed ${seed}`);
     if (!finished) process.exitCode = 1;
   }
 }

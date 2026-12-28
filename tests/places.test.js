@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COLORS, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, PLAYER_RADIUS, PLAYING, TRIP_SECONDS, UNLOCKS, UPGRADES, isOpen, padVisible, placeOf, playerCapacity, playerSpeed,
+  COLORS, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, PLAYER_RADIUS, PLAYING, SHADE, TRIP_SECONDS, UNLOCKS, UPGRADES, isOpen, padVisible, placeOf, playerCapacity, playerSpeed,
 } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import {
@@ -221,7 +221,7 @@ test('payments survive a trip, say where they come from and never share a name',
   for (const id of Object.keys(summer.unlocks)) open(id);
   assert.deepEqual(p.pay.slice(16).map(({ amount, open, place }) => [amount, open, place]), Object.keys(summer.unlocks).map((_, i) => [50 + 10 * i, i + 1, 'summer']));
   assert.deepEqual(p.pay.map(({ n }) => n).filter((n) => names.has(n) || !names.add(n)), []);
-  assert.equal(S.done, false, 'the beach has no ending yet');
+  assert.equal(S.done, true); assert.deepEqual(S.doneIn, ['spring', 'summer']);
   gotShells(S, 'p1', [...names]); assert.deepEqual(p.pay, []);
   Object.assign(p, summer.spawn);
   p.jobs = 3; travel(S, 'spring'); step(S, 10); assert.deepEqual(p.pay, [], 'arriving is no reason to be paid');
@@ -258,16 +258,17 @@ test('at the beach the first guest wants coconut water, and nobody orders what i
   step(S, 8, rngOf(3));
   const first = S.guests.find((g) => g.id === 'g1');
   assert.deepEqual(first.want, { item: 'aguaCoco', qty: 1, got: 0 });
-  const menus = { '': ['aguaCoco'], palm2: ['aguaCoco'], tideB: ['aguaCoco'], vendor: ['aguaCoco', 'biscoito'], freezer: ['aguaCoco', 'biscoito', 'picole'] };
+  const menu = ['aguaCoco'], brings = { vendor: 'biscoito', freezer: 'picole', acai: 'acai', truck: 'queijoCoalho', net: 'camarao' };
   const unlocked = {};
   for (const id of ['', ...Object.keys(summer.unlocks)]) {
     if (id) unlocked[id] = true;
+    if (brings[id]) menu.push(brings[id]);
     const T = createState(json(atBeach({ unlocked }))), rng = rngOf(9), seen = new Set(); let most = 0;
     for (let i = 0; i < 400; i++) {
       step(T, 1, rng);
       for (const g of T.guests) if (g.want) { seen.add(g.want.item); most = Math.max(most, g.want.qty); if (g.st === 'wait' && i % 3 === 0) Object.assign(g, { st: 'leave', want: null, _path: null }); }
     }
-    assert.deepEqual([...seen].sort(), [...(menus[id] ?? menus.freezer)].sort(), id);
+    assert.deepEqual([...seen].sort(), [...menu].sort(), id);
     assert.equal(most, unlocked[summer.many[4]] ? 4 : 3, id);
   }
 });
@@ -318,7 +319,7 @@ test('helpers of the beach fetch what grows and what machines make, never from t
   const S = createState(json(atBeach({ unlocked: allOf(summer) }))), rng = rngOf(5), ev = [];
   for (let i = 0; i < 600; i++) {
     ev.push(...step(S, 1, rng));
-    for (const g of S.guests) if (g.want?.item === 'biscoito' && i % 20 === 0) Object.assign(g, { st: 'leave', want: null, _path: null }); // nobody else brings them any
+    for (const g of S.guests) if (g.want && !['aguaCoco', 'picole'].includes(g.want.item) && i % 20 === 0) Object.assign(g, { st: 'leave', want: null, _path: null }); // nobody else brings them any
   }
   const from = (hid) => [...new Set(ev.filter((e) => e.hid === hid && e.e === 'pick').map((e) => e.src))].sort();
   assert.ok(from('h-mico').length > 1 && from('h-mico').every((id) => summer.stations[id].model === 'palm'), `${from('h-mico')}`); assert.deepEqual(from('h-caramelo'), ['freezer', 'opener']);
@@ -354,6 +355,7 @@ test('everything at the beach can be reached, and nothing else is in the way of 
   for (const [id, s] of Object.entries(stations)) {
     if (s.reach && s.solid) near((p) => distanceTo(id, p.x, p.z, stations) <= s.reach, id);
     if (s.pile) near((p) => distance(p, s.pile) <= PILE_REACH, `${id} pile`);
+    if (s.shade) for (const x of [-1, 0, 1]) near((p) => p.z < s.z - s.solid.d / 2 && Math.hypot(p.x - s.x - x * SHADE.swing, p.z - s.z + s.solid.d / 2) <= SHADE.reach, `${id} parasol`);
     for (const [x, z] of s.path ?? []) near((p) => distance(p, { x, z }) <= s.reach, `${id} path`);
   }
   for (const [id, u] of Object.entries(unlocks)) {

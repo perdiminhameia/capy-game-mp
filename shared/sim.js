@@ -1,6 +1,6 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
-  HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
+  HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
   isOpen, padVisible, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
@@ -29,8 +29,15 @@ const PROGRESS = ['wallet', 'earned', 'unlocked', 'pads', 'upgrades', 'machines'
 // The places with their stations sorted, once. `goods`: whatever hands out what nobody made; helpers only know the `sources` among them.
 const RULES = Object.fromEntries(Object.entries(PLACES).map(([id, place]) => {
   const all = Object.entries(place.stations), of = (...types) => all.filter(([, s]) => types.includes(s.type));
-  return [id, { ...place, all, goods: of('source', 'vendor'), vendors: of('vendor'), machines: of('machine'), pools: of('pool'), pads: Object.entries(place.unlocks),
-    dishes: place.menu.map(item => [item, all.filter(([, s]) => (s.item || s.to) === item).map(([id]) => id)]) }];
+  // A dish and everything it is made of, one thing after the other.
+  const madeOf = item => [item, ...of('machine').filter(([, m]) => m.to === item).flatMap(([, m]) => madeOf(m.from))];
+  return [id, { ...place, all, goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
+    shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks),
+    // `scarce`: what a dish that begins on a truck is made of; there is only so much of it.
+    dishes: place.menu.map(item => {
+      const parts = madeOf(item);
+      return { item, from: all.filter(([, s]) => (s.item || s.to) === item).map(([id]) => id), scarce: of('truck').some(([, s]) => parts.includes(s.item)) ? parts : null };
+    }) }];
 }));
 const rules = S => RULES[S.place];
 const own = (obj, key) => obj && typeof obj === 'object' && Object.hasOwn(obj, key) ? obj[key] : undefined;
@@ -38,21 +45,29 @@ const number = (n, max = MAX_COINS) => Number.isFinite(n) ? Math.max(0, Math.min
 const count = (n, max) => Math.floor(number(n, max));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = (x, z) => ({ x, z });
+const toward = (from, to, most) => Math.abs(to - from) <= most ? to : from + Math.sign(to - from) * most;
 const within = (S, actor, id) => {
-  const { stations } = rules(S);
-  return (S.movers?.[id] ? dist(actor, S.movers[id]) : distanceTo(id, actor.x, actor.z, stations)) <= stations[id].reach + EPS;
+  const { stations } = rules(S), s = stations[id];
+  if (s.type === 'truck' && !S.movers[id].here) return false;
+  return (s.type === 'vendor' ? dist(actor, S.movers[id]) : distanceTo(id, actor.x, actor.z, stations)) <= s.reach + EPS;
 };
+const stands = (S, p) => S.time + EPS >= p._calmAt;
 const plays = (S, p) => S.time - p._played <= PLAYING;
 const nItem = (actor, item) => actor.carry.reduce((n, i) => n + (item === i), 0);
 const addCoins = (a, b) => Math.min(MAX_COINS, a + b);
 
 function readyStations(S) {
-  const { goods, vendors, machines, pools } = rules(S);
-  for (const [id, s] of goods) if (isOpen(S, id) && !S.sources[id]) S.sources[id] = { n: s.max, p: 0 };
+  const { goods, vendors, trucks, machines, pools, shades } = rules(S);
+  for (const [id, s] of goods) if (isOpen(S, id) && !S.sources[id]) S.sources[id] = { n: s.load ?? s.max, p: 0 };
+  for (const [id, s] of trucks) if (isOpen(S, id) && !S.movers[id]) S.movers[id] = { x: s.from, z: s.z, ry: Math.sign(s.x - s.from) * Math.PI / 2, moving: true, here: false, _pause: 0 };
+  for (const [id] of shades) if (isOpen(S, id) && !S.shades[id]) S.shades[id] = { x: markAt(S, id), mark: markAt(S, id), ok: true };
   for (const [id, s] of vendors) if (isOpen(S, id) && !S.movers[id]) S.movers[id] = { x: s.x, z: s.z, ry: 0, moving: false, _path: { points: s.path.map(([x, z]) => point(x, z)), goal: true, i: 0 } };
   for (const [id] of machines) if (isOpen(S, id) && !S.machines[id]) S.machines[id] = { in: 0, out: 0, p: 0 };
   for (const [id] of pools) if (isOpen(S, id)) S.piles[id] ??= 0;
 }
+
+// Where the mark is that the parasol of these chairs should stand on; each chairs' own way, as the clock of the place tells.
+const markAt = (S, id) => SHADE.swing * Math.sin(2 * Math.PI * (S.time / SHADE.period + rules(S).shades.findIndex(([other]) => other === id) * 0.3));
 
 function addHelper(S, id, role) {
   const { pad } = rules(S).unlocks[id], { x, z } = resolve(S, pad.x, pad.z, NPC_RADIUS);
@@ -61,10 +76,10 @@ function addHelper(S, id, role) {
 
 // One place as its progress tells it: every field of a state that belongs to the place and not to the room.
 function load(place, saved) {
-  const { vendors, machines, pools, pads: unlocks, upgrades, ending } = RULES[place];
+  const { vendors, trucks, shades, machines, pools, pads: unlocks, upgrades, ending } = RULES[place];
   const S = {
     place, time: number(own(saved, 'time'), MAX_SAVED_TIME), wallet: count(own(saved, 'wallet')), earned: count(own(saved, 'earned')),
-    unlocked: {}, pads: {}, upgrades: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, ...(vendors.length && { movers: {} }), done: false,
+    unlocked: {}, pads: {}, upgrades: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, ...(vendors.length + trucks.length && { movers: {} }), ...(shades.length && { shades: {} }), done: false,
     _happy: 0, _paidAt: 0, _events: [], _arrival: 0.1, _first: true, _nav: null,
   };
   const unlocked = own(saved, 'unlocked'), pads = own(saved, 'pads');
@@ -131,7 +146,7 @@ const mayEnter = (S, id) => typeof id === 'string' && Object.hasOwn(PLACES, id) 
 function enter(S, id) {
   const { _events, ...place } = load(id, S._kept[id]);
   delete S._kept[id];
-  delete S.movers; // not every place has them
+  delete S.movers; delete S.shades; // not every place has them
   Object.assign(S, place);
   S._events.push(..._events);
 }
@@ -436,8 +451,9 @@ function produce(S, dt) {
   const speed = PACE * (1 + MACHINE_RATE_PER_LEVEL * (S.upgrades.machines || 0));
   for (const [id, s] of goods) {
     const slot = S.sources[id];
-    if (!slot || slot.n === s.max) continue;
-    slot.p += dt * growth / s.every;
+    if (!slot || s.type === 'truck' || slot.n === s.max) continue;
+    const helped = s.type === 'net' && Object.values(S.players).some(p => plays(S, p) && stands(S, p) && within(S, p, id));
+    slot.p += dt * growth / s.every * (helped ? s.boost : 1);
     while (slot.p >= 1 - EPS && slot.n < s.max) { slot.n++; slot.p = Math.max(0, slot.p - 1); }
     if (slot.n === s.max) slot.p = 0;
   }
@@ -463,15 +479,63 @@ function vendors(S, dt) {
   }
 }
 
+// Trucks come, honk, stay until everything is taken, reverse out the way they came (never past the gate) and come again. Nobody can get in their way.
+function trucks(S, dt) {
+  for (const [id, s] of rules(S).trucks) {
+    const m = S.movers[id], slot = S.sources[id];
+    if (!m || m.here && slot.n) continue;
+    m.here = false;
+    if (m._pause) {
+      m._pause = toward(m._pause, 0, PACE * dt);
+      if (m._pause) continue;
+      slot.n = s.load;
+    }
+    const end = slot.n ? s.x : s.from;
+    m.x = toward(m.x, end, PACE * s.speed * dt);
+    m.moving = m.x !== end;
+    if (m.moving) continue;
+    if (!slot.n) m._pause = s.pause;
+    else { m.here = true; event(S, 'honk', m, { id }); }
+  }
+}
+
+const foot = (S, id) => { const s = rules(S).stations[id]; return point(s.x + S.shades[id].x, s.z - s.solid.d / 2); };
+// The marks wander; whoever stands still behind the chairs, close to the parasol, pushes it there.
+function shades(S, dt) {
+  for (const [id] of rules(S).shades) {
+    const shade = S.shades[id];
+    if (!shade) continue;
+    shade.mark = markAt(S, id);
+    if (shade.x !== shade.mark) {
+      const at = foot(S, id), pushes = a => a.z < at.z && dist(a, at) <= SHADE.reach + EPS;
+      const n = Object.values(S.players).filter(p => stands(S, p) && pushes(p)).length + S.helpers.filter(h => h._pushes === id && pushes(h)).length;
+      shade.x = toward(shade.x, shade.mark, n * SHADE.push * dt);
+    }
+    shade.ok = Math.abs(shade.x - shade.mark) <= SHADE.near;
+  }
+}
+
 const seatPos = (S, g) => {
   const pool = rules(S).stations[g.pool], [x, z] = pool.seats[g.seat];
   return point(pool.x + x, pool.z + z);
 };
 
+// How much there is of a dish and of what becomes it: on trucks, in machines, in hands.
+function supply(S, parts) {
+  const { goods, machines } = rules(S);
+  let n = 0;
+  for (const [id, s] of goods) if (parts.includes(s.item)) n += S.sources[id]?.n ?? 0;
+  for (const [id, m] of machines) if (S.machines[id] && parts.includes(m.to)) n += S.machines[id].out + Math.floor(S.machines[id].in / m.need);
+  for (const a of [...Object.values(S.players), ...S.helpers]) n += a.carry.filter(item => parts.includes(item)).length;
+  return n;
+}
+
 function order(S, first, rng) {
   const { first: starter, dishes, many } = rules(S);
   if (first) return { item: starter, qty: 1, got: 0 };
-  const choices = dishes.filter(([, from]) => from.some(id => isOpen(S, id))).map(([item], i) => [item, i + 1]);
+  const open = dishes.filter(({ from }) => from.some(id => isOpen(S, id))), left = Object.create(null);
+  for (const { item, scarce } of open) if (scarce) left[item] = supply(S, scarce) - S.guests.reduce((n, g) => n + (g.st === 'wait' && g.want.item === item ? g.want.qty - g.want.got : 0), 0);
+  const choices = open.map(({ item }, i) => [item, i + 1]).filter(([item]) => !(left[item] <= 0));
   // Keep the newest dishes featured without letting a queue for a temporarily
   // scarce dish crowd most other orders out of the place.
   for (const g of S.guests) if (g.st === 'wait') {
@@ -485,7 +549,7 @@ function order(S, first, rng) {
   const q = rng();
   const qty = S.unlocked[many[4]] ? 1 + Math.floor(q * 4) : S.unlocked[many[3]] ? 1 + Math.floor(q * 3)
     : q < 0.56 ? 1 : q < 0.91 ? 2 : 3;
-  return { item, qty, got: 0 };
+  return { item, qty: Math.min(qty, left[item] ?? qty), got: 0 };
 }
 
 function guests(S, dt, rng) {
@@ -514,7 +578,7 @@ function guests(S, dt, rng) {
         g.st = 'wait'; Object.assign(g, seatPos(S, g)); g.ry = 0;
       }
     } else if (g.st === 'wait') {
-      g.mood = Math.max(0, g.mood - dt / MOOD_TIME);
+      g.mood = Math.max(0, g.mood - dt / MOOD_TIME * (S.shades?.[g.pool]?.ok === false ? SHADE.unhappy : 1));
     } else if (g.st === 'happy') {
       if (S.time + EPS < g._happyUntil) continue;
       g.st = 'leave';
@@ -578,7 +642,7 @@ function playerActions(S, p, rng) {
   const guest = S.guests.find(g => g.st === 'wait' && p.carry.includes(g.want.item) && within(S, p, g.pool));
   if (guest) { serve(S, p, guest, rng); return true; }
   // Taking and putting down is for who stops: whoever walks past keeps what they carry, and nothing else.
-  if (S.time + EPS < p._calmAt) return false;
+  if (!stands(S, p)) return false;
   for (const [id, m] of machines) if (S.machines[id] && within(S, p, id) && S.machines[id].in < m.maxIn && p.carry.includes(m.from)) {
     put(S, p, id); return true;
   }
@@ -620,11 +684,11 @@ function waiterJob(S, h) {
 }
 
 function pickerJob(S, h) {
-  const { stations, machines } = rules(S);
+  const { stations, machines, fetches } = rules(S);
   let best = -Infinity, chosen;
   for (const [id, m] of machines) {
     const slot = S.machines[id];
-    if (!slot || slot.in >= m.maxIn || helperTarget(S, 'picker', h, id)) continue;
+    if (!slot || !fetches.includes(m.from) || slot.in >= m.maxIn || helperTarget(S, 'picker', h, id)) continue;
     const have = nItem(h, m.from);
     // If production is already backed up, try a machine that can run instead.
     if (!have && slot.out === m.maxOut) continue;
@@ -671,6 +735,30 @@ function restTime(S) {
   return HELPER_REST[Math.max(1, Math.min(n, HELPER_REST.length)) - 1];
 }
 
+const takeBreak = (S, h) => { h._job = null; h.rest = true; h._restUntil = S.time + restTime(S); };
+
+// Goes behind the chairs that sit farthest out of the shade, pushes until they have it again, and rests.
+function shaderAction(S, h, speed, dt) {
+  h._pushes = null;
+  if (!h._job) {
+    const off = ([, { x, mark }]) => Math.abs(x - mark), [worst] = Object.entries(S.shades).filter(([, shade]) => !shade.ok).sort((a, b) => off(b) - off(a));
+    if (!worst) return;
+    h._job = { id: worst[0] };
+  }
+  const { id } = h._job, shade = S.shades[id], at = foot(S, id), way = shade.mark - shade.x;
+  if (Math.abs(way) < 0.03) { h._path = null; return h._pushing ? (h._pushing = false, takeBreak(S, h)) : (h._job = null); }
+  at.z -= NPC_RADIUS + 0.12;
+  if (h._pushing || dist(h, at) < 0.05) { // along the chairs, as far as the parasol goes
+    h._pushing = true; h._path = null; h._pushes = id;
+    h.x = toward(h.x, at.x, speed * dt); h.z = at.z;
+    h.ry = Math.sign(way) * Math.PI / 2; h.moving = true;
+    return;
+  }
+  // Somebody else may be pushing it meanwhile.
+  if (!h._path || h._target !== id || dist(h._path.goal ?? h, at) > 0.05) { h._target = id; h._path = route(S, h, [at]); }
+  travel(h, h._path, speed * dt);
+}
+
 function helperAction(S, h, dt, rng) {
   const speed = HELPER_BASE_SPEED + HELPER_SPEED_PER_LEVEL * (S.upgrades.helpers || 0);
   const cap = helperCapacity(S);
@@ -685,6 +773,7 @@ function helperAction(S, h, dt, rng) {
     if (S.time < h._restUntil) return false;
     h.rest = false;
   }
+  if (h.role === 'shader') { shaderAction(S, h, speed, dt); return false; }
   const waiter = h.role === 'waiter';
   for (let attempts = 0; attempts < 2; attempts++) {
     h._job ??= waiter ? waiterJob(S, h) : pickerJob(S, h);
@@ -708,7 +797,7 @@ function helperAction(S, h, dt, rng) {
     if (!helperDestination(S, h, target, speed, dt) || h._cool > EPS) return false;
     if (waiter) serve(S, h, g, rng);
     else put(S, h, target);
-    if (have === 1 || room === 1) { h._job = null; h.rest = true; h._restUntil = S.time + restTime(S); }
+    if (have === 1 || room === 1) takeBreak(S, h);
     return true;
   }
   return false;
@@ -722,6 +811,8 @@ function advance(S, dt, rng) {
   S.time += dt;
   produce(S, dt);
   vendors(S, dt);
+  trucks(S, dt);
+  shades(S, dt);
   guests(S, dt, rng);
   const players = Object.values(S.players);
   for (const p of players) {

@@ -31,17 +31,24 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to
   who stops beside it, as everything does (see Rules). A place without vendors has no `S.movers`.
-- A `truck` comes along the promenade from x = `from`, stops at its `x`, honks (event `honk`) and stays until its `load` pieces are taken, drives on (to -`from`),
-  and comes again after `pause` s. `S.movers[id]` `{x, z, ry, moving, here}`: it hands out only while `here`; `S.sources[id].n` is what is left on it.
-  Guests order what comes from a truck only while more of it is about (on the truck, in machines, in hands) than already ordered.
-- A `net` is a source that grows `boost` times as fast while a player who plays stands still within its reach.
+- A `truck` comes along the promenade from x = `from`, stops at its `x`, honks (event `honk`) and stays until its `load` pieces are taken, reverses out the way it came
+  (still facing where it wants to go, so it never drives through the guests at the gate), waits there for `pause` s / PACE and comes again. It stands beyond the walkable area and
+  never pushes anybody. `S.movers[id]` `{x, z, ry, moving, here}`: it hands out, over the fence, only while `here`; `S.sources[id].n` is what is left on it, 0 while it leaves and is away.
+  Guests order what comes from a truck only while more of it is about (on the truck, also on its way here, in machines, in hands) than already ordered, and never more than that:
+  a queue for something that is not there would block the seats. When some is thrown away, who ordered it waits for the next truck.
+- A `net` is a source that grows `boost` times as fast while a player who plays (`PLAYING`) stands still within its reach. `soil` helps it like everything that grows.
 - Shade: pools with `shade` (beach chairs) have `S.shades[id]` `{x, mark, ok}`: where the parasol and the mark stand along the chairs (metres from the centre). The mark moves
-  slowly to and fro (`SHADE`). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
-  twice as fast. While it is not `ok`, the guests there lose their mood `SHADE.unhappy` times as fast, so they tip less; nobody leaves. A helper `shader` pushes too, and rests like the others.
+  slowly to and fro (`SHADE`, by the clock of the place, each chairs' at another moment). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
+  twice as fast. While it is not `ok` (farther than `SHADE.near` from the mark), the guests there lose their mood `SHADE.unhappy` times as fast, so they tip less; nobody leaves. Never looked after, that costs 10 to 20 % of the
+  income of the chairs. A helper `shader` goes where the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
+- Trucks, nets and parasols are not in saves: arriving and loading begin with a full truck on its way, a full net and parasols on their marks, like the full trees. Nothing somebody has paid
+  or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
+- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income (`tests/places-balance.test.js`).
 - `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
 - `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
   `flies` lists the roles that go straight, over everything (the macaw).
-- A picker brings what grows (a `source`'s item) to machines; what machines or the vendor hand out stays the players' work, except serving.
+- A picker brings only what `fetches` names to machines (at the beach: coconuts); everything else, also between two machines, stays the players' work, except serving. So at the beach
+  the helpers alone soon stand still: the seats fill with guests who want what only players make.
 
 ## Stack
 Plain ES modules, no build step, no package manager. Node: `.runtime/node` (not on PATH). `three` is vendored at
@@ -67,9 +74,9 @@ S = {
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   piles:   {[poolId]: coins},
-  done: false,               // true once the place's `ending` is unlocked (`statue`; the beach has none yet)
+  done: false,               // true once the place's `ending` is unlocked (`statue`, `castle`)
   place, doneIn: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
-  movers:  {[stationId]: {x, z, ry, moving}}   // vendors and trucks; only in places that have some
+  movers:  {[stationId]: {x, z, ry, moving, here}}   // vendors and trucks (`here`: only trucks); only in places that have some
   shades:  {[poolId]: {x, mark, ok}}           // only in places that have some
 }
 ```
@@ -114,10 +121,10 @@ Rules
   Once served: st 'happy' (3–4 s) / PACE, coins = price×qty + tip (up to +60 % at mood 1, 0 at mood 0, raised by `service`) go to the pile, then they leave.
 - The first guest arrives within 3 s and wants 1 orange; the first unlock is reachable in about 1 minute.
 - Helpers: the cashier empties piles into the wallet; pickers carry raw goods to the machines that need them; waiters carry
-  products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 8, 14.5, 20, 25.5 s
+  products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter, and a shader after each parasol, rests (`HELPER_REST`: 8, 14.5, 20, 25.5 s
   while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
   playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
-Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}`; and `x,z` where it happens):
+Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}` `honk{id}`; and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
@@ -144,13 +151,13 @@ A room is open, or locked with a code of exactly 4 digits. Rooms stay until some
   origin, or `lan` from the welcome when the page was opened as localhost or 127.x.
 
 ## Wardrobe
-Shells ("conchinhas") buy clothes (`shared/wardrobe.js`: 18 pieces for hat, shirt and shoes; free, 150, 400, 600, 800, one of 3000, and a
-beach hat that is a prize). Clothes only look nice. No real money, no surprise boxes, nothing that is bought makes anybody faster.
+Shells ("conchinhas") buy clothes (`shared/wardrobe.js`: 19 pieces for hat, shirt and shoes; free, 150, 400, 600, 800, one of 3000, and
+two hats that are prizes: a beach hat for spring, a little sandcastle for the beach). Clothes only look nice. No real money, no surprise boxes, nothing that is bought makes anybody faster.
 - Useful jobs are serving an item, putting one into a machine and collecting a pile, by somebody who is playing (`PLAYING`): much of it happens by
   itself to a phone put down in the right place. Picking and throwing away are not (else picking
   and composting would pay). Three of them (`JOBS`) since the last payment make somebody ready; more do not count.
 - Whenever the players open something, everybody ready gets the same: 50 for the first thing, 10 more for each further one, 200 for the 16th,
-  2000 for a whole spring; every place counts from 50 anew. After the ending: 20 at most once a minute, after at least 5 happy guests. Who is not ready keeps
+  2000 for a whole spring, 2210 for the beach with its 17; every place counts from 50 anew. After the ending: 20 at most once a minute, after at least 5 happy guests. Who is not ready keeps
   counting for the next time. What a load unlocks pays nothing.
 - Shells, clothes and what is worn belong to the person and live on the phone, as there are no accounts. The simulation offers a payment in the
   player's `pay` until the phone confirms it (`got`); the phone remembers the last 100 names (`seen`), so nothing is lost or counted twice. Jobs and
