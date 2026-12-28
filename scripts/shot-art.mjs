@@ -1,5 +1,5 @@
 // Renders client/art/capybara.webp, client/icon.png and the wardrobe's pictures (client/art/clothes/) from the game's own models.
-//   .runtime/node scripts/shot-art.mjs
+//   .runtime/node scripts/shot-art.mjs      (needs ffmpeg with WebP)
 import { spawnSync } from 'node:child_process';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

@@ -1,4 +1,5 @@
 // What the public start page is made of (docs/PUBLIC.md, HTTP): one hash over all files, and every module that main.js needs.
+// Read once: files edited while the server runs would be kept by phones under the old hash. Releases never change (deploy/update.sh).
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
