@@ -3,6 +3,7 @@
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { createHmac, randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
 const SAMPLE_MS = 10_000; // how often a reading is taken
@@ -16,6 +17,9 @@ const LOAD_TIMEOUT_MS = 1_000; // a disk call that hangs must not stop sampling
 const STATFS_TIMEOUT_MS = 1_000;
 const CLOSE_WAIT_MS = 900; // close() ends within 2 s whatever happens
 const MONTH_RE = /^\d{4}-\d{2}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const KEEP_DAYS = 60;
+const MAX_A_DAY = 100_000; // different phones or addresses told apart in one day; more are not counted
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -49,6 +53,10 @@ function saoMonth(ms) {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
+
+// The calendar day in São Paulo, 'YYYY-MM-DD'.
+const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const saoDay = (ms) => dayFormatter.format(new Date(ms));
 
 // Uptime ticks of this process from /proc/self/stat, or null when the file is missing or unreadable.
 function processTicks(text) {
@@ -114,6 +122,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   let disk = { used: 0, total: 0 };
   let cpuHighSince = null; // mono time when the cpu first stayed at or above 70 %
   let statfsCall = null; // the one pending statfs, or null: never a second one while it hangs
+  let days = []; // {day, phones, addresses}: how many different ones played, oldest first; numbers only
+  let today = null; // {day, key, phones, addresses}: sets of marks that tell whether one was counted already; never written down
   const alerted = new Map(); // warning text -> {last: mono time of the last alert}
 
   // ---- persistence -----------------------------------------------------------
@@ -124,7 +134,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
     try {
       await fspImpl.mkdir(dir, { recursive: true });
       const data = JSON.stringify({
-        version: 1, month: traffic.month, bytes: traffic.bytes, lastCounters, history,
+        version: 1, month: traffic.month, bytes: traffic.bytes, lastCounters, history, days,
       });
       const handle = await fspImpl.open(tmpPath, 'w');
       try {
@@ -141,6 +151,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
 
   const isCounter = (v) => isPlainObject(v) && nonNegative(v.rx) && nonNegative(v.tx);
   const isHistoryEntry = (v) => isPlainObject(v) && nonNegative(v.at) && nonNegative(v.players) && nonNegative(v.cpu);
+
+  const isDay = (v) => isPlainObject(v) && DAY_RE.test(v.day ?? '') && nonNegative(v.phones) && nonNegative(v.addresses);
 
   // What happened to usage.json so far: 'pending' (the first read has not settled), 'missing' (no file yet),
   // 'ok' (read or damaged), 'unreadable' (an error but ENOENT: count in memory, retry, never overwrite it meanwhile).
@@ -172,6 +184,12 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       return;
     }
     loadState = 'ok';
+    // Files from before there were days have none. Whoever came before the file was read adds up.
+    for (const saved of Array.isArray(parsed.days) ? parsed.days.filter(isDay) : []) {
+      const count = countOf(saved.day);
+      count.phones += saved.phones;
+      count.addresses += saved.addresses;
+    }
     const cutoff = nowImpl() - HISTORY_WINDOW_MS;
     const savedHistory = parsed.history.filter((entry) => entry.at >= cutoff);
     const savedCounters = Object.fromEntries(Object.entries(parsed.lastCounters).filter(([, v]) => isCounter(v)));
@@ -231,6 +249,31 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   function persistSoon() {
     if (persistWork || (loadState !== 'ok' && loadState !== 'missing')) return;
     persistWork = persist().finally(() => { persistWork = null; });
+  }
+
+  // ---- who came -----------------------------------------------------------------
+  function countOf(day) {
+    let count = days.find((entry) => entry.day === day);
+    if (!count) {
+      count = { day, phones: 0, addresses: 0 };
+      days = [...days, count].sort((a, b) => (a.day < b.day ? -1 : 1)).slice(-KEEP_DAYS);
+    }
+    return count;
+  }
+  // Somebody got into a room. Only how many different ones there were is kept: what tells them apart is hashed with a key that is
+  // forgotten, with the hashes, at the end of the day or of the server. So after a restart the same phone counts once more.
+  function came(phone, address) {
+    try {
+      const day = saoDay(nowImpl());
+      if (today?.day !== day) today = { day, key: randomBytes(32), phones: new Set(), addresses: new Set() };
+      const count = countOf(day);
+      for (const [kind, value] of [['phones', phone], ['addresses', address]]) {
+        const mark = createHmac('sha256', today.key).update(String(value)).digest('base64');
+        if (today[kind].has(mark) || today[kind].size >= MAX_A_DAY) continue;
+        today[kind].add(mark);
+        count[kind] += 1;
+      }
+    } catch {} // counting must not keep anybody from playing
   }
 
   // ---- sampling ---------------------------------------------------------------
@@ -318,6 +361,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       for (const name of Object.keys(lastCounters)) if (!counters[name]) delete lastCounters[name];
     } catch {}
 
+    if (today && today.day !== saoDay(nowImpl())) today = null; // yesterday's marks are forgotten also when nobody comes
+
     // history: one entry every 5 minutes, the last 24 h
     const status = safeStatus();
     const players = nonNegative(status?.players) ? status.players : 0;
@@ -400,6 +445,8 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
       traffic: { month: traffic.month, bytes: traffic.bytes, limit },
       warnings: currentWarnings(),
       history: history.map((entry) => ({ ...entry })),
+      today: saoDay(nowImpl()),
+      days: days.map((entry) => ({ ...entry })),
     };
   }
 
@@ -423,7 +470,7 @@ export function createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, f
   if (typeof timer.unref === 'function') timer.unref();
   void sample(); // firstLoad is already running and the first sample waits for it
 
-  return { read, close };
+  return { read, came, close };
 }
 
 export default createUsage;

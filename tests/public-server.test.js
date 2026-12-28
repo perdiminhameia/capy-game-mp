@@ -437,7 +437,8 @@ test('nothing on disk or in the log tells who plays, and the log and the owner s
 test('the admin page is asked first about every request, with the address, and gets the game and the usage', async (t) => {
   const asked = [];
   const calls = {};
-  const usage = { read: () => ({ cpu: 0 }), close: () => { calls.closed = true; } };
+  const came = [];
+  const usage = { read: () => ({ cpu: 0 }), came: (...who) => came.push(who), close: () => { calls.closed = true; } };
   const { port, srv, game } = await start(t, {
     adminSha256: 'ab'.repeat(32), trafficLimitGB: 7, now: () => 1_800_000_000_000,
     createUsage: (options) => { calls.usage = options; return usage; },
@@ -454,6 +455,8 @@ test('the admin page is asked first about every request, with the address, and g
   });
   const id = await make(port);
   const c = await enter(port, 'player-one', id);
+  assert.deepEqual(came.map(([, address]) => address), ['loopback'], 'who got in is counted');
+  assert.match(came[0][0], /^[0-9a-f]{24}$/, 'by a hash, not by the id of the phone');
   const page = await request(port, 'GET', '/admin', { headers: from('1.1.1.1, 2001:db8::9') });
   assert.equal(page.headers['content-security-policy'], 'own');
   assert.equal(page.headers['x-content-type-options'], 'nosniff');

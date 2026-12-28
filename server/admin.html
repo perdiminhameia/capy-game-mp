@@ -48,6 +48,15 @@
   #chart .area { fill: #d77e3640; stroke: none; }
   #chart .base { stroke: #dfc9aa; stroke-width: 1; }
   #chart .dot { fill: #d77e36; }
+  .today { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .today div { background: #f8ecd4; border-radius: 16px; padding: 12px 14px; }
+  .today b { display: block; font-size: 30px; line-height: 1.1; }
+  .today span { font-size: 13px; font-weight: 700; color: #7a6350; }
+  .days { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .days th { text-align: right; font-size: 12px; color: #7a6350; padding: 4px 0; }
+  .days td { text-align: right; padding: 7px 0; border-top: 1px solid #efdfc8; font-weight: 700; }
+  .days th:first-child, .days td:first-child { text-align: left; }
+  .note { color: #7a6350; font-size: 13px; line-height: 1.45; margin: 12px 0 0; }
   .rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   .room {
     background: #fffefa;
@@ -113,6 +122,19 @@
     <h2>Jogadores nas últimas 24 horas</h2>
     <svg id="chart" viewBox="0 0 320 120" role="img" aria-label="Gráfico de jogadores nas últimas 24 horas"></svg>
     <p id="chartEmpty" class="empty">Ainda não há histórico.</p>
+  </section>
+
+  <section class="card" aria-label="Quem jogou por dia">
+    <h2>Quem jogou hoje</h2>
+    <div class="today">
+      <div><b id="phonesToday">—</b><span>aparelhos diferentes</span></div>
+      <div><b id="addressesToday">—</b><span>endereços IP diferentes</span></div>
+    </div>
+    <table class="days" id="days" hidden>
+      <thead><tr><th scope="col">Dias anteriores</th><th scope="col">Aparelhos</th><th scope="col">IPs</th></tr></thead>
+      <tbody id="daysBody"></tbody>
+    </table>
+    <p class="note">Só os números ficam guardados, nunca quem jogou. No 4G e no 5G, vários aparelhos podem dividir o mesmo IP, e um aparelho pode trocar de IP.</p>
   </section>
 
   <section class="card" aria-label="Salas">

@@ -20,6 +20,8 @@ const USAGE = {
   traffic: { month: '2027-01', bytes: 500_000_000, limit: 2_000_000_000_000 },
   warnings: [],
   history: [{ at: 1_700_000_000_000, players: 2, cpu: 0.1 }],
+  today: '2027-01-10',
+  days: [{ day: '2027-01-08', phones: 4, addresses: 3 }, { day: '2027-01-09', phones: 21, addresses: 9 }, { day: '2027-01-10', phones: 12, addresses: 7 }],
 };
 const ROOMS = [
   { ref: 'abc123', name: 'Spring do Sol', players: 2, madeAt: 1_700_000_000_000, lastPlayedAt: 1_700_100_000_000 },
@@ -315,6 +317,9 @@ test('the confirmation survives refreshes, names the room, and closes when the r
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/admin`);
   await page.waitForFunction(() => document.getElementById('playersValue').textContent.includes('de'));
+  assert.deepEqual([await page.locator('#phonesToday').innerText(), await page.locator('#addressesToday').innerText()], ['12', '7']);
+  assert.deepEqual(await page.locator('#daysBody tr').allInnerTexts(), ['09/01\t21\t9', '08/01\t4\t3'], 'the days before, the newest first');
+  await page.screenshot({ path: path.join(here, 'out', 'admin.png'), fullPage: true });
   const waitCalls = async (n) => {
     const deadline = Date.now() + 15_000;
     while (calls < n) {

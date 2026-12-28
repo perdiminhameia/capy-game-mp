@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 305 tests, 0 skipped, about 60 s, more on a busy computer)
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 307 tests, 0 skipped, about 60 s, more on a busy computer)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)

@@ -222,6 +222,7 @@ export async function createPublicServer(options) {
       socket._joining = false;
       if (joined?.error) refuseJoin(socket, joined);
       else if (joined) {
+        usage?.came?.(hashOf(id), socket._address);
         sendJson(socket, { t: 'welcome', v: PROTOCOL, you: hashOf(id), S: joined.S, away: joined.away, room: joined.room, lan: null });
       }
     }

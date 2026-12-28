@@ -8,7 +8,8 @@ the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. 
   the invitation link (`<origin>/?room=<id>`) can enter; there are no 4-digit codes. Nothing reveals or hints at ids of others.
 - **Nobody types text.** Player names come from `PLAYER_NAMES`, room names from `ROOM_NAMES` (`shared/names.js`); the server refuses others.
 - **As little data as possible.** No accounts, cookies or analytics. On disk only rooms (made-up name, progress, times): no player ids, names or network
-  addresses, neither in files nor in logs. Addresses are used in memory for the limits only.
+  addresses, neither in files nor in logs. Addresses are used in memory for the limits, and to count
+  how many different phones and addresses played on a day: only the two numbers are written down (`usage.json`).
 - Outside the game (`deploy/`): one archive of the rooms a day, kept for 7 days; no access log in the proxy; system logs for a week. The hosting company sees technical data of the
   connections. The privacy page says both.
 - There is no first room and no `data/save.json`. The public server refuses to start on a data folder that contains a `save.json` (somebody's home spring).
@@ -65,8 +66,10 @@ SIGTERM saves everything and exits, as at home.
 - `POST /admin/api/remove` `{ref}` → `game.remove(ref)`: 200 `{}` · 404 `{error:'room'}` · 500 `{error:'save'}`. JSON only, `Origin` must match `Host` and must be present.
 - `game` (made by the server core): `status()` → `{players, maxPlayers, rooms, maxRooms, activeRooms, sockets, startedAt}`; `list()` → `[{ref, name, players, madeAt, lastPlayedAt|null}]`, rooms with players first,
   then the most recently played; `remove(ref)` → Promise of `{}` or `{error}`. `ref` is a short hash of the id, never the id: the owner cannot enter families' rooms with it.
-- `server/usage.js`: `createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, fsp, readText })` → `{ read(), close() }`; samples every 10 s.
-  `read()` → `{cpu: 0..1 of one core used by this process (last minute), memory: {process, used, total} bytes, disk: {used, total} bytes, traffic: {month:'2027-01', bytes, limit}, warnings: [Portuguese text], history: [{at, players, cpu}] one per 5 min, 24 h}`.
+- `server/usage.js`: `createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, fsp, readText })` → `{ read(), came(phone, address), close() }`; samples every 10 s.
+  `read()` → `{cpu: 0..1 of one core used by this process (last minute), memory: {process, used, total} bytes, disk: {used, total} bytes, traffic: {month:'2027-01', bytes, limit}, warnings: [Portuguese text], history: [{at, players, cpu}] one per 5 min, 24 h, today: '2027-01-10', days: [{day, phones, addresses}] 60 days}`.
+  `came(phone, address)`: somebody got into a room. Different ones are told apart by hashes in memory, with a random key that is forgotten at the end of the São Paulo day or of the server
+  (after a restart the same phone counts once more).
   Traffic: bytes received and sent of all interfaces but `lo` in `/proc/net/dev`, summed over the calendar month (America/Sao_Paulo), kept in `<dataDir>/usage.json` (a damaged file: start again from zero, log it) and surviving restarts and counter resets.
   Warnings at 70 %: players, processor (for 5 minutes), memory, disk, traffic, rooms. `alert(text)` is called once when a warning begins, again at the earliest 6 h later. Failures here never disturb the game.
 

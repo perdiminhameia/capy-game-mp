@@ -481,3 +481,51 @@ test('usage.json is written by a temporary file and a rename', async (t) => {
   assert.equal(saved.bytes, 800);
   assert.equal(saved.month, '2027-01');
 });
+
+test('counts different phones and addresses per São Paulo day, and writes down nothing but the numbers', async (t) => {
+  const fsp = memoryFsp();
+  const ctx = await make(t, { fsp, nowMs: Date.UTC(2027, 0, 11, 2, 30) }); // 23:30 on the 10th in São Paulo
+  ctx.usage.came('phone-one', '198.51.100.7');
+  ctx.usage.came('phone-one', '198.51.100.7');
+  ctx.usage.came('phone-two', '198.51.100.7');
+  ctx.usage.came('phone-one', '203.0.113.9'); // the same phone, now on 4G
+  assert.deepEqual(ctx.usage.read().days, [{ day: '2027-01-10', phones: 2, addresses: 2 }]);
+  ctx.setNow(Date.UTC(2027, 0, 11, 3, 30));
+  ctx.usage.came('phone-one', '203.0.113.9');
+  await ctx.sample();
+  assert.equal(ctx.usage.read().today, '2027-01-11');
+  assert.deepEqual(ctx.usage.read().days, [{ day: '2027-01-10', phones: 2, addresses: 2 }, { day: '2027-01-11', phones: 1, addresses: 1 }]);
+  await ctx.usage.close();
+  const text = fsp.store.get(path.join(DIR, 'usage.json'));
+  assert.deepEqual(JSON.parse(text).days, [{ day: '2027-01-10', phones: 2, addresses: 2 }, { day: '2027-01-11', phones: 1, addresses: 1 }]);
+  assert.doesNotMatch(text, /phone-|198\.51|203\.0|today|key/);
+
+  // a restart keeps the numbers, and files from before there were days still load
+  const again = await make(t, { fsp, nowMs: Date.UTC(2027, 0, 11, 4) });
+  await again.sample();
+  again.usage.came('phone-three', '192.0.2.1');
+  assert.deepEqual(again.usage.read().days.at(-1), { day: '2027-01-11', phones: 2, addresses: 2 });
+  await again.usage.close();
+  const { days, ...old } = JSON.parse(fsp.store.get(path.join(DIR, 'usage.json')));
+  assert.equal(days.length, 2);
+  const oldFsp = memoryFsp({ [path.join(DIR, 'usage.json')]: JSON.stringify({ ...old, bytes: 4321 }) });
+  const older = await make(t, { fsp: oldFsp, nowMs: Date.UTC(2027, 0, 11, 4) });
+  await older.sample();
+  assert.deepEqual([older.usage.read().days, older.usage.read().traffic.bytes], [[], 4321]);
+});
+
+test('who came before a slow file is read adds up; damaged days are left out; 60 days are kept', async (t) => {
+  const days = Array.from({ length: 70 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10), phones: 5, addresses: 3 }));
+  const fsp = memoryFsp({ [path.join(DIR, 'usage.json')]: JSON.stringify({ version: 1, month: '2027-01', bytes: 0, lastCounters: {}, history: [], days: [...days, { day: 'x', phones: 1, addresses: 1 }, null] }) });
+  const read = fsp.readFile;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  fsp.readFile = async (...args) => { await gate; return read(...args); };
+  const ctx = await make(t, { fsp });
+  ctx.usage.came('phone-one', '198.51.100.7');
+  release();
+  await flush();
+  const got = ctx.usage.read().days;
+  assert.equal(got.length, 60);
+  assert.deepEqual(got.at(-1), { day: '2027-01-10', phones: 6, addresses: 4 });
+});

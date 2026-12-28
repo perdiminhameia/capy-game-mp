@@ -122,6 +122,28 @@ function renderChart(usage) {
   make('polyline', { points, class: 'line' });
 }
 
+// How many different phones and addresses played: today, and the two weeks before.
+function renderDays(usage) {
+  const days = Array.isArray(usage?.days)
+    ? usage.days.filter((entry) => entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.day) && isNumber(entry.phones) && isNumber(entry.addresses))
+    : [];
+  const now = days.find((entry) => entry.day === usage.today);
+  $('phonesToday').textContent = usage?.today ? String(now?.phones ?? 0) : '—';
+  $('addressesToday').textContent = usage?.today ? String(now?.addresses ?? 0) : '—';
+  const before = days.filter((entry) => entry !== now).slice(-14).reverse();
+  $('days').hidden = !before.length;
+  $('daysBody').replaceChildren(...before.map((entry) => {
+    const row = document.createElement('tr');
+    const [, month, day] = entry.day.split('-');
+    for (const text of [`${day}/${month}`, entry.phones, entry.addresses]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(text);
+      row.append(cell);
+    }
+    return row;
+  }));
+}
+
 // The confirmation that is open, keyed by the room's ref and the place its row had when it opened: a refresh
 // rebuilds the list, but the open confirmation and its row stay where they are.
 let pendingConfirm = null;
@@ -249,6 +271,7 @@ function render(data) {
   renderSummary(data?.usage?.warnings);
   renderMeters(data?.game, data?.usage);
   renderChart(data?.usage);
+  renderDays(data?.usage);
   renderRooms(data);
 }
 
