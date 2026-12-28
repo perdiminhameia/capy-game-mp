@@ -16,15 +16,21 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - A place opens for a room when the one named by its `after` was finished there (its `ending` is unlocked). Everybody in the room may play there.
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
   (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
-  `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still.
+  `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still. Arriving is like
+  loading a save: new guests, full trees. The trip goes on when who asked for it leaves the room or somebody is idle; with nobody left in the room it is off.
+- Each place has its own clock: `S.time` jumps at the arrival, also backwards. A snapshot never mixes places: what happened before the journey is told with the last
+  state of the old place, and whoever is too slow for that never hears of it.
 - `S.place` is the id of the place (missing: spring), `S.doneIn` the ids of the places finished in this room, `S.trip` null or `{to, by: pid, left}`
-  (seconds left). `move`, `buy` and `drop` name the place they are meant for (`in`); others are ignored: they were on their way during the journey.
+  (seconds left). `move`, `buy` and `drop` name the place they are meant for (`in`, missing: spring); others are ignored: they were on their way during the journey.
 - Saves: the fields of `serialize()` stay spring's, wherever the room is, so old versions and tools read them as ever; `place` says where the room is and
   `places: {summer: {…the same fields…}}` holds the others. Old saves have neither. Something unusable in `places` is only that place's loss, never spring's.
+  A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others.
 - Coins earned while nobody played are those of the place the room is in.
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
-  is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it.
-- `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like.
+  is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to a
+  player who stands still (`moving` false): it is in everybody's way and would else fill the hands of whoever passes. A place without vendors has no `S.movers`.
+- `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
+  `flies` lists the roles that go straight, over everything (the macaw).
 - A picker brings what grows (a `source`'s item) to machines; what machines or the vendor hand out stays the players' work, except serving.
 
 ## Stack
@@ -44,14 +50,16 @@ S = {
   unlocked: {[unlockId]: true}, pads: {[unlockId]: paid},   // paid: coins poured so far (integers)
   upgrades: {[upgradeId]: level},
   players: {[pid]: {id, name, color, x, z, ry, moving, carry: [itemId…], emote: null | {k, until},
-             look: {hat, shirt, shoes}, jobs, pay: [{n, amount, open}]}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful
-             // jobs since the last payment; pay: payments the phone has not confirmed yet (n: its own name for ever; open: number of the thing opened, 0 after the ending)
+             look: {hat, shirt, shoes}, jobs, pay: [{n, amount, open, place}]}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful
+             // jobs since the last payment; pay: payments the phone has not confirmed yet (n: its own name for ever; open: number of the thing opened in its place, 0 after the ending)
   helpers: [{id, role: 'cashier'|'picker'|'waiter', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
   guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood}], // mood 1→0
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   piles:   {[poolId]: coins},
-  done: false                // true once `statue` is unlocked
+  done: false,               // true once the place's `ending` is unlocked (`statue`; the beach has none yet)
+  place, doneIn: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
+  movers:  {[stationId]: {x, z, ry, moving}}   // vendors; only in places that have some
 }
 ```
 `ry`: heading in radians, 0 faces +z (towards the camera), `Math.atan2(dx, dz)`. Ids are strings. `S` may carry extra
@@ -67,8 +75,10 @@ movePlayer(S, id, {x, z, ry, moving})  // accepts a client's position; clamps by
 buyUpgrade(S, upgradeId) → boolean
 dropCarry(S, id)                   // empties the player's hands into the compost basket; ignored away from it
 emote(S, id, k)                    // shows for 2.5 s
+startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
+stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
@@ -124,7 +134,7 @@ beach hat that is a prize). Clothes only look nice. No real money, no surprise b
   itself to a phone put down in the right place. Picking and throwing away are not (else picking
   and composting would pay). Three of them (`JOBS`) since the last payment make somebody ready; more do not count.
 - Whenever the players open something, everybody ready gets the same: 50 for the first thing, 10 more for each further one, 200 for the 16th,
-  2000 for a whole spring. After the ending: 20 at most once a minute, after at least 5 happy guests. Who is not ready keeps
+  2000 for a whole spring; every place counts from 50 anew. After the ending: 20 at most once a minute, after at least 5 happy guests. Who is not ready keeps
   counting for the next time. What a load unlocks pays nothing.
 - Shells, clothes and what is worn belong to the person and live on the phone, as there are no accounts. The simulation offers a payment in the
   player's `pay` until the phone confirms it (`got`); the phone remembers the last 100 names (`seen`), so nothing is lost or counted twice. Jobs and
@@ -156,7 +166,7 @@ some systems cannot do it at all). When `save.json` is good, `save.bak.json` is 
 Client → server
 `{t:'join', v, id, name, color, look, room, code}` id: random, kept in localStorage; the same id reconnecting replaces the old socket;
 room: a room's id, left out: the first room; code: needed when locked, otherwise ignored
-`{t:'move', x, z, ry, moving}` up to 20/s · `{t:'buy', id}` · `{t:'drop'}` · `{t:'emote', k}` · `{t:'wear', look}` · `{t:'got', n: [n…]}` at most 100 · `{t:'ping', n}`
+`{t:'move', x, z, ry, moving, in}` up to 20/s · `{t:'buy', id, in}` · `{t:'drop', in}` (in: the place it is meant for) · `{t:'travel', to}` · `{t:'stay'}` · `{t:'emote', k}` · `{t:'wear', look}` · `{t:'got', n: [n…]}` at most 100 · `{t:'ping', n}`
 Server → client
 `{t:'welcome', v, you, S, away, room: {id, name, code}, lan}` away: coins earned while nobody played (0 if none); code: null when open;
 lan: `http://<address>:<port>` for other phones, or null · `{t:'snap', S, ev}` 12/s · `{t:'pong', n}`

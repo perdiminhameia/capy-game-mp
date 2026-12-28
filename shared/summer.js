@@ -12,7 +12,7 @@ export const SUMMER_STATIONS = {
   palm1:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: -1.2, solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5 },
   palm2:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: 1.8,  solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5, unlock: 'palm2' },
   palm3:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: 4.8,  solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5, unlock: 'palm3' },
-  // walks along `path` and back, `speed` m/s; stands still while a player is within `stop`. Not solid. Position: S.movers.vendor
+  // walks along `path` and back, `speed` m/s times PACE; stands still while a player is within `stop`, and hands out only to who stands still. Not solid. Position: S.movers.vendor
   vendor:  { type: 'vendor', model: 'vendor', item: 'biscoito', x: -7.6, z: -3.9, path: [[-7.6, -3.9], [7.6, -3.9]], speed: 1.0, stop: 2.6, reach: 1.4, every: 3.5, max: 6, unlock: 'vendor' },
   opener:  { type: 'machine', model: 'opener', from: 'coco', need: 1, to: 'aguaCoco', time: 1.8, maxIn: 10, maxOut: 8, x: -3.4, z: -0.9, solid: { w: 1.8, d: 1.4 }, reach: 1.2 },
   freezer: { type: 'machine', model: 'freezer', from: 'coco', need: 1, to: 'picole', time: 3.2, maxIn: 10, maxOut: 8, x: -3.4, z: 3.6, solid: { w: 1.8, d: 1.4 }, reach: 1.2, unlock: 'freezer' },
@@ -26,15 +26,15 @@ export const SUMMER_STATIONS = {
 };
 
 export const SUMMER_UNLOCKS = {
-  palm2:    { name: 'Coqueiro',             cost: 60,  pad: { x: -7.2, z: 1.8 },  after: [] },
-  tideB:    { name: 'Segunda piscina',      cost: 85,  pad: { x: 1.4,  z: -7.6 }, after: ['palm2'] },
-  vendor:   { name: 'Vendedor de biscoito', cost: 130, pad: { x: 6.6,  z: -1.4 }, after: ['tideB'] },
-  freezer:  { name: 'Picolé de coco',       cost: 240, pad: { x: -3.4, z: 3.6 },  after: ['vendor'] },
-  palm3:    { name: 'Coqueiro',             cost: 300, pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
-  arara:    { name: 'Arara caixa',          cost: 340, pad: { x: 2.6,  z: 9.4 },  after: ['freezer'], helper: 'cashier' },
-  tideC:    { name: 'Terceira piscina',     cost: 480, pad: { x: -2.6, z: -13.9 }, after: ['freezer'] },
-  mico:     { name: 'Mico ajudante',        cost: 660, pad: { x: -2.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
-  caramelo: { name: 'Caramelo garçom',      cost: 900, pad: { x: 5.0,  z: 9.4 },  after: ['mico'], helper: 'waiter' },
+  palm2:    { name: 'Coqueiro',             cost: 60,   pad: { x: -7.2, z: 1.8 },  after: [] },
+  tideB:    { name: 'Segunda piscina',      cost: 100,  pad: { x: 1.4,  z: -7.6 }, after: ['palm2'] },
+  vendor:   { name: 'Vendedor de biscoito', cost: 180,  pad: { x: 6.6,  z: -1.4 }, after: ['tideB'] },
+  freezer:  { name: 'Picolé de coco',       cost: 300,  pad: { x: -3.4, z: 3.6 },  after: ['vendor'] },
+  palm3:    { name: 'Coqueiro',             cost: 480,  pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
+  arara:    { name: 'Arara caixa',          cost: 560,  pad: { x: 2.6,  z: 9.4 },  after: ['freezer'], helper: 'cashier' },
+  tideC:    { name: 'Terceira piscina',     cost: 850,  pad: { x: -2.6, z: -13.9 }, after: ['freezer'] },
+  mico:     { name: 'Mico ajudante',        cost: 1250, pad: { x: -2.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
+  caramelo: { name: 'Caramelo garçom',      cost: 1900, pad: { x: 5.0,  z: 9.4 },  after: ['mico'], helper: 'waiter' },
 };
 
 // The same six ids and effects as in spring; what they are called and cost may differ.
@@ -58,4 +58,5 @@ export const SUMMER = {
   ending: 'castle',                           // the unlock that finishes the place (not built yet)
   guests: ['sloth', 'anteater', 'wolf', 'toucan', 'coati', 'turtle'],
   helpers: { cashier: 'macaw', picker: 'tamarin', waiter: 'dog' },   // what a role looks like
+  flies: ['cashier'],                         // roles that go straight, over everything
 };
