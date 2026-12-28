@@ -1,7 +1,7 @@
 // What moves at the beach's second half: the truck, the net, the parasols with their marks, the castle going up and the
 // ending at sunset. One per visit of the beach; World calls it from its own frame. Nothing is allocated per frame.
 import * as THREE from 'three';
-import { SHADE, PLAYER_RADIUS } from '/shared/config.js';
+import { SHADE, PLAYER_RADIUS, PLACES } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
 import { Batch } from './kit.js';
 import { MOVING_MODELS, SHRIMP, parasolGeometry } from './beach-things.js';
@@ -12,6 +12,7 @@ const DAY = { sun: new THREE.Color(0xffe9cb), sky: new THREE.Color(0xfdf6ee) };
 // Golden hour: a low gold sun, lavender in the shadows, peach from the sand, a violet-pink sky.
 const EVE = { sun: new THREE.Color(0xffdc92), sky: new THREE.Color(0xe6d0ee), ground: new THREE.Color(0xe8ab80), air: new THREE.Color(0xdca0d4) };
 const SHADOW = [0.16, 0.12, 0.34], GLINT = [[-0.27, 0.02], [0.27, 0], [0, 0.2], [0.03, 0.02]];
+const CASTLE_STEPS = [0, 1500, 5400, 15500, PLACES.summer.unlocks.castle.cost];
 const DUSK = 20;                                       // seconds of sunset after the ending
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const own = (table, id) => (table && typeof id === 'string' && Object.hasOwn(table, id) ? table[id] : undefined);
@@ -35,6 +36,7 @@ export class BeachLife {
   reset() {
     this.fireworks.clear(); for (const p of this.shades) { p.known = false; p.faded = 1; }
     this.truckX = null; this.spin = 0; this.road = 0; this.honking = 0; this.evening = 0; this.watching = 0; this.look = 0; this.gone = false; this.level = 0; this.next = 0.2; this.shot = 0; this.later = 8;
+    this.castleStep = -1; this.castleRise = 3; this.castlePop = 1; this.castlePaid = 0;
     this.light(0);
   }
 
@@ -50,6 +52,7 @@ export class BeachLife {
       const was = p.x, k = 1 - Math.exp(-dt * 10); p.x += (x - p.x) * k; p.mark += (mark - p.mark) * k; p.ok = q.ok !== false;
       if (Math.abs(p.x - was) > dt * 0.15 && Math.random() < dt * 9) this.world.particles.burst('sand', p.s.x + p.x, 0.08, p.back, 1);
     }
+    if (here) this.castleUpdate(V, dt);
     this.sunset(V, dt, here);
   }
   draw(dt) { this.wheels.end(); this.bays.end(); this.fireworks.update(dt); }
@@ -159,9 +162,33 @@ export class BeachLife {
   }
 
   // ---- castle -------------------------------------------------------------------------------------------------------
+  castleUpdate(V, dt) {
+    const w = this.world, value = own(V.pads, 'castle'), paid = clamp(Number.isFinite(value) ? value : 0, 0, CASTLE_STEPS[4]);
+    const done = !!own(V.unlocked, 'castle'); let step = done ? 4 : 0;
+    if (!done) for (let i = 1; i < 4; i++) if (paid >= CASTLE_STEPS[i]) step = i;
+    if (this.castleStep < 0 || w.fresh) { this.castleRise = 3; this.castlePop = 1; }
+    else if (step > this.castleStep) {
+      if (step === 4) this.castleRise = 0;
+      else { this.castlePop = 0; const s = w.cfg.stations.castle; if (w.sees(s.x, s.z, 2.6)) { w.particles.burst('sand', s.x, 0.4, s.z, 5); w.particles.burst('spark', s.x, 0.6, s.z, 3); } }
+    }
+    this.castleStep = step; this.castlePaid = paid;
+    this.castleRise = Math.min(3, this.castleRise + dt); this.castlePop = Math.min(1, this.castlePop + dt);
+  }
   // Going up is a moment: it rises out of the sand in three pushes, in clouds.
-  castle(s, place, batch, dt) {
-    const w = this.world, t = place.age / 3;
+  castle(s, dt) {
+    const w = this.world, step = this.castleStep, B = w.batches;
+    if (step < 4) {
+      const pop = this.castlePop < 0.7 ? Math.sin(this.castlePop * 18) * Math.exp(-this.castlePop * 7) * 0.14 : 0;
+      if (!step) {
+        B.castleSite.push(s.x, 0, s.z);
+        const k = this.castlePaid / CASTLE_STEPS[1]; B.castleHeap.push(s.x, 0, s.z, 0, 0, 0, 0.72 + k * 0.28, 0.65 + k * 0.45);
+      } else {
+        const id = step === 1 ? 'castleWalls' : step === 2 ? 'castleTowers' : 'castleFlags';
+        B[id].push(s.x, 0, s.z, 0, 0, 0, 1 - pop * 0.4, 1 + pop, 1 - pop * 0.4);
+      }
+      return;
+    }
+    const batch = B.castle, t = this.castleRise / 3;
     if (t >= 1) { batch.push(s.x, 0, s.z); if (Math.random() < dt * 1.6) w.particles.burst('glint', s.x + (Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 1.4, s.z + 0.5); return; }
     const stage = Math.min(2, Math.floor(t * 3)), u = t * 3 - stage;
     const rise = clamp((stage + 1 - Math.pow(1 - u, 3) + Math.sin(u * 9) * Math.exp(-u * 4) * 0.25) / 3 + 0.03, 0.03, 1.08);

@@ -13,7 +13,7 @@ import { STATION_MODELS, SLOTS, modelOf, inSlot, outSlot, waterGeometry, WATER_Y
 import { Garden } from './world/garden.js';
 import { Beach, tideMaterial } from './world/beach.js';
 import { BEACH_MODELS, BOWLS, COCONUTS, PACKETS, tideGeometry } from './world/beach-stations.js';
-import { THING_MODELS, SEAT_Y } from './world/beach-things.js';
+import { THING_MODELS, CASTLE_MODELS, SEAT_Y } from './world/beach-things.js';
 import { BeachLife } from './world/beach-life.js';
 import { BEACH_CREATURES, BEACH_TOP } from './world/beach-creatures.js';
 import { BEACH_GOODS } from './world/beach-goods.js';
@@ -108,6 +108,7 @@ export class World {
       if (s.type === 'pool') { this.piles[id] = { hit: 9 }; if (model !== 'chairs') pools++; }
     }
     for (const id in spec.models) { const [make, rig] = spec.models[id]; if (counts[id]) add(id, make(), counts[id], { rig }); }
+    if (place === 'summer') for (const id in CASTLE_MODELS) add(id, CASTLE_MODELS[id](), 1, { rig: id !== 'castleSite' && id !== 'castleHeap' });
     if (cfg.stations[cfg.ending]?.type === 'decor') add('gold', capybara({ gold: true }), 1, { rig: true });
     for (const id of this.padIds) this.pads[id] = { age: 0, fill: 0, on: false, hit: 9, aside: 0 };
     this.batchList = Object.values(B); clearKit();
@@ -288,7 +289,7 @@ export class World {
     if (s.type === 'pool' && model === 'chairs') { if (see) batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); this.life?.chairs(V, id, see, grow, dt); return; }
     if (s.type === 'pool') { this.water.setMatrixAt(this.pools++, this.m4.makeScale(sx, 1, sx).setPosition(s.x, this.spec.waterY * Math.min(1, grow), s.z)); if (see) batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); return; }
     if (!see) return;
-    if (s.type === 'decor' && model === 'castle') { this.life?.castle(s, p, batch, dt); return; }
+    if (s.type === 'decor' && model === 'castle') { this.life?.castle(s, dt); return; }
     if (s.type === 'decor') { batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); B.gold.push(s.x, 0.62 * sy, s.z, 0, 0, 0, sx * 1.12, sy * 1.12, sx * 1.12).anim(0, 0, 0, -0.12); if (Math.random() < dt * 3) this.particles.burst('glint', s.x, 1.2 + Math.random(), s.z + 0.4); return; }
     batch.push(s.x, 0, s.z, 0, 0, 0, sx, sy, sx); if (s.type === 'compost') return;
     if (s.type === 'net') { this.life?.net(V, id, s, p, batch, dt); return; }

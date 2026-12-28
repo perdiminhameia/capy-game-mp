@@ -11,9 +11,9 @@ const hooks = registerHooks({ resolve(id, ctx, next) {
   return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx);
 } });
 const [{ BEACH_CREATURES, BEACH_TOP }, { BEACH_GOODS }, { guest, helper, GUEST_TOP, HELPER_TOP }, { itemGeometry, ITEM_MODELS }, { BONE: B, clearKit },
-  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }] = await Promise.all([
+  { BEACH_PAINT }, { clothesGeometry, HAT_TOP }, { CASTLE_MODELS, THING_MODELS }] = await Promise.all([
   import('../client/world/beach-creatures.js'), import('../client/world/beach-goods.js'), import('../client/world/animals.js'),
-  import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'),
+  import('../client/world/items.js'), import('../client/world/kit.js'), import('../client/world/beach-paint.js'), import('../client/world/clothes.js'), import('../client/world/beach-things.js'),
 ]).finally(() => hooks.deregister());
 
 const triangles = (g) => g.index.count / 3;
@@ -173,4 +173,15 @@ test('the wardrobe has a picture of the sandcastle', () => {
   const read = (id) => readFileSync(new URL(`../client/art/clothes/${id}.png`, import.meta.url));
   assert.ok(!read('sandcastle').equals(read('beach')), 'still the beach hat');
   assert.deepEqual([...read('sandcastle').subarray(1, 4)], [...Buffer.from('PNG')]);
+});
+
+
+test('castle stages fit the footprint and never exceed the finished model budget', (t) => {
+  const full = THING_MODELS.castle[0](), budget = triangles(full), models = Object.fromEntries(Object.entries(CASTLE_MODELS).map(([id, make]) => [id, make()]));
+  for (const [id, g] of Object.entries(models)) {
+    const n = triangles(g); assert.ok(n <= budget, `${id}: ${n} / ${budget}`); g.computeBoundingBox();
+    assert.ok(g.boundingBox.min.x >= -1.16 && g.boundingBox.max.x <= 1.16 && g.boundingBox.min.z >= -1.16 && g.boundingBox.max.z <= 1.16, id);
+    assert.ok(g.attributes.position.array.every(Number.isFinite), id); t.diagnostic(`${id}: ${n} triangles`);
+  }
+  const heap = triangles(models.castleSite) + triangles(models.castleHeap); assert.ok(heap <= budget); t.diagnostic(`heap total ${heap}; finished ${budget} triangles`);
 });

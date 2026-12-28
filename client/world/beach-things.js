@@ -158,27 +158,29 @@ export function parasolGeometry(colors = [0xf2604a, 0xfff1d6]) {
 }
 
 // A giant capybara of sand, with an orange on its head, sitting in a little sand fort. It fits 2.2 x 2.2 m.
-function castle() {
+function castle(level = 4) {
   const b = new Builder(), sand = 0xe3b769, lite = 0xf0cc85, shade = 0xc99a55, ink = 0x7c5630;
   b.add(rbox(2.18, 0.14, 2.18, 0.07), 0xd3a760, { p: [0, 0.07, 0] });
   const flags = [0xf46d67, 0x40bab2, 0xfec553, 0x8a5cc4], towers = [[-0.88, -0.88, 0.95], [0.88, -0.88, 0.95], [-0.88, 0.88, 0.58], [0.88, 0.88, 0.58]];
   const walls = [[-0.93, -0.93, 0.93, -0.93], [-0.93, -0.93, -0.93, 0.93], [0.93, -0.93, 0.93, 0.93], [-0.93, 0.93, -0.5, 0.93], [0.5, 0.93, 0.93, 0.93]];
   // first the big shapes, which throw the shadow: the capybara, the towers and the walls
   for (const [x0, z0, x1, z1] of walls) b.add(box(0.19, 0.26, Math.hypot(x1 - x0, z1 - z0)), sand, { p: [(x0 + x1) / 2, 0.26, (z0 + z1) / 2], r: [0, Math.atan2(x1 - x0, z1 - z0), 0] });
-  for (const [x, z, h] of towers) b.add(cyl(0.2, 0.23, h, 9, true), sand, { p: [x, h / 2 + 0.08, z] }).add(cyl(0, 0.2, 0.3, 9, true), shade, { p: [x, h + 0.29, z] });
-  b.add(blob(0.68, 0.54, 0.66, { n: 2.4, w: 12, h: 8 }), sand, { p: [0, 0.55, -0.14] });
-  b.add(blob(0.46, 0.38, 0.45, { n: 2.9, w: 12, h: 8 }), lite, { p: [0, 1.3, 0.1] });
+  if (level >= 2) for (const [x, z, h] of towers) b.add(cyl(0.2, 0.23, h, 9, true), sand, { p: [x, h / 2 + 0.08, z] }).add(cyl(0, 0.2, 0.3, 9, true), shade, { p: [x, h + 0.29, z] });
+  if (level >= 3) b.add(blob(0.68, 0.54, 0.66, { n: 2.4, w: 12, h: 8 }), sand, { p: [0, 0.55, -0.14] });
+  if (level >= 4) b.add(blob(0.46, 0.38, 0.45, { n: 2.9, w: 12, h: 8 }), lite, { p: [0, 1.3, 0.1] });
   b.details();
   // merlons on the walls, open in front so the capybara's paws show
   for (const [x0, z0, x1, z1] of walls) {
     const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.27), a = Math.atan2(x1 - x0, z1 - z0);
     for (let i = 0; i < n; i += 2) b.add(box(0.21, 0.13, 0.15), lite, { p: [x0 + (x1 - x0) * (i + 0.5) / n, 0.45, z0 + (z1 - z0) * (i + 0.5) / n], r: [0, a, 0] });
   }
-  towers.forEach(([x, z, h], i) => {
-    b.add(cyl(0.25, 0.22, 0.09, 9), lite, { p: [x, h + 0.1, z] }).add(cyl(0.015, 0.015, 0.36, 4, true), ink, { p: [x, h + 0.55, z] });
-    b.add(box(0.26, 0.15, 0.016), flags[i], { p: [x + 0.135, h + 0.64, z], b: B.sway, v: [0, h + 0.35, 0] });
+  if (level >= 2) towers.forEach(([x, z, h], i) => {
+    b.add(cyl(0.25, 0.22, 0.09, 9), lite, { p: [x, h + 0.1, z] });
+    if (level >= 3) { b.add(cyl(0.015, 0.015, 0.36, 4, true), ink, { p: [x, h + 0.55, z] });
+    b.add(box(0.26, 0.15, 0.016), flags[i], { p: [x + 0.135, h + 0.64, z], b: B.sway, v: [0, h + 0.35, 0] }); }
     b.add(box(0.09, 0.14, 0.02), ink, { p: [x, h * 0.62, z + 0.215] });
   });
+  if (level < 4) return b.build({ ao: 0.3, y0: 0, y1: 0.7, rig: true });
   // the capybara's paws and face: big blunt head, muzzle, ears, sleepy eyes
   for (const x of [-0.27, 0.27]) b.add(blob(0.17, 0.12, 0.3, S), lite, { p: [x, 0.24, 0.55] }).add(blob(0.2, 0.2, 0.3, S), sand, { p: [x * 2.05, 0.3, -0.05] });
   b.add(blob(0.35, 0.25, 0.3, { n: 3.3, w: 10, h: 7 }), lite, { p: [0, 1.19, 0.47] });
@@ -200,6 +202,25 @@ function castle() {
   for (let i = 0; i < 8; i++) b.add(blob(0.042, 0.032, 0.042, { w: 5, h: 3 }), [WHITE, 0xf29a86, 0xa9dbe0][i % 3], { p: [(i % 2 ? 1 : -1) * 1.035, 0.33, -0.66 + Math.floor(i / 2) * 0.38] });
   return b.build({ ao: 0.3, y0: 0, y1: 0.7, rig: true });
 }
+
+function castleSite() {
+  const b = new Builder();
+  b.add(rbox(2.18, 0.14, 2.18, 0.07), 0xd3a760, { p: [0, 0.07, 0] });
+  b.details();
+  // A little bucket and spade left on the edge of the building site.
+  b.add(cyl(0.16, 0.12, 0.25, 9), 0x49afa8, { p: [-0.79, 0.25, 0.72] });
+  b.add(torus(0.16, 0.025, 10, 4), 0xf7ddaa, { p: [-0.79, 0.38, 0.72], r: UP });
+  b.add(cyl(0.018, 0.018, 0.48, 5), 0x9b693e, { p: [0.76, 0.19, 0.65], r: [0.85, 0, -0.4] });
+  b.add(rbox(0.17, 0.035, 0.21, 0.025), 0xf07761, { p: [0.83, 0.13, 0.84], r: [0, 0.25, 0] });
+  return b.build({ ao: 0.3, y0: 0, y1: 0.7 });
+}
+function castleHeap() {
+  const b = new Builder();
+  b.add(blob(0.65, 0.32, 0.59, { n: 2.3, w: 12, h: 7 }), 0xe3b769, { p: [0, 0.17, -0.08] });
+  b.add(blob(0.28, 0.12, 0.25, { w: 9, h: 5 }), 0xf0cc85, { p: [-0.14, 0.35, -0.1] });
+  return b.build({ ao: 0.3, y0: 0, y1: 0.7 });
+}
+export const CASTLE_MODELS = { castleSite, castleHeap, castleWalls: () => castle(1), castleTowers: () => castle(2), castleFlags: () => castle(3) };
 
 export const THING_MODELS = { net: [net, true], chairs: [chairs, false], castle: [castle, true], truck: [truck, false] };
 export const MOVING_MODELS = { wheel, bay };
