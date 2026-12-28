@@ -1,5 +1,5 @@
 // Example views of S for building and testing the client without a server. Browser and Node.
-import { STATIONS, UNLOCKS, UPGRADES } from '../shared/config.js';
+import { PLACES, STATIONS, UNLOCKS, UPGRADES } from '../shared/config.js';
 const player = (id, name, color, x, z, carry = []) => ({ id, name, color, x, z, ry: 0, moving: false, carry, emote: null });
 const base = () => ({ time: 5, wallet: 12, earned: 12, unlocked: {}, pads: {}, upgrades: {}, players: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, done: false });
 export function early() {
@@ -28,5 +28,24 @@ export function late() {
       S.guests.push({ id: 'g' + i, kind: kinds[i % 7], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0, st: i % 5 === 4 ? 'happy' : 'wait', want: i % 5 === 4 ? null : { item: items[i % 4], qty: 1 + (i % 4), got: 0 }, mood: 1 - i / 12 }); }); }
   }
   S.guests.push({ id: 'gw', kind: 'frog', pool: 'poolA', seat: 1, x: 0, z: 9, ry: Math.PI, st: 'walk', want: null, mood: 1 });
+  return S;
+}
+// The beach with everything built that there is so far.
+export function beach() {
+  const S = { ...base(), place: 'summer', doneIn: ['spring'], trip: null, movers: {} }, { stations, unlocks, guests, menu } = PLACES.summer;
+  S.wallet = 940; S.earned = 4200; S.time = 900;
+  for (const id in unlocks) S.unlocked[id] = true;
+  S.players = { p1: player('p1', 'Ana', 'rose', 0, -2, ['coco', 'aguaCoco', 'picole', 'biscoito']), p2: player('p2', 'Leo', 'cocoa', -5, 6, ['coco', 'coco']) };
+  S.helpers = [['h1', 'cashier', 2, -4], ['h2', 'picker', -5, 1], ['h3', 'waiter', 0, -5]].map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, rest: false, carry: role === 'cashier' ? [] : ['coco', 'coco'] }));
+  let n = 0;
+  for (const id in stations) {
+    const s = stations[id];
+    if (s.type === 'source' || s.type === 'vendor') S.sources[id] = { n: s.max - 1, p: 0.5 };
+    if (s.type === 'vendor') S.movers[id] = { x: 1, z: s.z, ry: Math.PI / 2, moving: true };
+    if (s.type === 'machine') S.machines[id] = { in: 5, out: 4, p: 0.6 };
+    if (s.type === 'pool') { S.piles[id] = 60; s.seats.forEach(([dx, dz], seat) => { const i = n++;
+      S.guests.push({ id: 'g' + i, kind: guests[i % guests.length], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0, st: i % 5 === 4 ? 'happy' : 'wait', want: i % 5 === 4 ? null : { item: menu[i % menu.length], qty: 1 + (i % 3), got: 0 }, mood: 1 - i / 12 }); }); }
+  }
+  S.guests.push({ id: 'gw', kind: 'turtle', pool: 'tideA', seat: 1, x: 0, z: 9, ry: Math.PI, st: 'walk', want: null, mood: 1 });
   return S;
 }

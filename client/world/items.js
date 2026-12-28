@@ -39,6 +39,7 @@ const make = {
     b.add(rbox(0.05, 0.24, 0.02, 0.008), 0xe0a052, { p: [0.12, 0.44, -0.02], r: [0, 0, -0.4] });
   },
 };
+export const ITEM_MODELS = Object.keys(make);
 export const itemGeometry = (id) => { const b = new Builder(); make[id](b); return b.build({ ao: 0.12, y0: 0, y1: 0.2 }); };
 export function coinGeometry() {
   const b = new Builder();

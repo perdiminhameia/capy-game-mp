@@ -8,7 +8,7 @@ import { makeLook, waterMaterial, steamMaterial } from './world/shading.js';
 import { capybara, guest, helper, towel, tray, COLOR_HEX, GUEST_TOP, HELPER_TOP, ROLE_KIND } from './world/animals.js';
 import { CLOTHES } from '/shared/wardrobe.js';
 import { clothesGeometry, HAT_TOP, BARE_TOP, DUCKS } from './world/clothes.js';
-import { itemGeometry, coinGeometry, PILE, pileCount } from './world/items.js';
+import { ITEM_MODELS, itemGeometry, coinGeometry, PILE, pileCount } from './world/items.js';
 import { STATION_MODELS, SLOTS, modelOf, inSlot, outSlot, waterGeometry, WATER_Y } from './world/stations.js';
 import { Garden } from './world/garden.js';
 import { Atlas, Sprites, PAD_ICON, UPRIGHT } from './world/sprites.js';
@@ -59,7 +59,7 @@ export class World {
     this.clothes = {}; for (const id in CLOTHES) this.clothes[id] = add('wear ' + id, clothesGeometry(id), id === 'ducks' ? 24 : 8, { rig: true, cast: CLOTHES[id].slot === 'hat' && id !== 'ducks' });
     for (const k of GUEST_KINDS) add(k, guest(k), 32, { rig: true }).casters = 0;
     for (const k of Object.values(ROLE_KIND)) add(k, helper(k), 8, { rig: true });
-    for (const id in ITEMS) add(id, itemGeometry(id), 200, { cast: false });
+    for (const id of ITEM_MODELS) add(id, itemGeometry(id), 200, { cast: false });
     add('coin', coinGeometry(), 420, { cast: false }); add('towel', towel(), 40, { cast: false }); add('tray', tray(), 16);
     for (const id in STATION_MODELS) { const [make, rig] = STATION_MODELS[id]; add(id, make(), 4, { rig }); }
     add('gold', capybara({ gold: true }), 1, { rig: true });

@@ -1,6 +1,8 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-export const PROTOCOL = 5;                    // raise it when pages opened before an update must reload
+import { SUMMER, SUMMER_ITEMS } from './summer.js';
+
+export const PROTOCOL = 6;                    // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;
@@ -23,6 +25,7 @@ export const ITEMS = {
   onsenEgg:  { name: 'Ovo cozido',  price: 16 },
   melon:     { name: 'Melão',      price: 0 },
   melonIce:  { name: 'Sorvete de melão',  price: 30 },
+  ...SUMMER_ITEMS,
 };
 
 // Everything that stands in the world. `unlock` names the UNLOCKS entry that brings it (absent: from the start).
@@ -87,15 +90,30 @@ export const UPGRADES = {
 export const walkSpeed = (lvl) => PACE * (4.1 + 0.8 * lvl);
 export const capacity = (lvl) => 4 + 2 * lvl;
 
+// The places a room can be in, one after the other; each is a game of its own with its own coins. What stands above is spring's.
+// Station and unlock ids differ between the places, except `compost` and the six upgrades.
+export const PLACES = {
+  spring: {
+    name: 'Primavera', level: 'Fácil', about: 'Uma fonte termal com suco, ovos e sorvete', after: null,
+    world: WORLD, gate: GATE, spawn: SPAWN, stations: STATIONS, unlocks: UNLOCKS, upgrades: UPGRADES,
+    menu: ['orange', 'juice', 'onsenEgg', 'melonIce'], first: 'orange', many: { 3: 'eggs', 4: 'melons' }, ending: 'statue',
+    guests: GUEST_KINDS, helpers: { cashier: 'otter', picker: 'monkey', waiter: 'tanuki' },
+  },
+  summer: SUMMER,
+};
+// A state without a place is spring's.
+export const placeOf = (S) => (typeof S?.place === 'string' && Object.hasOwn(PLACES, S.place) ? PLACES[S.place] : PLACES.spring);
+export const TRIP_SECONDS = 8;                // from choosing another place to leaving; anybody may say no meanwhile
+
 const up = (S, id) => S.upgrades[id] || 0;
-export const isOpen = (S, stationId) => { const u = STATIONS[stationId].unlock; return !u || !!S.unlocked[u]; };
-export const padVisible = (S, id) => !S.unlocked[id] && UNLOCKS[id].after.every((a) => S.unlocked[a]);
+export const isOpen = (S, stationId) => { const u = placeOf(S).stations[stationId].unlock; return !u || !!S.unlocked[u]; };
+export const padVisible = (S, id) => !S.unlocked[id] && placeOf(S).unlocks[id].after.every((a) => S.unlocked[a]);
 export const playerSpeed = (S) => walkSpeed(up(S, 'shoes'));
 export const playerCapacity = (S) => capacity(up(S, 'basket'));
 // Hands full, and neither a guest nor a machine takes any of it right now.
 export const handsStuck = (S, p) => p.carry.length >= playerCapacity(S)
   && !S.guests.some((g) => g.st === 'wait' && g.want && p.carry.includes(g.want.item))
-  && !Object.keys(S.machines).some((id) => S.machines[id].in < STATIONS[id].maxIn && p.carry.includes(STATIONS[id].from));
+  && !Object.keys(S.machines).some((id) => S.machines[id].in < placeOf(S).stations[id].maxIn && p.carry.includes(placeOf(S).stations[id].from));
 
 // Per-level production and service effects (+ means additive to the base multiplier).
 export const SOIL_RATE_PER_LEVEL = 0.55;

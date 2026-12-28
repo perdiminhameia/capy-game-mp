@@ -10,6 +10,23 @@ pool → walk over them → stand on pads to unlock → helpers take over chores
 celebration, then endless play). Target: about 30 minutes for one attentive player, with something new every 1–2 min.
 `PACE` in `shared/config.js` sets how fast everything goes at once (walking, guests and their patience, helpers, growing, machines, handing over).
 
+## Places
+A room is in one of the `PLACES` (`shared/config.js`): spring, the garden above, and summer, the beach (`shared/summer.js`). Each is a game of
+its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs, payments and shells belong to the room and travel along.
+- A place opens for a room when the one named by its `after` was finished there (its `ending` is unlocked). Everybody in the room may play there.
+- Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
+  (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
+  `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still.
+- `S.place` is the id of the place (missing: spring), `S.doneIn` the ids of the places finished in this room, `S.trip` null or `{to, by: pid, left}`
+  (seconds left). `move`, `buy` and `drop` name the place they are meant for (`in`); others are ignored: they were on their way during the journey.
+- Saves: the fields of `serialize()` stay spring's, wherever the room is, so old versions and tools read them as ever; `place` says where the room is and
+  `places: {summer: {…the same fields…}}` holds the others. Old saves have neither. Something unusable in `places` is only that place's loss, never spring's.
+- Coins earned while nobody played are those of the place the room is in.
+- New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
+  is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it.
+- `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like.
+- A picker brings what grows (a `source`'s item) to machines; what machines or the vendor hand out stays the players' work, except serving.
+
 ## Stack
 Plain ES modules, no build step, no package manager. Node: `.runtime/node` (not on PATH). `three` is vendored at
 `client/vendor/three.min.js`, addons in `client/vendor/addons/` (RoundedBoxGeometry.js, BufferGeometryUtils.js), and
@@ -74,7 +91,7 @@ Rules
   products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 10, 18, 25, 32 s
   while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
   playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
-Events (each has `e`, and `x,z` where it happens):
+Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}`; and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
@@ -150,7 +167,8 @@ The simulation steps at 24 Hz and pauses while nobody is connected.
 ## `client/world.js` (task 3D)
 ```
 class World {
-  constructor(canvas)                 // creates the renderer; throws if WebGL2 is missing
+  constructor(canvas, place = 'spring') // creates the renderer; throws if WebGL2 is missing
+  setPlace(place)                     // another of the PLACES: rebuilds everything drawn, keeps the renderer; then reset()
   setLocal(pid)                       // whom the camera follows
   resize(cssWidth, cssHeight, dpr)
   render(V, dt)                       // V: a view of S, already interpolated, the local player already predicted
