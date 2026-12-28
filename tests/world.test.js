@@ -186,8 +186,10 @@ test('both early and busy beaches stay within the budget, including shadows and 
   const { page, errors } = await open('webkit', 'view=beach&run=0');
   const worst = await page.evaluate(() => {
     const place = PLACES.summer, out = {};
-    for (const view of ['beach', 'beach-early']) {
-      V = views[view](); const w = (out[view] = { calls: 0, triangles: 0 });
+    for (const view of ['beach', 'beach-early', 'beach-late', 'beach-half', 'beach-sun', 'beach-away']) {
+      V = views[view](); V.players.p1.color = 'caramel'; const w = (out[view] = { calls: 0, triangles: 0 });
+      // everything built with every tray full is the heaviest there is
+      if (view === 'beach-late') for (const id in V.machines) V.machines[id] = { in: 10, out: 8, p: 0.6 };
       for (const [cw, ch] of [[390, 844], [844, 390], [1280, 720]]) {
         world.resize(cw, ch, 1); const b = place.world;
         for (let i = 0; i <= 6; i++) for (let j = 0; j <= 8; j++) {
@@ -218,6 +220,85 @@ test('20 journeys keep one renderer and release the old place’s geometries and
   });
   assert.deepEqual(errors, []); assert.ok(r.same); assert.equal(r.atlasFreed, 20); assert.equal(r.waterFreed, 20); assert.equal(r.detached, 20);
   for (let i = 0; i < r.result.length; i++) assert.deepEqual(r.result[i], i % 2 ? r.initial : r.result[0], `journey ${i + 1}`); await page.close();
+});
+
+test('the beach’s second half: every station, seated guests, the net, the truck and its bay', async () => {
+  const { page, errors } = await open('webkit', 'view=beach-late&run=0');
+  const r = await page.evaluate(() => {
+    const B = () => world.batches, sprite = (layer, name) => { const u = world.atlas.at[name].uv; let n = 0; for (let i = 0; i < layer.n; i++) if (layer.d[i * 17 + 7] === u[0] && layer.d[i * 17 + 8] === u[1]) n++; return n; };
+    const look = (x, z) => { V.players.p1.x = x; V.players.p1.z = z; world.reset(); step(1 / 30); step(1 / 30); }, out = {};
+    out.icons = Object.entries(world.padIcons).filter(([, icon]) => icon === 'spark' || !world.atlas.at[icon]).map(([id]) => id); out.acai = world.padIcons.acai;
+    look(2, 3); out.kitchen = ['acaiBar', 'toppings', 'grill', 'fryer'].map((k) => B()[k].n);
+    look(5, -9); out.chairs = B().chairs.n; out.water = world.water.count; out.parasols = world.life.shades.filter((p) => p.mesh.visible).length;
+    const seated = [...world.guests].filter(([id]) => V.guests.find((g) => g.id === id).pool.startsWith('chairs')).map(([, a]) => [a.chair, a.wet, a.y]);
+    out.seated = seated.length; out.sat = seated.every(([chair, wet, y]) => chair && wet === 1 && y > -0.05 && y < 0.2);
+    const sits = []; for (const k of PLACES.summer.guests) { const b = B()[k]; for (let i = 0; i < b.n; i++) if (b.a[i * 4 + 1] === -1) sits.push(k); } out.legs = sits.length;
+    look(3, 10); out.castle = B().castle.n; look(2.7, -12.5); out.breading = B().breading.n; look(6.8, 6); out.skewer = B().skewer.n;
+    // at the fence: the truck, its wheels, all the pieces and their count
+    V.machines.skewer.in = 0; V.players.p1.carry = []; look(6.2, 12.15); out.truck = [B().truck.n, world.life.wheels.n, B().queijo.n, world.life.bays.n]; const on = world.screenOf(6.2, 1, 14.4); out.seen = on.visible && on.y < 844 - 90;
+    V.sources.truck.n = 3; step(1 / 30); out.fewer = out.truck[2] - B().queijo.n;
+    world.events([sample().honk], V); step(1 / 30); out.honk = sprite(world.overlay, 'honk'); for (let i = 0; i < 90; i++) step(1 / 30); out.quiet = sprite(world.overlay, 'honk');
+    // wheels turn one way coming and the other way reversing; away, only the painted place is left
+    let spin = world.life.spin; V.movers.truck = { x: 8, z: 14.4, ry: -Math.PI / 2, moving: true, here: false }; step(1 / 30); spin = world.life.spin; V.movers.truck.x = 7.8; step(1 / 30); out.coming = world.life.spin - spin; spin = world.life.spin; V.movers.truck.x = 8; step(1 / 30); out.going = world.life.spin - spin;
+    V = views['beach-away'](); V.machines.skewer.in = 0; V.players.p1.carry = []; look(6.2, 12.15); out.away = [B().truck.n, world.life.wheels.n, B().queijo.n, world.life.bays.n];
+    // the net: standing still beside it hauls it
+    V = views['beach-late'](); look(5.6, -18.7); const net = world.places.net; V.players.p1.moving = false; for (let i = 0; i < 30; i++) step(1 / 30); out.hauled = net.work; out.shrimps = B().camaraoCru.n; V.players.p1.moving = true; for (let i = 0; i < 40; i++) step(1 / 30); out.rest = net.work;
+    let f = world.flights.next; world.events([{ e: 'pick', pid: 'p1', item: 'camaraoCru', src: 'net', x: 5.6, z: -18.7 }, { e: 'pick', pid: 'p1', item: 'queijo', src: 'truck', x: 6, z: 12 }, { e: 'pick', pid: 'p1', item: 'tigela', src: 'acaiBar', x: 2, z: 4 }], V); out.flights = world.flights.next - f;
+    // the first half only: nothing of the second is there
+    V = views['beach-half'](); look(3, 8); out.half = ['acaiBar', 'truck', 'castle', 'grill'].map((k) => B()[k].n).concat(world.life.bays.n, world.life.shades.filter((p) => p.mesh.visible).length);
+    // views without shades or movers, and ids nobody knows
+    V = views['beach-late'](); delete V.shades; delete V.movers; look(5, -9); look(6, 12); V.shades = { constructor: { x: 1 }, chairsA: null, chairsB: { x: NaN } }; V.movers = { truck: null, nowhere: { x: 0, z: 0 } }; world.events([{ e: 'honk' }, { e: 'pick', pid: 'p1', item: 'queijo', src: 'truck' }], V); step(1 / 30);
+    return out;
+  });
+  assert.deepEqual(errors, []); assert.deepEqual(r.icons, []); assert.equal(r.acai, 'acaiBar'); assert.deepEqual(r.kitchen, [1, 1, 1, 1]); assert.deepEqual([r.breading, r.skewer, r.castle], [1, 1, 1]);
+  assert.equal(r.chairs, 2); assert.equal(r.water, 3, 'no water under the chairs'); assert.equal(r.parasols, 2); assert.ok(r.seated === 6 && r.sat && r.legs === 6, JSON.stringify(r));
+  assert.deepEqual(r.truck, [1, 4, 11, 1]); assert.ok(r.seen, 'the truck is in the picture from the fence'); assert.equal(r.fewer, 8); assert.equal(r.honk, 1); assert.equal(r.quiet, 0);
+  assert.ok(r.coming > 0 && r.going < 0, 'wheels ' + r.coming + ' ' + r.going); assert.deepEqual(r.away, [0, 0, 0, 1]);
+  assert.ok(r.hauled > 0.9 && r.rest < 0.1 && r.shrimps >= 7, JSON.stringify(r)); assert.equal(r.flights, 3); assert.deepEqual(r.half, [0, 0, 0, 0, 0, 0]); await page.close();
+});
+
+test('shade: the parasol glides, one mark and a sun per guest tell, and the pushers raise their arms', async () => {
+  const { page, errors } = await open('webkit', 'view=beach-sun&run=0');
+  const r = await page.evaluate(() => {
+    const sprite = (layer, name) => { const u = world.atlas.at[name].uv; let n = 0; for (let i = 0; i < layer.n; i++) if (layer.d[i * 17 + 7] === u[0] && layer.d[i * 17 + 8] === u[1]) n++; return n; }, out = {};
+    V.players.p1.x = 5.6; V.players.p1.z = -9.1; V.piles = {}; world.reset(); for (let i = 0; i < 20; i++) step(1 / 30);
+    const p = world.life.byPool.chairsA; out.bad = [sprite(world.onGround, 'shadeMark'), sprite(world.onGround, 'shadeOk'), sprite(world.overlay, 'sun'), p.mesh.material.opacity];
+    out.waiting = V.guests.filter((g) => g.pool.startsWith('chairs') && g.st === 'wait').length;
+    out.push = world.players.get('p1').push;
+    // a new snapshot moves the parasol: it is drawn on the way there, then there
+    const from = p.mesh.position.x; V.shades.chairsA.x += 0.5; step(1 / 60); out.glide = p.mesh.position.x - from; for (let i = 0; i < 40; i++) step(1 / 30); out.there = p.mesh.position.x - from;
+    // coins of the chairs behind are drawn over the canopy that hangs before them, which stays solid
+    V.players.p1.x = 5; V.players.p1.z = -4.5; V.helpers = []; V.shades.chairsA = { x: 1, mark: 1, ok: true }; for (let i = 0; i < 30; i++) step(1 / 30); out.clear = [p.mesh.material.opacity, sprite(world.overlay, 'coin')]; V.piles.chairsB = 40; step(1 / 30); out.over = [p.mesh.material.opacity, sprite(world.overlay, 'coin')];
+    V.shades.chairsB = { x: 0, mark: 0, ok: true }; step(1 / 30); out.good = [sprite(world.onGround, 'shadeMark'), sprite(world.onGround, 'shadeOk'), sprite(world.overlay, 'sun')];
+    // the jaguar at the foot pushes with raised arms; elsewhere it walks as anybody does
+    V = views['beach-late'](); V.players.p1.x = 4; V.players.p1.z = -9; world.reset(); const shader = () => V.helpers.find((q) => q.role === 'shader'), id = shader().id;
+    Object.assign(shader(), { x: 6.8 + V.shades.chairsA.x, z: -9.05 }); step(1 / 30); out.jaguar = world.helpers.get(id).push;
+    Object.assign(shader(), { x: 3, z: -6 }); for (let i = 0; i < 30; i++) step(1 / 30); out.walking = world.helpers.get(id).push; return out;
+  });
+  assert.deepEqual(errors, []); assert.deepEqual(r.bad.slice(0, 3), [2, 0, r.waiting]); assert.ok(r.push > 0.9, 'the player pushes ' + r.push); assert.ok(r.glide > 0.02 && r.glide < 0.4 && r.there > 0.48, JSON.stringify(r));
+  assert.ok(r.clear[0] > 0.95 && r.over[0] > 0.95 && r.over[1] - r.clear[1] === 4, JSON.stringify(r)); assert.deepEqual(r.good, [0, 2, 0]); assert.ok(r.jaguar > 0.9 && r.walking < 0.1, JSON.stringify(r)); await page.close();
+});
+
+test('the castle goes up, the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {
+  const { page, errors } = await open('webkit', 'view=beach-late&run=0');
+  const r = await page.evaluate(() => {
+    const light = () => [world.scene.background.getHex(), world.sun.color.getHex(), world.sun.intensity, world.skyLight.color.getHex(), world.skyLight.groundColor.getHex(), world.skyLight.intensity, world.look.dusk.value, world.sunDir.y], run = (s) => { for (let i = 0; i < s * 30; i++) step(1 / 30); }, out = {};
+    V.players.p1.x = -1; V.players.p1.z = 8; V.done = false; delete V.unlocked.castle; world.reset(); step(1 / 30); out.none = world.batches.castle.n;
+    V.unlocked.castle = true; run(0.5); const height = () => world.batches.castle.m[5]; out.low = height(); run(3); out.high = height();
+    out.day = light(); const z = world.at.z; V.done = true; world.events([sample().done], V); run(6);
+    out.eve = light(); out.bursts = world.life.fireworks.count; out.looked = z - world.at.z;
+    V.players.p1.moving = true; run(2); out.back = Math.abs(world.at.z - z); V.players.p1.moving = false; run(2); out.stays = Math.abs(world.at.z - z);
+    run(22); out.after = light(); const n = world.life.fireworks.count; run(40); out.later = world.life.fireworks.count - n;
+    // cut short: by a new welcome, and by a journey
+    world.events([sample().done], V); run(4); world.reset(); step(1 / 30); out.reset = light();
+    world.events([sample().done], V); step(1 / 30); run(4); world.setPlace('spring'); V = views.late(); step(1 / 30); out.spring = light();
+    V = views.late(); world.events([sample().done], V); run(1); out.party = world.party; out.springDone = light(); return out;
+  });
+  assert.deepEqual(errors, []); assert.equal(r.none, 0); assert.ok(r.low < r.high * 0.6 && Math.abs(r.high - 1) < 0.01, `castle ${r.low} ${r.high}`);
+  assert.ok(r.eve[6] > 0.99 && r.eve[7] < r.day[7] - 0.2 && r.eve[0] !== r.day[0], JSON.stringify(r.eve)); assert.ok(r.bursts >= 3, 'bursts ' + r.bursts);
+  assert.ok(r.looked > 8, 'the camera looks to the sea ' + r.looked); assert.ok(r.back < 0.2 && r.stays < 0.2, 'whoever walks on keeps the camera ' + r.back + ' ' + r.stays);
+  assert.deepEqual(r.after, r.day); assert.ok(r.later >= 1); assert.deepEqual(r.reset, r.day);
+  assert.deepEqual(r.spring.slice(1, 4), [0xffe9cb, 2.45, 0xfdf6ee]); assert.equal(r.spring[6], 0); assert.deepEqual(r.springDone, r.spring); assert.ok(r.party > 4, 'spring keeps its celebration'); await page.close();
 });
 
 test('the counts on the machines show whole circles, in every place', async () => {

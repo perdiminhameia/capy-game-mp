@@ -73,17 +73,44 @@ const PAINT = {
 };
 export const PAD_ICON = (id) => ({ tree: 'tree', pool: 'pool', juicer: 'press', otter: 'otter', eggs: 'hen', monkey: 'monkey', tanuki: 'tanuki', coop: 'hen', melons: 'melonIce', melon: 'melon', statue: 'statue' }[id.startsWith('pool') ? 'pool' : id.replace(/\d+$/, '')] || 'spark');
 
+// The beach's own signs: the parasol's mark, the sun that bothers, the truck's notes.
+const sunAt = (g, x, y, r, rays = 8) => {
+  g.lineCap = 'round';
+  for (const [w, c] of [[r * 0.5, INK], [r * 0.26, '#ffb21f']]) { g.lineWidth = w; g.strokeStyle = c; for (let i = 0; i < rays; i++) { const a = (i * TAU) / rays; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 1.3, y + Math.sin(a) * r * 1.3); g.lineTo(x + Math.cos(a) * r * 1.68, y + Math.sin(a) * r * 1.68); g.stroke(); } }
+  oval(g, x, y, r, r, '#ffd83d', r * 0.2);
+};
+const disc = (g, fill, ring) => { oval(g, 64, 64, 60, 60, fill, 0); g.setLineDash([20, 12]); oval(g, 64, 64, 54, 54, null, 0); g.lineWidth = 11; g.strokeStyle = ring; g.stroke(); g.setLineDash([]); };
+const BEACH_SIGNS = {
+  sun(g) { sunAt(g, 64, 64, 33); face(g, 64, 62, 0.75); g.beginPath(); g.moveTo(52, 82); g.quadraticCurveTo(64, 74, 76, 82); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); },
+  // a parasol with arrows to both sides: push it here
+  shadeMark(g) {
+    disc(g, 'rgba(255,214,70,.75)', '#f2721c');
+    g.lineWidth = 9; g.strokeStyle = INK; g.beginPath(); g.moveTo(64, 52); g.lineTo(64, 98); g.stroke();
+    g.beginPath(); g.moveTo(32, 62); g.bezierCurveTo(34, 16, 94, 16, 96, 62); g.quadraticCurveTo(85, 52, 75, 62); g.quadraticCurveTo(64, 52, 53, 62); g.quadraticCurveTo(43, 52, 32, 62); pen(g, '#f2604a', 7);
+    for (const k of [-1, 1]) poly(g, [[64 + k * 14, 76], [64 + k * 29, 76], [64 + k * 29, 68], [64 + k * 46, 83], [64 + k * 29, 98], [64 + k * 29, 90], [64 + k * 14, 90]], '#fffdf2', 5);
+  },
+  shadeOk(g) { disc(g, 'rgba(120,214,100,.7)', '#2f8f45'); g.lineCap = g.lineJoin = 'round'; for (const [w, c] of [[28, INK], [16, '#fffdf2']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(36, 66); g.lineTo(56, 86); g.lineTo(94, 46); g.stroke(); } },
+  // the parasol's shadow, scalloped like its rim; white, tinted when drawn
+  shadeDisc(g) {
+    const q = g.createRadialGradient(64, 64, 34, 64, 64, 62); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.8, 'rgba(255,255,255,.95)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+    g.beginPath(); for (let i = 0; i <= 96; i++) { const a = (i / 96) * TAU, r = 57 + 5 * Math.abs(Math.sin(a * 6)); g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fillStyle = q; g.fill();
+  },
+  note(g) { g.lineCap = 'round'; g.lineWidth = 12; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(54, 92); g.lineTo(54, 30); g.lineTo(98, 18); g.lineTo(98, 80); g.stroke(); g.lineWidth = 18; g.beginPath(); g.moveTo(54, 38); g.lineTo(98, 27); g.stroke(); oval(g, 40, 94, 19, 15, '#fff', 0, -0.35); oval(g, 84, 82, 19, 15, '#fff', 0, -0.35); },
+};
+
 const TOOLS = { pen, oval, poly, box, shine, heart, face, INK };
 const SPRING_PAINT = new Set(['orange', 'juice', 'egg', 'onsenEgg', 'melon', 'melonIce', 'pool', 'tree', 'press', 'hen', 'ice', 'statue', 'otter', 'monkey', 'tanuki']);
 
 export class Atlas {
   constructor(unlocks = PLACES.spring.unlocks, beach = false) {
-    const c = document.createElement('canvas'); c.width = SIZE; c.height = this.height = beach ? 1152 : SIZE; this.g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = SIZE; this.g = c.getContext('2d');
+    c.height = this.height = beach ? 1536 : SIZE;   // the beach's pictures and names fill 1408, and fonts differ between phones
     this.at = {}; this.x = this.y = this.row = 0; this.glyphs = {};
     for (const k in PAINT) if (k !== 'ice' && !(beach && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
     if (beach) {
       for (const k in BEACH_PAINT) this.icon(k, BEACH_PAINT[k]);
-      this.speech('vendorCall', 'Olha o biscoito!');
+      for (const k in BEACH_SIGNS) this.icon(k, BEACH_SIGNS[k]);
+      this.speech('vendorCall', 'Olha o biscoito!'); this.speech('honk', 'Fom fom!');
     }
     // the bubble: white disc with a tail, and a pale track for the mood ring
     for (const kind of ['bubble', 'say']) this.paint(kind, 132, 152, (g) => {
@@ -156,12 +183,12 @@ export class Sprites {
           ${ground ? 'if (iFx.y < 50.) m = viewMatrix * vec4(iPos + vec3(q.x, 0., -q.y), 1.);' : ''}
           gl_Position = projectionMatrix * m; vC = position.xy + .5; vUv = iUv.xy + vC * iUv.zw; vCol = iCol; vFx = iFx.x;
         }`,
-      // fx 1..2: a clock-like ring filled to fx - 1; fx 3..4: filled from the bottom to fx - 3
+      // fx 1..2: a clock-like ring filled to fx - 1; fx 3..4: filled from the bottom to fx - 3; fx below 0: adds light
       fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec2 vC; varying vec4 vCol; varying float vFx;
         void main() {
           vec4 t = texture2D(map, vUv); float a = vCol.a;
           if (vFx > 2.5) a *= step(vC.y, vFx - 3.); else if (vFx > .5) { vec2 p = vC - .5; a *= step(atan(p.x, p.y) / 6.28319 + (p.x < 0. ? 1. : 0.), vFx - 1.); }
-          t *= a; if (t.a < .004) discard; gl_FragColor = vec4(t.rgb * vCol.rgb, t.a);
+          t *= a; if (t.a < .004) discard; gl_FragColor = vec4(t.rgb * vCol.rgb, vFx < -.5 ? t.a * .15 : t.a);
         }`,
     });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = ground ? 1 : 10; this.range = { start: 0, count: 0 }; scene.add(this.mesh);

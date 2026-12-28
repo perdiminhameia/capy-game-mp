@@ -10,7 +10,8 @@ mat3 rigZ(float a) { float s = sin(a), c = cos(a); return mat3(c, s, 0., -s, c, 
 void rig(inout vec3 p, inout vec3 n) {
   float b = aRig.x; if (b < .5) return;
   vec3 v = aRig.yzw; mat3 R; float s = sin(iAnim.x);
-  if (b < 2.5) R = rigX((b < 1.5 ? s : -s) * .75 * iAnim.y);
+  // a negative walk is sitting: both legs stretched forward, by that much
+  if (b < 2.5) R = rigX(iAnim.y < 0. ? iAnim.y * 1.45 : (b < 1.5 ? s : -s) * .75 * iAnim.y);
   else if (b < 4.5) { float d = b < 3.5 ? 1. : -1.; R = rigX(mix(-d * s * .6 * iAnim.y, -2.75, iAnim.z)) * rigZ(d * .12 * (1. - iAnim.z)); }
   else if (b > 15.5) {
     vec2 span = p.xz - v.xz;
@@ -60,7 +61,8 @@ export function makeLook() {
       .replace('#include <begin_vertex>', 'vec3 transformed = position; vec3 rigN = vec3(0., 1., 0.); rig(transformed, rigN);');
   };
   riggedDepth.customProgramCacheKey = () => 'riggedDepth';
-  return { time, plain: lit(false), rigged: lit(true), riggedDepth };
+  // dusk: 0 by day, 1 at sunset, for the water that paints its own light
+  return { time, dusk: { value: 0 }, plain: lit(false), rigged: lit(true), riggedDepth };
 }
 
 const colors = `#include <colorspace_fragment>`;
