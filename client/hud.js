@@ -1,18 +1,29 @@
 import { PLACES, TRIP_SECONDS, isOpen, handsStuck, playerCapacity, placeOf } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
-import { JOBS } from '/shared/wardrobe.js';
+import { CLOTHES, JOBS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
 import { canTravel, placeId, placeWithArticle } from './rooms.js';
 const $ = id => document.getElementById(id);
 const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
+const NOTE_TIME = 5000, NOTE_GAP = 1500;   // ms a hint about something new stays, and at least until the next one
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const guides = {
-  spring: ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
-  summer: ['Arraste o dedo para andar', 'Pegue cocos no coqueiro', 'Abra os cocos no balcão. Espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
+  spring: ['Arraste o dedo para andar', 'Pare na árvore para pegar laranjas', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
+  summer: ['Arraste o dedo para andar', 'Pare no coqueiro para pegar cocos', 'Pare no balcão e espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
 };
+// Said once per phone when the thing is there, by what it looks like: a station's model, or the animal that helps.
 const notes = {
   vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
+  acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
+  chairs: 'Fique atrás das cadeiras para empurrar o guarda-sol até a marca',
+  truck: 'O caminhão espera até o último queijo. Espete, asse e sirva!',
+  net: 'Pare no fim do píer: a rede de camarão enche mais rápido',
+  jaguar: 'A onça chegou! Ela ajuda a empurrar o guarda-sol',
+};
+const endings = {
+  spring: { title: 'Que lugar maravilhoso!', text: 'Vocês criaram algo muito especial.' },
+  summer: { title: 'Que praia linda!', text: 'O castelo de areia ficou pronto. Olhem os fogos!' },
 };
 
 export class HUD {
@@ -26,6 +37,10 @@ export class HUD {
     this.names = new Map();
     this.upgradeRows = new Map();
     this.roomId = 'first';
+    this.notes = [];
+    this.note = null;         // the hint on screen now
+    this.noteAfter = 0;
+    this.onParty = () => {};  // the beach's ending wants the sky free
     $('room').innerHTML = icon('room');
     const setMute = () => {
       $('mute').innerHTML = icon(audio.muted ? 'mute' : 'sound');
@@ -72,7 +87,16 @@ export class HUD {
     this.targets = starter ? [null, raw, starter, pool, pool?.pile, unlocks[pad]?.pad] : [null, raw, pool, pool?.pile, unlocks[pad]?.pad];
     this.starter = starter;
     this.firstPad = pad;
-    this.notes = id === 'summer' ? Object.entries(stations).filter(([, station]) => notes[station.model]).map(([stationId, station]) => ({ stationId, message: notes[station.model], key: `guideNote:${id}:${stationId}` })).filter(note => localStorage.getItem(note.key) !== '1') : [];
+    // A truck that is still on its way is not there yet.
+    const things = [
+      ...Object.entries(stations).map(([stationId, s]) => [s.model, S => isOpen(S, stationId) && S.movers?.[stationId]?.here !== false]),
+      ...Object.entries(unlocks).filter(([, u]) => u.helper).map(([unlockId, u]) => [this.config.helpers[u.helper], S => !!S.unlocked[unlockId]]),
+    ];
+    this.note = null;
+    this.notes = Object.entries(notes).flatMap(([look, message]) => {
+      const there = things.filter(([thing]) => thing === look).map(([, check]) => check), key = `guideNote:${id}:${look}`;
+      return there.length && localStorage.getItem(key) !== '1' ? [{ key, message, ready: S => there.some(check => check(S)) }] : [];
+    });
     this.guideKey = id === 'spring' ? 'guideDone' : `guideDone:${id}`;
     this.guideDone = !guides[id] || localStorage.getItem(this.guideKey) === '1';
     this.guideInitialized = false;
@@ -140,11 +164,21 @@ export class HUD {
     clearTimeout(this.popTimer);
     this.popTimer = setTimeout(() => { pop.hidden = true; $('closet').classList.remove('news'); }, news ? 7000 : 2600);
   }
-  toast(message, travel = false) {
+  toast(message, travel = false, time = 3500) {
+    if (this.note?.message !== message) this.note = null; // a hint that was cut short comes again
     text('toast', message);
     $('toast').classList.toggle('travel-message', travel);
     clearTimeout(this.toastTimer);
-    if (message) this.toastTimer = setTimeout(() => this.toast(''), 3500);
+    if (message) this.toastTimer = setTimeout(() => {
+      // Only a hint that was there to read counts as told.
+      if (this.note && !document.hidden) {
+        localStorage.setItem(this.note.key, '1');
+        this.notes = this.notes.filter(note => note !== this.note);
+        this.noteAfter = performance.now() + NOTE_GAP;
+      }
+      this.note = null;
+      this.toast('');
+    }, time);
   }
   showTrip(S, asker, waiting) {
     const trip = S?.trip, place = trip && Object.hasOwn(PLACES, trip.to) ? trip.to : null;
@@ -165,16 +199,7 @@ export class HUD {
         if (event.e === 'serve') this.progress.served = true;
         if (event.e === 'collect') this.progress.collected = true;
       }
-      if (event.e === 'done' && unlocks[ending]) {
-        const key = this.place !== 'spring' ? `celebratedPlace:${this.place}:${this.roomId}` : this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
-        if (localStorage.getItem(key) !== '1') {
-          localStorage.setItem(key, '1');
-          $('celebrationPrize').hidden = this.place !== 'spring';
-          $('goBeach').hidden = this.place !== 'spring' || !canTravel(S, 'summer');
-          $('celebration').hidden = false;
-          $('keep').focus({ preventScroll: true });
-        }
-      }
+      if (event.e === 'done' && unlocks[ending]) this.celebrate(S);
       const message = {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
@@ -183,6 +208,30 @@ export class HUD {
       }[event.e];
       if (message && !$('toast').classList.contains('travel-message')) this.toast(message);
     }
+  }
+  // Once per phone for each room and place.
+  celebrate(S) {
+    const key = this.place !== 'spring' ? `celebratedPlace:${this.place}:${this.roomId}` : this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
+    if (localStorage.getItem(key) === '1') return;
+    localStorage.setItem(key, '1');
+    const { prize } = this.config, party = this.place !== 'spring';
+    text('celebrationTitle', endings[this.place].title);
+    text('celebrationText', endings[this.place].text);
+    $('celebrationPrize').hidden = !prize;
+    if (prize) {
+      $('celebrationHat').src = `/art/clothes/${prize}.png`;
+      text('celebrationPrizeText', `Vocês ganharam o ${CLOTHES[prize].name}! Está no guarda-roupa.`);
+    }
+    $('goBeach').hidden = this.place !== 'spring' || !canTravel(S, 'summer');
+    $('goSpring').hidden = this.place !== 'summer';
+    // At the beach the sunset and the fireworks are the party: a small card below them, and nothing else in the way.
+    $('celebration').classList.toggle('party', party);
+    if (party) {
+      for (const id of ['sheet', 'roomSheet', 'emotes']) $(id).hidden = true;
+      this.onParty();
+    }
+    $('celebration').hidden = false;
+    $('keep').focus({ preventScroll: true });
   }
   update(S, pid, world, dt, moved) {
     const player = S.players[pid];
@@ -223,8 +272,8 @@ export class HUD {
     $('upgrades').classList.toggle('ready', affordable);
     this.affordable = affordable;
     this.updateCompost(S, player, world, dt);
-    this.updateGuide(S, player, world, moved);
     this.updateNotes(S);
+    this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
   }
   // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
@@ -268,7 +317,7 @@ export class HUD {
       }
     }
     const beach = this.place === 'spring' && !this.beachSeen && canTravel(S, 'summer') && $('celebration').hidden;
-    const shop = this.guideDone && this.affordable && !this.upgradesSeen;
+    const shop = this.guideDone && this.affordable && !this.upgradesSeen && !this.note;   // one hint at a time
     const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : beach ? 'A praia abriu!' :
       !this.guideDone ? guides[this.place][progress.step] : shop ? 'Você já pode comprar uma melhoria!' : '';
     $('guide').hidden = !message;
@@ -285,14 +334,18 @@ export class HUD {
     this.guideDone = true;
     localStorage.setItem(this.guideKey, '1');
   }
+  // The hints about new things wait for the first steps, the way to the compost basket and whatever covers the game.
   updateNotes(S) {
-    if (!this.notes.length || !$('toast').matches(':empty') || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden) return;
-    const index = this.notes.findIndex(({ stationId }) => isOpen(S, stationId));
-    if (index < 0) return;
-    const [{ key, message }] = this.notes.splice(index, 1);
-    if (localStorage.getItem(key) === '1') return;
-    localStorage.setItem(key, '1');
-    this.toast(message);
+    const busy = !this.guideDone || this.stuck || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden;
+    if (this.note) {
+      if (busy) this.toast('');
+      return;
+    }
+    if (busy || $('toast').textContent || performance.now() < this.noteAfter) return;
+    const note = this.notes.find(note => note.ready(S));
+    if (!note) return;
+    this.note = note;
+    this.toast(note.message, false, NOTE_TIME);
   }
   pointAtButton(arrow, button) {
     const box = button.getBoundingClientRect(), below = box.top < innerHeight / 2;

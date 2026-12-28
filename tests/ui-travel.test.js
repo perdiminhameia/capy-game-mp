@@ -204,10 +204,10 @@ test('the beach teaches its own loop, announces vendor and ice pops once, and us
   const guide = async (words) => until(async () => (await read(p, '#guideText')).includes(words), words);
   await guide('Arraste o dedo');
   await pointer(p, 'pointerdown', 180, 350); await pointer(p, 'pointermove', 220, 350);
-  await guide('Pegue cocos');
+  await guide('Pare no coqueiro');
   await pointer(p, 'pointerup', 220, 350);
   me(c).carry = ['coco']; c.snap();
-  await guide('Abra os cocos no balcão');
+  await guide('Pare no balcão');
   await shot(p, '09-beach-guide');
   me(c).carry = ['aguaCoco']; c.snap();
   await guide('a quem está na água');
@@ -242,7 +242,7 @@ test('at a beach that is built already the guide ends with the coins: there is n
   await until(async () => (await view(p)).view.place === 'summer' && !await show(p, '#arrival'), 'join at beach');
   const guide = async (words) => until(async () => (await read(p, '#guideText')).includes(words), words);
   await pointer(p, 'pointerdown', 180, 350); await pointer(p, 'pointermove', 220, 350);
-  await guide('Pegue cocos'); await pointer(p, 'pointerup', 220, 350);
+  await guide('Pare no coqueiro'); await pointer(p, 'pointerup', 220, 350);
   me(c).carry = ['aguaCoco']; c.snap(); await guide('a quem está na água');
   c.snap([{ e: 'serve', pid: 'somebody', item: 'aguaCoco' }]); await wait(300); await guide('a quem está na água');
   c.snap([{ e: 'serve', pid: me(c).id, item: 'aguaCoco' }]); await guide('Pegue as moedas');
@@ -303,14 +303,13 @@ test('spring celebration keeps the legacy key, shows its hat and invites the who
   assert.equal(await show(p, '#celebration'), false);
 }, { welcomeState: S0 }));
 
-test('an ending configured in another place can celebrate without taking the spring key or giving the spring prize', () => using(async (c, p) => {
-  await p.evaluate(async () => { const { PLACES } = await import('/shared/config.js'); PLACES.summer.unlocks.castle = { name: 'Castelo', after: ['palm2'] }; });
+test("the ending of another place celebrates without taking the spring key or giving the spring prize", () => using(async (c, p) => {
   await c.join();
   await until(async () => (await view(p))?.view?.place === 'summer' && !await show(p, '#arrival'), 'beach welcome');
   c.state.unlocked.castle = true;
   c.snap([{ e: 'done' }]);
   await until(() => show(p, '#celebration'), 'a separate celebration');
-  assert.equal(await show(p, '#celebrationPrize'), false);
+  assert.equal(await p.locator('#celebrationPrize img').getAttribute('src'), '/art/clothes/sandcastle.png');
   assert.equal(await show(p, '#goBeach'), false);
   assert.equal(await stored(p, 'celebrated'), null);
   assert.equal(await stored(p, 'celebratedPlace:summer:first'), '1');
@@ -320,7 +319,7 @@ test('an ending configured in another place can celebrate without taking the spr
   c.snap([{ e: 'done' }]);
   await wait(250);
   assert.equal(await show(p, '#celebration'), false);
-  assert.equal(await stored(p, 'closet'), null, 'no hat from another place or its celebration key');
+  assert.deepEqual(JSON.parse(await stored(p, 'closet')).owned, ['sandcastle'], "that place's hat and no other");
 }, { welcomeState: freshBeach }));
 
 test('visiting a public room at the beach works with denied storage; beach pay never stands for helping spring', () => using(async (c, p) => {
@@ -332,9 +331,8 @@ test('visiting a public room at the beach works with denied storage; beach pay n
   await until(async () => !await show(p, '#arrival'), 'arrival over');
   c.hearsGot = false;
   c.owed = [{ n: 'summer-first', open: 1, amount: 50, place: 'summer' }];
-  c.snap([{ e: 'done' }]); c.snap();
+  c.snap(); c.snap();
   await until(async () => (await read(p, '#shells')) === '50', 'beach shells paid just once');
-  assert.equal(await show(p, '#celebration'), false, 'the beach has no ending yet');
   const closet = JSON.parse(await stored(p, 'closet'));
   assert.deepEqual(closet.helped, []);
   assert.deepEqual(closet.helpedIn, [`summer:${room.id}`]);

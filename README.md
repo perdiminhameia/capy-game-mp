@@ -43,7 +43,12 @@ menu de três pontinhos e toque em **Adicionar à tela inicial**.
 
 Terminem a **Primavera** para abrir o **Verão**. Toquem na casinha e escolham uma opção em **Estações**. Toda a sala viaja
 junta, mas qualquer pessoa pode tocar em **Agora não** para ficar. Cada lugar guarda as próprias moedas e melhorias.
-Na praia, peguem cocos no coqueiro, abram no balcão e sirvam água de coco a quem está na água.
+Na praia, parem no coqueiro para pegar cocos, abram no balcão e sirvam água de coco a quem está na água. Para pegar ou
+deixar alguma coisa numa árvore, num balcão ou numa barraca, é preciso parar.
+
+Depois vêm o açaí (pegue a tigela e ponha as frutas), o queijo coalho do caminhão, o camarão do píer e as cadeiras com
+guarda-sol, que precisa ser empurrado até a marca na areia. A onça ajuda a empurrar. No fim, o castelo de areia traz uma
+festa com fogos ao pôr do sol e um chapéu de presente, como o Chapéu de praia da Primavera.
 
 ## Conchinhas e roupas
 

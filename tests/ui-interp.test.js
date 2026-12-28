@@ -51,11 +51,11 @@ test('state and events of a snapshot appear together, once', () => {
 test('moving stations follow the same clock as the rest of the view', () => {
   const i = new Interpolator(0), a = at(0), b = at(1);
   a.movers = { vendor: { x: 0, z: 2, ry: Math.PI - 0.1, moving: true } };
-  b.movers = { vendor: { x: 10, z: 4, ry: -Math.PI + 0.1, moving: false } };
+  b.movers = { vendor: { x: 4, z: 4, ry: -Math.PI + 0.1, moving: false } };
   i.push(a, [], 0); i.push(b, [], 83);
   i.view(0);
   const { V } = i.view(42);
-  assert.ok(V.movers.vendor.x > 0 && V.movers.vendor.x < 10);
+  assert.ok(V.movers.vendor.x > 0 && V.movers.vendor.x < 4);
   assert.ok(V.movers.vendor.z > 2 && V.movers.vendor.z < 4);
   assert.ok(Math.abs(V.movers.vendor.ry - Math.PI) < 0.1);
   assert.equal(V.movers.vendor.moving, true);
@@ -85,4 +85,42 @@ test('hours behind a locked screen keep the news but not every event', () => {
   const missed = i.takeMissed();
   assert.ok(missed.length <= 450, String(missed.length));
   assert.equal(missed.filter((e) => e.e === 'unlock').length, 1);
+});
+
+test('the truck drives in and backs out smoothly, and stands there from its own snapshot on', () => {
+  const i = new Interpolator(), truck = (x, here) => ({ movers: { truck: { x, z: 14.4, ry: -Math.PI / 2, moving: !here, here } } });
+  [truck(7, false), truck(6.2, true), truck(6.2, false), truck(7, false)].forEach((s, k) => i.push(at(k, k, s), [], k * 1000 * STEP));
+  i.view(0);
+  const shown = [];
+  for (let now = 5; now < 600; now += 5) shown.push(i.view(now).V.movers.truck);
+  assert.ok(shown.some((t) => t.x > 6.3 && t.x < 6.9 && !t.here && t.moving), 'between two snapshots, still on its way');
+  assert.ok(shown.some((t) => t.here && t.x === 6.2), 'there when it has arrived');
+  assert.ok(shown.filter((t) => t.here).every((t) => t.x === 6.2));
+  assert.equal(shown.at(-1).x, 7, 'gone again');
+});
+
+test('a mover more than 5 m from where it was is shown there until then, never slid across', () => {
+  const i = new Interpolator(), mover = (x) => ({ movers: { truck: { x, z: 14.4, ry: 0, moving: true, here: false } } });
+  [mover(-17), mover(17), mover(11.9), mover(7)].forEach((s, k) => i.push(at(k, k, s), [], k * 1000 * STEP));
+  i.view(0);
+  const seen = new Set();
+  for (let now = 5; now < 600; now += 5) seen.add(i.view(now).V.movers.truck.x);
+  assert.deepEqual([...seen].filter((x) => x > -17 && x < 7), [], 'nothing between -17 and 17');
+  assert.deepEqual([...seen].filter((x) => x > 11.9 && x < 17), [], '17 to 11.9 is 5.1 m');
+  assert.ok([...seen].some((x) => x > 7 && x < 11.9), 'a drive of 4.9 m is one');
+});
+
+test('the parasol and its mark slide; whether it shades belongs to the snapshot shown', () => {
+  const i = new Interpolator(), shade = (x, mark, ok) => ({ shades: { chairsA: { x, mark, ok } } });
+  i.push(at(0, 0, shade(0, 1, false)), [], 0);
+  i.push(at(1, 1, shade(1, 2, true)), [], 1000 * STEP);
+  i.view(0);
+  let seen;
+  for (let now = 5; now < 250 && !seen; now += 5) {
+    const s = i.view(now).V.shades.chairsA;
+    if (s.x > 0.2 && s.x < 0.8) seen = s;
+  }
+  assert.ok(seen, 'somewhere on the way');
+  assert.ok(Math.abs(seen.mark - seen.x - 1) < 1e-9);
+  assert.equal(seen.ok, false);
 });
