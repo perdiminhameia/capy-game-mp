@@ -175,6 +175,44 @@ test('a copy that cannot be read just now is never written over, and is joined w
   await until(() => wears(c).at(-1)?.look.hat === 'frog', 'dressed again');
 }));
 
+test('the capybara is shown in the middle of what the sheet leaves free, on phones and tablets', () => withClient(async (c) => {
+  await c.join();
+  const { Wardrobe } = { Wardrobe: (page) => page.evaluate(async () => { const { Wardrobe } = await import('/wardrobe.js'); return Object.getOwnPropertyDescriptor(Wardrobe.prototype, 'free').get.call(null); }) };
+  for (const [width, height] of [[375, 667], [768, 1024], [820, 1180], [844, 390]]) {
+    await c.page.setViewportSize({ width, height });
+    await c.page.locator('#closet').click();
+    const free = await Wardrobe(c.page), sheet = await c.page.locator('.closet-sheet').boundingBox();
+    if (width < height) { assert.equal(free.x, width / 2, `${width}`); assert.ok(free.y + free.h / 2 <= sheet.y + 1 && free.h > 150, `${width}`); }
+    else assert.ok(Math.abs(free.x - sheet.x / 2) < 1 && free.w <= sheet.x + 1, `${width}`);
+    await c.page.locator('#closetClose').click();
+  }
+}));
+
+test('a copy found late, still on the start screen, also brings back name, colour and rooms', () => withClient(async (c) => {
+  const room = { id: 'abcdefghijklmnop', name: 'Spring da Lua Cheia', players: 0, places: 4 }, other = { ...room, id: 'abcdefghijklmn12', name: 'Spring da Brisa' };
+  c.setRooms([room, other]);
+  const copy = (name, color) => Buffer.from(JSON.stringify({ id: 'f'.repeat(32), n: name, c: color, s: 70, o: [], l: { hat: 'towel' }, h: [other.id], r: [other.id] })).toString('base64url');
+  for (const choosing of [false, true]) {
+    c.kept = copy('Caju', 'sky'); c.keepFails = true;
+    await c.page.evaluate(() => localStorage.clear());
+    await c.page.goto(new URL(`/?room=${room.id}`, c.page.url()).href);
+    await c.page.waitForFunction(() => document.querySelector('#play').textContent.includes('Lua'));
+    if (choosing) { await c.page.locator('[aria-label="menta"]').click(); await c.page.locator('#anotherName').click(); }
+    const shown = await c.page.locator('#madeUpName').textContent();
+    c.keepFails = false;
+    await c.page.evaluate(async () => (await import('/keep.js')).keepSafe());
+    await until(() => c.page.evaluate(() => localStorage.getItem('kept') === '1'), 'found');
+    await until(async () => (await c.page.locator('.public-room-row').count()) === 1, 'its room');
+    if (!choosing) assert.equal(await c.page.locator('#madeUpName').textContent(), 'Caju');
+    const before = c.messages.filter((m) => m.t === 'join').length;
+    await c.page.locator('#play').click();
+    await until(() => c.messages.filter((m) => m.t === 'join').length > before);
+    const join = c.messages.findLast((m) => m.t === 'join');
+    assert.deepEqual([join.id, join.name, join.color, join.look.hat, join.room], ['f'.repeat(32), choosing ? shown : 'Caju', choosing ? 'mint' : 'sky', 'towel', room.id]);
+    assert.deepEqual((await closet(c)).helped, [other.id]);
+  }
+}, { publicMode: true }));
+
 test('on small and sideways screens every item can be reached and the capybara stays in view', () => withClient(async (c) => {
   await c.join();
   for (const [width, height] of [[320, 568], [375, 667], [667, 375], [844, 390], [768, 1024], [820, 1180]]) {
@@ -187,8 +225,7 @@ test('on small and sideways screens every item can be reached and the capybara s
       const box = await c.page.locator('#closetSheet .sheet').boundingBox(), card = await last.boundingBox(), foot = await c.page.locator('.closet-foot').boundingBox();
       assert.ok(card.y + card.height <= foot.y + 1 && foot.y + foot.height <= height, `${width} ${slot}`);
       assert.ok(width > height ? box.x > width * 0.35 : box.y > height * 0.3, `${width}: room for the capybara`);
-      const free = await c.page.evaluate(() => { const s = document.querySelector('.sheet.closet-sheet').getBoundingClientRect(); return s.right > innerWidth - 2 && s.left > 60; });
-      assert.equal(free, width > height, 'beside it only where the sheet stands at the side');
+      assert.equal(await c.page.locator('body').evaluate((b) => b.classList.contains('trying')), true);
       if (await c.page.locator('#closetAction').isVisible()) { const b = await c.page.locator('#closetAction').boundingBox(); assert.ok(b.x >= box.x && b.x + b.width <= width && b.height >= 44, `${width} button`); }
       else await last.click();
     }

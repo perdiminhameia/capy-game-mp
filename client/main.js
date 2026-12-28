@@ -24,7 +24,7 @@ document.getElementById("reload").onclick = () => location.reload();
 let early = false; // tapped before the page was ready: remembered until it is
 document.getElementById("join").onsubmit = (e) => { e.preventDefault(); early = true; };
 const $ = (id) => document.getElementById(id), audio = new Audio();
-let color = localStorage.getItem("color");
+let color = localStorage.getItem("color"), picked = false;
 if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.length)];
 let world, net, hud, pid, latest, lastFrame = 0, moved = false, frameStarted = false;
 let worldBuilt = false, hudBuilt = false;
@@ -45,6 +45,7 @@ function drawColors() {
     b.setAttribute("aria-pressed", c === color);
     b.onclick = () => {
       color = c;
+      picked = true;
       drawColors();
     };
     $("colors").append(b);
@@ -52,11 +53,14 @@ function drawColors() {
 }
 drawColors();
 // A storage that was erased is filled again before anybody else reads it.
-const drawn = color;
 await restore();
-if (color === drawn && COLORS.includes(localStorage.getItem("color"))) color = localStorage.getItem("color");
-$("name").value ||= localStorage.getItem("name") || "";
-drawColors();
+// Who somebody was, unless they have chosen anew since.
+function remember() {
+  if (!picked && COLORS.includes(localStorage.getItem("color"))) color = localStorage.getItem("color");
+  $("name").value ||= localStorage.getItem("name") || "";
+  drawColors();
+}
+remember();
 const closet = new Closet(), wardrobe = new Wardrobe(closet);
 closet.changed = () => {
   hud?.showShells(closet.shells);
@@ -66,7 +70,7 @@ closet.changed = () => {
   net.join.look = look; // also for the next connection
   if (told !== JSON.stringify(look)) net.send({ t: "wear", look });
 };
-whenRestored(() => { closet.load(); closet.changed(); });
+whenRestored(() => { remember(); rooms.restored?.(); closet.load(); closet.changed(); });
 // Shells and the prize count as soon as they are heard of, whatever becomes of the picture. The server offers a payment until it hears
 // that it arrived; the prize also waits for those who helped and were away at the end.
 function receive(S, events = []) {
@@ -186,8 +190,8 @@ function startGame({ room = null, code = null } = {}) {
       world.reset();
       predictor.place(m.S.players[pid]);
       hud.setRoom(currentRoom.id);
-      receive(m.S);
       if (m.away) hud.toast(`Enquanto você descansava: +${m.away} moedas`);
+      receive(m.S);
     }
     if (m.t === "snap") {
       latest = m.S;

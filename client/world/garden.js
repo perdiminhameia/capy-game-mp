@@ -110,7 +110,7 @@ export class Garden {
     const far = new THREE.PlaneGeometry(120, 120); far.rotateX(-Math.PI / 2);
     this.far = new THREE.Mesh(far, new THREE.MeshLambertMaterial({ color: 0xa9d17d })); this.far.position.y = -0.06; scene.add(this.far);
     // slices along z, so only the visible ones are drawn; the `flat` part of each casts no shadow
-    const CUTS = [-16.4, -8.4, -1, 6.3], slices = [0, 1, 2, 3, 4].map(() => { const b = new Builder(); b.flat = new Builder(); return b; });
+    const CUTS = (this.cuts = [-16.4, -8.4, -1, 6.3]), slices = [0, 1, 2, 3, 4].map(() => { const b = new Builder(); b.flat = new Builder(); return b; });
     const at = (z) => { let i = 0; while (i < CUTS.length && z >= CUTS[i]) i++; return slices[i]; };
     const X = WORLD.maxX + 0.45, Z0 = WORLD.minZ - 0.45, Z1 = WORLD.maxZ + 0.75, back = slices[0];
     bathHouse(back); fence(back, -X, Z0, X, Z0, 1.15); gate(slices[4]);
@@ -159,5 +159,7 @@ export class Garden {
     const seed = new Float32Array(70 * 4); for (let i = 0; i < seed.length; i++) seed[i] = rnd(); petal.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seed, 4));
     this.petals = new THREE.Mesh(petal, petalMaterial(look.time)); this.petals.frustumCulled = false; scene.add(this.petals);
   }
+  // For a close view of somebody at `z`: without the fences, trees and gate beside and before them (null: all of it).
+  openFront(z) { for (let i = 0; i < 5; i++) this.meshes[i].visible = z === null || this.cuts[i] <= z; }
   update(at) { this.petals.material.uniforms.uAt.value.copy(at); }
 }

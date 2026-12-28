@@ -41,7 +41,7 @@ SIGTERM saves everything and exits, as at home.
 
 ## Rooms on disk and in memory
 - `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home.
-- At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played); the state is loaded when somebody joins and let go after the last player left **and** it is safely
+- At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played, and the jobs and unconfirmed shells of up to 20 people who left, under their hashes); the state is loaded when somebody joins and let go after the last player left **and** it is safely
   saved. A state that cannot be saved stays in memory and is tried again. A join while a room is being let go, two joins at once, a socket closing while its room loads: never two states of one room, never lost progress.
 - A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
   Only when the folder `rooms/` itself cannot be read the server does not start: every phone would hear that its room is gone, and forget it.

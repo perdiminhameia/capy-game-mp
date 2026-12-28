@@ -20,11 +20,10 @@ async function post(url, body) {
 export class PublicRooms {
   constructor({ onEnter }) {
     this.onEnter = onEnter;
-    this.name = localStorage.getItem('name');
-    if (!PLAYER_NAMES.includes(this.name)) this.name = pick(PLAYER_NAMES);
+    this.name = this.keptName() ?? pick(PLAYER_NAMES);
     this.roomName = pick(ROOM_NAMES);
     this.showNames();
-    $('anotherName').onclick = () => { this.name = pick(PLAYER_NAMES.filter(n => n !== this.name)); this.showNames(); };
+    $('anotherName').onclick = () => { this.name = pick(PLAYER_NAMES.filter(n => n !== this.name)); this.renamed = true; this.showNames(); };
     $('anotherRoomName').onclick = () => { this.roomName = pick(ROOM_NAMES.filter(n => n !== this.roomName)); this.showNames(); };
     $('roomClose').onclick = () => { $('roomSheet').hidden = true; };
     $('roomSheet').onclick = e => { if (e.target === $('roomSheet')) $('roomSheet').hidden = true; };
@@ -40,6 +39,16 @@ export class PublicRooms {
     localStorage.setItem('name', this.name);
   }
   playerName() { return this.name; }
+  keptName() { const name = localStorage.getItem('name'); return PLAYER_NAMES.includes(name) ? name : null; }
+  // The safety copy came late (keep.js): the name and rooms of before are back, unless a new name was chosen meanwhile.
+  restored() {
+    if (!this.renamed) this.name = this.keptName() ?? this.name;
+    this.showNames();
+    this.list = this.read();
+    if ($('start').hidden) return;
+    this.render();
+    this.fetchRooms(true);
+  }
   read() {
     try {
       const rooms = JSON.parse(localStorage.getItem('myRooms') || '[]');

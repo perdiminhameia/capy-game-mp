@@ -109,13 +109,13 @@ test('four players in full dress cost little, and the close view of the wardrobe
     }
     // in a full garden nothing stands before the player, whichever the place
     const S = views.late(); V = S; world.reset(); world.resize(390, 844, 1); world.closeUp = { x: 195, y: 180, w: 390, h: 250 }; for (const [x, z] of [[-5.5, -11], [-4.4, 1.6], [-4.4, -4.2], [0, 0]]) { V.players.p1.x = x; V.players.p1.z = z; for (let i = 0; i < 30; i++) step(1 / 30); out.before = Math.max(out.before || 0, [...world.guests.values(), ...world.helpers.values()].filter((a) => world.inTheWay(a.x, a.z)).length); const pools = world.water.count; out.pools = Math.min(out.pools ?? 9, pools); }
-    world.closeUp = null; for (let i = 0; i < 30; i++) step(1 / 30); out.allPools = world.water.count; V = views.dressed(); world.reset(); step(0.03);
+    world.closeUp = null; for (let i = 0; i < 30; i++) step(1 / 30); out.allPools = world.water.count; out.garden = world.garden.meshes.every((m) => m.visible); world.closeUp = { x: 195, y: 180, w: 390, h: 250 }; V.players.p1.x = 0; V.players.p1.z = 9; for (let i = 0; i < 30; i++) step(1 / 30); out.gate = world.garden.meshes[4].visible; world.closeUp = null; for (let i = 0; i < 30; i++) step(1 / 30); V = views.dressed(); world.reset(); step(0.03);
     const c = world.camera; out.back = !c.view.enabled && Math.abs(c.near - world.dist * 0.3) < 1e-6;
     // odd clothes
     V.players.p1.x = 0; V.players.p1.z = -4; world.reset();
     for (const look of [null, 7, 'frog', { hat: 'constructor', shirt: 'frog', shoes: {} }, { hat: '__proto__' }, {}]) { V.players.p1.look = look; step(0.03); } out.n = world.clothes.frog.n; return out;
   });
-  assert.deepEqual(errors, []); assert.ok(r.calls <= 120, 'calls ' + r.calls); assert.ok(r.more <= 12000, 'triangles more ' + r.more); assert.ok(r.back, 'the camera goes back'); assert.ok(r.before > 0 && r.pools < 4 && r.allPools === 4, JSON.stringify(r)); assert.equal(r.n, 1, 'only the one who wears it as a hat');
+  assert.deepEqual(errors, []); assert.ok(r.calls <= 120, 'calls ' + r.calls); assert.ok(r.more <= 12000, 'triangles more ' + r.more); assert.ok(r.back, 'the camera goes back'); assert.ok(r.before > 0 && r.pools < 4 && r.allPools === 4 && r.garden && r.gate === false, JSON.stringify(r)); assert.equal(r.n, 1, 'only the one who wears it as a hat');
   for (const s of r.spots) assert.ok(s.x < 12 && s.low < s.half && s.high < s.half && s.low + s.high > s.half * 0.7, JSON.stringify(r.spots)); console.log('full dress', r.more, 'triangles more,', r.calls, 'calls'); await page.close();
 });
 

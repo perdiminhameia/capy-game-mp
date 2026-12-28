@@ -205,7 +205,7 @@ export class World {
       cam.near = dist * 0.3; cam.setViewOffset(this.w, this.h, s.px * n, s.py * n, this.w, this.h);
     } else if (cam.view && cam.view.enabled) { cam.near = this.dist * 0.3; cam.clearViewOffset(); }
     cam.position.set(x, y + Math.sin(pitch) * dist, z + Math.cos(pitch) * dist); cam.rotation.set(-pitch, 0, 0);
-    cam.updateMatrixWorld(); this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.garden.update(this.at);
+    cam.updateMatrixWorld(); this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.garden.update(this.at); this.garden.openFront(c1 > 0.3 && me ? me.z : null);
     // the shadow follows in whole texels, so its edges do not crawl
     const c = this.tmp.set(this.at.x, 0, this.at.z - this.reach * 0.06), tx = (this.shadowW * 2) / 1024, ty = (this.shadowH * 2) / 1024, a = c.dot(this.right), b = c.dot(this.up);
     c.addScaledVector(this.right, Math.round(a / tx) * tx - a).addScaledVector(this.up, Math.round(b / ty) * ty - b);

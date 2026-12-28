@@ -117,6 +117,11 @@ test('losing the connection loses neither the jobs done nor a payment that never
   assert.doesNotMatch(JSON.stringify(serialize(S)), /jobs|pay|x499/);
 });
 
+test('payments have names of their own, also after a restart', () => {
+  const names = [1, 2].map(() => { const S = createState(); add(S, 'p').jobs = JOBS; S.pads.tree2 = UNLOCKS.tree2.cost - 1; S.wallet = 1; add(S, 'payer', UNLOCKS.tree2.pad); step(S, 1); return S.players.p.pay[0].n; });
+  assert.notEqual(names[0], names[1]);
+});
+
 test('a phone put down where work happens by itself is not paid', () => {
   for (const at of [pileAt, STATIONS.poolB.pile, { x: -5.3, z: -7.8 }, { x: -4.6, z: -4.25 }]) {
     const S = createState({ unlocked: all }); add(S, 'parked', at);

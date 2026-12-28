@@ -12,7 +12,7 @@ const text = (value) => (typeof value === 'string' && value.length <= 24 ? value
 
 export function pack() {
   const closet = read('closet', {}), get = (key) => localStorage.getItem(key);
-  const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: closet.owned, l: closet.look, r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
+  const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: closet.owned, l: closet.look, h: list(closet.helped).slice(-4), r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
   return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 function unpack(data) {
@@ -49,7 +49,7 @@ export async function restore() {
     // Earned here before the copy was found again: that comes on top. Clothes put on here meanwhile stay on.
     const here = read('closet', null), shells = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
     const chosen = here?.look && JSON.stringify(cleanLook(here.look)) !== JSON.stringify(cleanLook());
-    localStorage.setItem('closet', JSON.stringify({ ...here, shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], look: chosen ? here.look : copy.l }));
+    localStorage.setItem('closet', JSON.stringify({ ...here, shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], helped: [...new Set([...list(copy.h), ...list(here?.helped)])], look: chosen ? here.look : copy.l }));
     const rooms = list(read('myRooms', []));
     for (const id of list(copy.r)) if (ROOM_ID.test(id) && rooms.length < 8 && !rooms.some((room) => room?.id === id)) rooms.push({ id, name: 'Sua sala' }); // the lookup brings the name
     if (rooms.length) localStorage.setItem('myRooms', JSON.stringify(rooms));
