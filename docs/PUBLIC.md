@@ -79,7 +79,7 @@ SIGTERM saves everything and exits, as at home.
 `client/public-rooms.js` exports `PublicRooms` with the methods `main.js` uses of `Rooms`. `main.js` picks one by `document.documentElement.dataset.mode`. At home nothing changes.
 - Name: a made-up name with a button for another one, kept in localStorage; no text field anywhere. The rooms' names likewise.
 - Start screen: an invitation (`?room=`) first; else "continue" in the last room; else begin a new one: from opening the page to playing it takes one tap. Rooms this phone was in are remembered
-  (localStorage `myRooms`, newest first, at most 8, ids and names) and can be taken off this phone's list; that deletes nothing.
+  (localStorage `myRooms`, newest first, at most 8, ids, names and places) and can be taken off this phone's list; that deletes nothing.
 - `crowded`, `wait`, `full`, `room` are friendly sentences and lead back to the start screen. A room that no longer exists leaves the list.
 - Privacy page `client/privacidade.html` linked from the start screen: for parents, short and true to "As little data as possible"; how to report a problem (`{{CONTACT}}`).
 
