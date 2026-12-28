@@ -510,8 +510,10 @@ export class Rooms {
       list.append(item);
     }
     body.append(list);
-    const link = inviteLink(room || {}, lan);
-    if (!link) {
+    const link = room?.visitor ? null : inviteLink(room || {}, lan);
+    if (room?.visitor) {
+      body.append(el('p', null, 'Você está de visita. Só quem mora na sala pode convidar.'));
+    } else if (!link) {
       body.append(el('p', null, 'O convite só funciona neste computador.'));
     } else {
       const whatsapp = document.createElement('a');

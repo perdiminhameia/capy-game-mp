@@ -17,9 +17,16 @@ async function post(url, body) {
   } finally { clearTimeout(timer); }
 }
 
+const OPEN_EVERY = 5000;
+const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
+
 export class PublicRooms {
-  constructor({ onEnter }) {
+  constructor({ onEnter, playerId, send }) {
     this.onEnter = onEnter;
+    this.playerId = playerId;
+    this.send = send;
+    this.withOpen = document.documentElement.dataset.openRooms === 'on'; // whether the server has open rooms at all
+    this.openList = null; // not known yet
     this.name = this.keptName() ?? pick(PLAYER_NAMES);
     this.roomName = pick(ROOM_NAMES);
     this.showNames();
@@ -32,6 +39,42 @@ export class PublicRooms {
     this.list = this.read();
     this.render();
     this.fetchRooms();
+    if (!this.withOpen) return;
+    $('playOpen').onclick = () => { if (!this.creating) this.createRoom(true); };
+    this.fetchOpen();
+    setInterval(() => this.fetchOpen(), OPEN_EVERY);
+    document.addEventListener('visibilitychange', () => this.fetchOpen());
+  }
+  // The rooms anybody may enter. What was heard last stays while an answer fails to come.
+  async fetchOpen() {
+    if (document.hidden || $('start').hidden || this.askingOpen) return;
+    this.askingOpen = true;
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch('/api/rooms/open', { cache: 'no-store', signal: controller.signal });
+      const data = await response.json();
+      if (response.ok && Array.isArray(data.rooms)) { this.openList = data.rooms; this.renderOpen(); }
+    } catch {} finally { clearTimeout(timer); this.askingOpen = false; }
+  }
+  renderOpen() {
+    if (!this.withOpen) return;
+    $('openRooms').hidden = !!this.invite && !this.creatingNew; // somebody invited has a place to go
+    const state = JSON.stringify([this.openList, !!this.creating]);
+    if (state === this.shownOpen) return; // a row under a finger must not be replaced for nothing
+    this.shownOpen = state;
+    const box = $('openRoomList');
+    box.replaceChildren();
+    if (!this.openList?.length) box.append(el('p', 'play-hint', this.openList ? 'Nenhuma sala aberta agora.' : 'Só um instante…'));
+    for (const room of this.openList ?? []) {
+      const full = room.players >= room.places, count = `${room.players} de ${room.places}`;
+      const row = el('button', 'open-room-row', '');
+      row.type = 'button';
+      row.disabled = full || !!this.creating;
+      row.setAttribute('aria-label', full ? `${room.name}, cheia` : `Entrar em ${room.name}, ${count}`);
+      row.append(el('b', '', room.name), el('span', 'open-room-count', count), el('span', 'open-room-enter', full ? 'Cheia' : 'Entrar'));
+      row.onclick = () => { $('roomMessage').textContent = ''; this.onEnter({ open: room.key }); };
+      box.append(row);
+    }
   }
   showNames() {
     $('madeUpName').textContent = this.name;
@@ -120,7 +163,11 @@ export class PublicRooms {
     $('inviteText').hidden = !this.invite || !!this.creatingNew;
     $('inviteText').textContent = this.invite ? (target ? `Você recebeu um convite para ${target.name}` : 'Você recebeu um convite.') : '';
     $('play').disabled = !!this.creating;
-    $('play').textContent = this.creating ? 'Só um instante…' : target ? `Jogar em ${target.name}` : this.invite && !this.creatingNew ? 'Entrar na sala' : 'Começar a jogar';
+    $('play').textContent = this.creating ? 'Só um instante…' : target ? `Jogar em ${target.name}` : this.invite && !this.creatingNew ? 'Entrar na sala' : this.withOpen ? 'Jogar com amigos' : 'Começar a jogar';
+    const choosing = this.withOpen && !target && (!this.invite || !!this.creatingNew); // a new room: for whom?
+    for (const id of ['playHint', 'playOpen', 'playOpenHint']) $(id).hidden = !choosing;
+    $('playOpen').disabled = !!this.creating;
+    this.renderOpen();
     $('publicRoomName').hidden = !this.creatingNew && !!(this.invite || this.list.length);
     $('anotherRoomName').disabled = !!this.creating;
     const privacy = document.querySelector('.privacy-link');
@@ -155,19 +202,19 @@ export class PublicRooms {
     if (id) this.onEnter({ id });
     else this.createRoom();
   }
-  async createRoom() {
+  async createRoom(unlock = false) {
     if (this.creating) return;
     $('roomMessage').textContent = '';
     this.creating = true;
     const name = this.roomName;
     this.render();
     try {
-      const { response, data } = await post('/api/rooms', { name });
+      const { response, data } = await post('/api/rooms', this.withOpen ? { name, id: this.playerId() } : { name });
       if (response.ok && validId(data.id)) {
         this.remember({ id: data.id, name }, false);
         this.invite = null; this.creatingNew = false;
         try { history.replaceState(null, '', location.pathname); } catch {}
-        this.onEnter({ id: data.id });
+        this.onEnter({ id: data.id, unlock });
       } else $('roomMessage').textContent = data.error === 'wait' ? 'Muitas tentativas. Espere um pouco e tente de novo.' : data.error === 'max' ? 'Não cabem mais salas agora. Tente mais tarde.' : 'Não deu para criar a sala. Tente de novo.';
     } catch { $('roomMessage').textContent = 'Não deu para criar a sala. Tente de novo.'; }
     finally { this.creating = false; this.render(); }
@@ -177,8 +224,22 @@ export class PublicRooms {
     // Gone, or only not to be opened right now: this phone may hold the family's only link, so nothing but a lookup lets go of it.
     this.refused = code === 'room' ? room : null;
     $('error').hidden = true;
-    $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
+    $('roomMessage').textContent = ({ room: 'Essa sala não existe mais. Você pode começar outra.', locked: 'Essa sala foi trancada ou ficou vazia. Escolha outra ou comece a sua.', full: 'Essa sala está cheia. Tente de novo mais tarde.', crowded: 'Tem muita gente jogando agora. Tente de novo daqui a pouco.', wait: 'Muitas tentativas. Espere um pouco e tente de novo.', timeout: 'Não consegui entrar na sala. Confira a conexão e tente de novo.' })[code] || 'Não deu para entrar. Tente de novo.';
     this.render();
   }
-  openRoomSheet(options) { Rooms.prototype.openRoomSheet.call(this, { ...options, room: { ...options.room, code: null }, lan: location.origin }); }
+  openRoomSheet(options) {
+    const { room } = options;
+    Rooms.prototype.openRoomSheet.call(this, { ...options, room: { ...room, code: null }, lan: location.origin });
+    if (!this.withOpen) return;
+    const box = el('div', 'open-state', '');
+    box.append(el('b', '', room.open ? 'Sala aberta' : 'Sala trancada'), el('p', '', room.open ? 'Qualquer pessoa pode entrar pela lista.' : 'Só entra quem tiver o convite.'));
+    if (room.owner) {
+      const button = el('button', 'secondary', room.open ? 'Trancar sala' : 'Abrir para todos');
+      button.id = 'openToggle';
+      button.type = 'button';
+      button.onclick = () => this.send({ t: 'open', on: !room.open });
+      box.append(button, el('p', 'play-hint', room.open ? 'Ao trancar, quem veio pela lista sai. Seus convidados ficam.' : 'Ao abrir, também entra quem você não conhece.'));
+    }
+    $('roomSheetBody').prepend(box);
+  }
 }

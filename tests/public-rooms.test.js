@@ -707,7 +707,7 @@ test('shutdown waits for a room being made and for one being loaded', async (t) 
     }),
   });
   const made = rooms.make(ROOM);
-  const joined = rooms.join(ID, { readyState: 1, close() {} }, { id: 'player-one', name: 'x', color: 'mint' });
+  const joined = rooms.join({ room: ID }, { readyState: 1, close() {} }, { id: 'player-one', name: 'x', color: 'mint' });
   await until(() => held.length === 2, 'both under way');
   let done = null;
   const ending = rooms.shutdown().then((ok) => { done = ok; });

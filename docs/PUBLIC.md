@@ -4,7 +4,7 @@ The same game on the internet, for anybody, many of them children. It is a secon
 the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. What is not said here is as in `docs/SPEC.md`.
 
 ## Principles
-- **Nobody meets strangers.** There is no list of rooms. A room's id is its secret: 16 random characters a-z0-9 (`crypto.randomInt`). Who has
+- **Nobody meets strangers** (unless open rooms are turned on: last section). There is no list of rooms. A room's id is its secret: 16 random characters a-z0-9 (`crypto.randomInt`). Who has
   the invitation link (`<origin>/?room=<id>`) can enter; there are no 4-digit codes. Nothing reveals or hints at ids of others.
 - **Nobody types text.** Player names come from `PLAYER_NAMES`, room names from `ROOM_NAMES` (`shared/names.js`); the server refuses others.
 - **As little data as possible.** No accounts, analytics or tracking. The only cookie is the phone's own safety copy (`docs/SPEC.md`, Wardrobe): it is sent to `/api/keep` alone, `Secure`, and nothing of it is kept or logged. On disk only rooms (made-up name, progress, times): no player ids, names or network
@@ -17,7 +17,7 @@ the home server (`server/server.js`, `docs/SPEC.md`) behaves exactly as before. 
 ## Start: `node server/public.js`
 Environment: `DATA_DIR` (required, absolute), `PUBLIC_ORIGIN` (required, `https://host`), `CONTACT` (required, e-mail shown on the privacy page), `PORT` (8377),
 `HOST` (127.0.0.1), `MAX_ONLINE` (100 players, at most the 200 sockets of the limits), `ADMIN_SHA256` (hex SHA-256 of the admin password; missing: no admin page), `TRAFFIC_LIMIT_GB` (2000),
-`ALERT_URL` (optional: warnings are sent there as a plain-text POST). A missing or invalid value: a message in Portuguese and exit code 1.
+`OPEN_ROOMS` (`on` or `off`, the default: see Open rooms), `ALERT_URL` (optional: warnings are sent there as a plain-text POST). A missing or invalid value: a message in Portuguese and exit code 1.
 SIGTERM saves everything and exits, as at home.
 
 ## HTTP
@@ -82,3 +82,18 @@ SIGTERM saves everything and exits, as at home.
   (localStorage `myRooms`, newest first, at most 8, ids and names) and can be taken off this phone's list; that deletes nothing.
 - `crowded`, `wait`, `full`, `room` are friendly sentences and lead back to the start screen. A room that no longer exists leaves the list.
 - Privacy page `client/privacidade.html` linked from the start screen: for parents, short and true to "As little data as possible"; how to report a problem (`{{CONTACT}}`).
+
+## Open rooms (`OPEN_ROOMS=on`; off by default)
+Off, nothing below exists: no list, no owners on disk, the pages as before. On, **a room is locked unless who made it opens it**; this is the one exception to "nobody meets strangers".
+- `POST /api/rooms` also takes `id`, the phone's secret player id. `room.json` keeps `owner`: a random salt and SHA-256 of salt and id. It recognises who made the room and tells nothing
+  to who reads it. A room without it (made earlier) can never be opened. The id is in the phone's safety copy, so ownership comes back with it.
+- `GET /api/rooms/open` → `{rooms: [{key, name, players, places, place}]}`: open rooms with somebody inside, full ones last, at most 50. `key` is random, new at every opening, only in memory.
+- `join` has either `room` (an id: a member) or `open` (a key: a **visitor**) with `known`, up to 8 ids of rooms the phone remembers. A visitor never gets the room's id: `welcome.room.id` is then `v` and a hash. `welcome.room` also has `open`, `owner`, `visitor`.
+  Whoever made the room, knows its id (`known`) or is inside as a member, is a member with a key too.
+- Accepted: a person who is a visitor first and a member later has two ids for one room, so the ending may be celebrated twice, or its hat missed. Turning open rooms off again leaves `owner` in
+  `room.json` until the room is gone.
+- `{t:'open', on}` from who made the room opens or locks it; from others: `err bad`. All inside hear `{t:'room', open}`. Locking throws the key away and sends all visitors
+  away at the same moment (`err locked`, socket closed); members stay. A key that is unknown, or whose room is empty or being removed: `err locked`.
+- An open room everybody has left locks itself after 60 s (so that a lost connection does not lock it) and after a restart. Meanwhile it is not listed and takes no visitors.
+- Who made the room gets into a full one: the visitor who came last has to go (`err full`).
+- `client/privacidade.html`: parts between `<!--open-->` or `<!--closed-->` and `<!--/-->` are only shown with, or without, open rooms.

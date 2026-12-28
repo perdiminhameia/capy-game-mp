@@ -531,14 +531,14 @@ test('the environment: what is needed, what is optional, and what cannot be', ()
   const good = { DATA_DIR: '/var/lib/capybara', PUBLIC_ORIGIN: 'https://springs.example', CONTACT: 'oi@springs.example' };
   assert.deepEqual(readConfig(good).config, {
     dataDir: '/var/lib/capybara', origin: 'https://springs.example', contact: 'oi@springs.example', port: 8377, host: '127.0.0.1', maxOnline: 100,
-    adminSha256: null, trafficLimitGB: 2000, alertUrl: null,
+    adminSha256: null, trafficLimitGB: 2000, alertUrl: null, openRooms: false,
   });
   const all = readConfig({ ...good, PORT: '9000', HOST: '::1', MAX_ONLINE: '50', ADMIN_SHA256: 'AB'.repeat(32), TRAFFIC_LIMIT_GB: '1.5', ALERT_URL: 'https://ntfy.example/x' }).config;
   assert.deepEqual([all.port, all.host, all.maxOnline, all.adminSha256, all.trafficLimitGB, all.alertUrl], [9000, '::1', 50, 'ab'.repeat(32), 1.5, 'https://ntfy.example/x']);
   for (const [key, values] of Object.entries({
     DATA_DIR: ['', 'data', './data'], PUBLIC_ORIGIN: ['', 'springs.example', 'http://springs.example', 'https://springs.example/', 'https://springs.example/x'],
     CONTACT: ['', 'springs.example', 'a@b', '<a@b.c>'], PORT: ['x', '-1', '70000', '80.5'], HOST: ['here'], MAX_ONLINE: ['0', '-5', 'many', '201'],
-    ADMIN_SHA256: ['password', 'ab'.repeat(31)], TRAFFIC_LIMIT_GB: ['0', '-1', 'x'], ALERT_URL: ['ntfy', 'file:///x'],
+    ADMIN_SHA256: ['password', 'ab'.repeat(31)], TRAFFIC_LIMIT_GB: ['0', '-1', 'x'], ALERT_URL: ['ntfy', 'file:///x'], OPEN_ROOMS: ['yes', 'ON', '1'],
   })) {
     for (const value of values) {
       const { config, problems } = readConfig({ ...good, [key]: value });
@@ -547,6 +547,7 @@ test('the environment: what is needed, what is optional, and what cannot be', ()
       assert.ok(problems[0].startsWith(`${key} precisa ser`), problems[0]);
     }
   }
+  assert.equal(readConfig({ ...good, OPEN_ROOMS: 'on' }).config.openRooms, true);
   assert.equal(readConfig({}).problems.length, 3, 'all at once');
 });
 
