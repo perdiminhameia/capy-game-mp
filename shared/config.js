@@ -1,6 +1,7 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
 import { SHADE, SUMMER, SUMMER_ITEMS } from './summer.js';
+import { SUMMER_LAYOUTS } from './summer-layouts.js';
 
 export { SHADE };
 
@@ -104,8 +105,36 @@ export const PLACES = {
   },
   summer: SUMMER,
 };
-// A state without a place is spring's.
-export const placeOf = (S) => (typeof S?.place === 'string' && Object.hasOwn(PLACES, S.place) ? PLACES[S.place] : PLACES.spring);
+// Where things stand can differ from room to room. A place with LAYOUTS has lists of parts (at the beach: the pools and chairs, and the kitchen); a room has one of
+// each, named by their numbers: '3.7'. A part says for each station of its own [x, z] and for pools [x, z, pile x, pile z]; `pads`: those that don't lie on their station.
+// Everything a part doesn't name stays where the place itself has it. Lists only ever get longer, and what is in them never changes: rooms were made with it.
+export const LAYOUTS = { summer: SUMMER_LAYOUTS };
+// One by chance for each place that has some: what a new room gets, for good.
+export const newLayouts = (rng = Math.random) => Object.fromEntries(Object.entries(LAYOUTS).map(([id, parts]) => [id, parts.map((list) => Math.floor(rng() * list.length)).join('.')]));
+function arrange(place, parts, layout) {
+  const picks = /^\d+(\.\d+)*$/.test(layout) ? layout.split('.') : [];
+  if (picks.length !== parts.length || picks.some((n, i) => !parts[i][n])) return place;
+  const stations = { ...place.stations }, unlocks = { ...place.unlocks };
+  for (const { pads, ...moved } of picks.map((n, i) => parts[i][n])) {
+    for (const [id, [x, z, px, pz]] of Object.entries(moved)) {
+      const s = stations[id], u = unlocks[s.unlock];
+      stations[id] = { ...s, x, z, ...(s.pile && { pile: { x: px, z: pz } }) };
+      if (u && u.pad.x === s.x && u.pad.z === s.z) unlocks[s.unlock] = { ...u, pad: { x, z } };
+    }
+    for (const [id, [x, z]] of Object.entries(pads ?? {})) unlocks[id] = { ...unlocks[id], pad: { x, z } };
+  }
+  return { ...place, stations, unlocks };
+}
+const arranged = Object.fromEntries(Object.keys(LAYOUTS).map((id) => [id, new Map()]));
+// The place a state is in, as it stands in that room: always the same object for the same layout. A state without a place is spring's; without a layout, or with one
+// that this version doesn't know, everything stands as above: so it is in rooms from before there were any.
+export const placeOf = (S) => {
+  const id = typeof S?.place === 'string' && Object.hasOwn(PLACES, S.place) ? S.place : 'spring', layout = S?.layouts?.[id], known = arranged[id];
+  if (typeof layout !== 'string' || !known) return PLACES[id];
+  let place = known.get(layout);
+  if (!place) { place = arrange(PLACES[id], LAYOUTS[id], layout); if (place !== PLACES[id]) known.set(layout, place); }
+  return place;
+};
 export const TRIP_SECONDS = 8;                // from choosing another place to leaving; anybody may say no meanwhile
 
 const up = (S, id) => S.upgrades[id] || 0;

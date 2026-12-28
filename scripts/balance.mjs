@@ -1,4 +1,4 @@
-import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, handsStuck, isOpen, padLimit, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, handsStuck, isOpen, padLimit, padVisible, placeOf, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, buyUpgrade, createState, dropCarry, gotShells, movePlayer, step } from '../shared/sim.js';
 
@@ -8,8 +8,9 @@ const PLANS = {
   spring: { upgrades: 'tree2', share: 'juicer', machines: 'juicer', deeper: 'melons', cashier: 'otter' },
   summer: { upgrades: 'palm2', share: 'freezer', machines: 'palm2', deeper: 'caramelo', all: 'truck', cashier: 'arara' },
 };
-const GUIDES = Object.fromEntries(Object.entries(PLANS).map(([id, plan]) => {
-  const { stations: at, unlocks, upgrades } = PLACES[id], stations = Object.entries(at);
+const GUIDES = new Map();
+function guideTo(place, plan) {
+  const { stations: at, unlocks, upgrades } = place, stations = Object.entries(at);
   const supply = stations.filter(([, s]) => ['source', 'machine', 'vendor', 'net', 'truck'].includes(s.type)), machines = supply.filter(([, s]) => s.type === 'machine');
   // What a machine makes in the end: `after`: the machines its product still goes through, `dish`: what guests get.
   const recipes = Object.fromEntries(machines.map(([id, m]) => {
@@ -17,9 +18,13 @@ const GUIDES = Object.fromEntries(Object.entries(PLANS).map(([id, plan]) => {
     for (let next = m; (next = machines.find(([, o]) => o.from === next.to));) { after.push(next[0]); next = next[1]; }
     return [id, { after, dish: at[after.at(-1) ?? id].to }];
   }));
-  return [id, { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: supply.filter(([, s]) => s.solid), machines, recipes }];
-}));
-const guide = S => GUIDES[S.place];
+  return { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: supply.filter(([, s]) => s.solid), machines, recipes };
+}
+function guide(S) {
+  const place = placeOf(S);
+  if (!GUIDES.has(place)) GUIDES.set(place, guideTo(place, PLANS[S.place]));
+  return GUIDES.get(place);
+}
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const itemCount = (list, item) => list.filter(i => i === item).length;
 const point = (x, z) => ({ x, z });
@@ -208,14 +213,14 @@ function rngOf(seed) {
 const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // A room at the beach has finished spring.
-const roomAt = (place, saved) => place === 'spring' ? saved
-  : { unlocked: Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true])), place, places: { [place]: saved } };
+const roomAt = (place, saved, layout) => place === 'spring' ? saved
+  : { unlocked: Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true])), place, places: { [place]: saved }, layouts: layout && { [place]: layout } };
 
 const at = (S, id) => guide(S).at[id];
 
-// saved: the progress to start with; padsToo: false: nothing is unlocked on the way; shade: 'push' as people do, 'never' (nor do helpers), or 'always' there by itself; saves: fill the savings box whenever it takes something
-export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = true, padsToo = true, shade = 'push', saves = false, limit = 7200, debug = false } = {}) {
-  const S = createState(roomAt(place, saved)), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [], income = {}, dishes = {}, tips = {};
+// layout: how the place stands, one of LAYOUTS; saved: the progress to start with; padsToo: false: nothing is unlocked on the way; shade: 'push' as people do, 'never' (nor do helpers), or 'always' there by itself; saves: fill the savings box whenever it takes something
+export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upgrades = true, padsToo = true, shade = 'push', saves = false, limit = 7200, debug = false } = {}) {
+  const S = createState(roomAt(place, saved, layout)), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [], income = {}, dishes = {}, tips = {};
   let tosses = 0;
   const bots = Array.from({ length: count }, (_, i) => ({ id: `bot${i + 1}`, ready: i * 0.12, at: 0, path: [] }));
   for (const [i, bot] of bots.entries()) addPlayer(S, { id: bot.id, name: `Bot ${i + 1}`, color: COLORS[i] });
@@ -270,12 +275,13 @@ export function play({ place = 'spring', saved, count = 1, seed = 1, upgrades = 
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   const args = process.argv.slice(2), at = args.indexOf('--place'), place = at < 0 ? 'spring' : args.splice(at, 2)[1];
+  const on = args.indexOf('--layout'), layout = on < 0 ? undefined : args.splice(on, 2)[1];
   const count = Number(args[0] || 1), seed = Number(args[1] || 1);
   if (![1, 2].includes(count) || !Number.isSafeInteger(seed) || !Object.hasOwn(PLANS, place ?? '')) {
-    console.error(`Usage: .runtime/node scripts/balance.mjs [1|2] [seed] [--place ${Object.keys(PLANS).join('|')}] [--no-upgrades] [--saves] [--debug]`);
+    console.error(`Usage: .runtime/node scripts/balance.mjs [1|2] [seed] [--place ${Object.keys(PLANS).join('|')}] [--layout 3.7] [--no-upgrades] [--saves] [--debug]`);
     process.exitCode = 2;
   } else {
-    const result = play({ place, count, seed, upgrades: !args.includes('--no-upgrades'), saves: args.includes('--saves'), debug: args.includes('--debug') });
+    const result = play({ place, layout, count, seed, upgrades: !args.includes('--no-upgrades'), saves: args.includes('--saves'), debug: args.includes('--debug') });
     const { unlocks, upgrades } = PLACES[place], finished = result.S.done;
     for (const p of result.purchases) {
       const what = p.e === 'unlock' ? unlocks[p.id].name : `${upgrades[p.id].name} ${p.level}`;

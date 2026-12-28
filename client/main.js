@@ -35,7 +35,7 @@ if (!COLORS.includes(color)) color = COLORS[Math.floor(Math.random() * COLORS.le
 let world, net, hud, pid, latest, lastFrame = 0, moved = false, frameStarted = false;
 let worldBuilt = false, hudBuilt = false;
 let currentRoom = null, currentLan = null, attemptedRoom = null, attemptedCode = null, welcomeTimer = null;
-let connected = false, worldPlace = "spring", arrivalPending = false, arrivalTimer, returnFocus;
+let connected = false, worldPlace = "spring", worldLayout, arrivalPending = false, arrivalTimer, returnFocus;
 let travelWait = 0, stayWait = 0, travelTimer, tripAsker;
 const send = (m) => { if (connected) net?.send(m); };
 const predictor = new Predictor(send);
@@ -160,12 +160,13 @@ function resetScene(S, ev = []) {
     input.enabled = false;
     wardrobe.close();
     for (const id of ["roomSheet", "sheet", "celebration"]) $(id).hidden = true;
-    world.setPlace?.(place);
+    world.setPlace?.(place, S.layouts);
     worldPlace = place;
     tripAsker = null;
     travelWait = stayWait = 0;
     clearTimeout(travelTimer);
-  }
+  } else if (S.layouts?.[place] !== worldLayout) world.setPlace?.(place, S.layouts); // another room of the same season
+  worldLayout = S.layouts?.[place];
   input.reset();
   moved = false;
   lastFrame = 0;

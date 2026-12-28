@@ -2,7 +2,7 @@
 // other rooms, codes or HTTP; rooms.js keeps the list, app.js the sockets.
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
-import { MAX_PLAYERS, PLACES, EMOTES, placeOf } from '../shared/config.js';
+import { MAX_PLAYERS, PLACES, EMOTES, newLayouts, placeOf } from '../shared/config.js';
 import { readPatiently, fsyncDir } from './files.js';
 
 const STEP_DT = 1 / 24;
@@ -184,7 +184,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
     if (!S) {
       log('load', 'nenhum progresso salvo; começando um jogo novo', { force: true });
-      S = sim.createState(undefined, info.place);
+      S = sim.createState(undefined, info.place, newLayouts());
     }
     if (envelope) {
       // A null/invalid/missing emptySince means "unknown": fall back to
@@ -623,7 +623,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   }
   function unseal() { sealed = false; }
 
-  if (fresh) S = sim.createState(undefined, info.place);
+  if (fresh) S = sim.createState(undefined, info.place, newLayouts());
   else await load();
 
   if (left) S._left = left;

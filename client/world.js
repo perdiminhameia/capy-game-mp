@@ -2,7 +2,7 @@
 // Models live in world/*.js. Each kind of thing is an instanced batch that is refilled every frame, so what comes and
 // goes in V costs neither draw calls nor GPU objects.
 import * as THREE from 'three';
-import { PLACES, EMOTES, padLimit } from '/shared/config.js';
+import { PLACES, EMOTES, padLimit, placeOf } from '/shared/config.js';
 import { Batch, clearKit } from './world/kit.js';
 import { makeLook, waterMaterial, steamMaterial } from './world/shading.js';
 import { capybara, guest, helper, towel, tray, COLOR_HEX, GUEST_TOP, HELPER_TOP } from './world/animals.js';
@@ -55,7 +55,7 @@ const num = (v, or) => (Number.isFinite(v) ? v : or), whole = (v) => Math.max(0,
 const slot = [0, 0, 0], mood = [0, 0, 0];
 
 export class World {
-  constructor(canvas, place = 'spring') {
+  constructor(canvas, place = 'spring', layouts = undefined) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
     const scene = (this.scene = new THREE.Scene()); scene.background = new THREE.Color(); scene.fog = new THREE.Fog(0xd4eabf, 40, 90);
@@ -78,11 +78,12 @@ export class World {
     this.crowds = [this.players, this.helpers, this.guests, this.movers];
     this.leave = (a, id, crowd) => { if (a.seen === this.frame) return; if (this.sees(a.x, a.z, 1)) this.particles.burst('pop', a.x, 0.6, a.z, 4, 3); crowd.delete(id); };
     this.vp = new THREE.Matrix4(); this.tmp = new THREE.Vector3(); this.m4 = new THREE.Matrix4();
-    this.setPlace(own(SCENES, place) ? place : 'spring');
+    this.setPlace(own(SCENES, place) ? place : 'spring', layouts);
     this.resize(canvas.clientWidth || 390, canvas.clientHeight || 844, globalThis.devicePixelRatio || 1);
   }
-  setPlace(place) {
-    const cfg = own(PLACES, place), spec = own(SCENES, place); if (!cfg || !spec || place === this.place) return;
+  // layouts: S.layouts; another layout of the same place is another place to draw.
+  setPlace(place, layouts) {
+    const spec = own(SCENES, place), cfg = own(PLACES, place) && placeOf({ place, layouts }); if (!cfg || !spec || cfg === this.cfg) return;
     if (this.land) { this.release(this.land); this.scene.remove(this.land); this.atlas.texture.dispose(); }
     this.place = place; this.cfg = cfg; this.spec = spec; this.life = null; this.scene.background.set(spec.sky); this.scene.fog.color.set(spec.sky); this.skyLight.groundColor.set(spec.grounds);
     // the day's light, whatever hour the last place was left at
