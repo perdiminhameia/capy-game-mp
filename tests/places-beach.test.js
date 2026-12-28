@@ -1,7 +1,7 @@
 // The second half of the beach: truck, net, shade, the jaguar, the ending, and saves of people who played the first half (docs/SPEC.md, Places).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, HELPER_REST, ITEMS, PACE, PLACES, PLAYER_RADIUS, PLAYING, SHADE, TRIP_SECONDS, UNLOCKS, padLimit, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, HELPER_REST, ITEMS, PACE, PLACES, PLAYER_RADIUS, PLAYING, SHADE, TRIP_SECONDS, UNLOCKS, padLimit, padPieces, padVisible, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, createState, dropCarry, emote, movePlayer, serialize, startTrip, step, view } from '../shared/sim.js';
 import { AFTER, JOBS } from '../shared/wardrobe.js';
@@ -194,6 +194,21 @@ test('the sandcastle takes a share with every unlock, whatever their order, and 
   assert.equal(padLimit({ place: 'summer', unlocked: { palm2: true, net: true } }, 'castle'), 4100, 'tied to what is there, not to how many');
   const { fills } = unlocks.castle, late = sum(fills); for (const id in fills) assert.equal(padLimit({ place: 'summer', unlocked: allBut('castle', id) }, 'castle'), late - fills[id], `${id} is missing`);
   assert.equal(padLimit({ place: 'spring', unlocked: {} }, 'statue'), UNLOCKS.statue.cost);
+});
+
+test('every time the castle is filled it has one piece more, whatever was opened first; the last coins make the last one', () => {
+  const { fills } = unlocks.castle, shares = Object.values(fills), turn = rngOf(3); assert.deepEqual([...shares].sort((a, b) => a - b), shares, 'the smallest first, else a piece could be missing');
+  for (let game = 0; game < 200; game++) {
+    const S = { place: 'summer', unlocked: {}, pads: {} }, left = Object.keys(fills); let n = 0;
+    while (left.length) {
+      S.unlocked[left.splice(Math.floor(turn() * left.length), 1)[0]] = true; assert.equal(padPieces(S, 'castle'), n, 'something new opened takes nothing away');
+      if (turn() < 0.3) continue; // nobody fills it every time
+      S.pads.castle = padLimit(S, 'castle'); const now = padPieces(S, 'castle'); assert.equal(now, Object.keys(S.unlocked).length); assert.ok(now > n); n = now;
+    }
+  }
+  assert.equal(padPieces({ place: 'summer', unlocked: allBut('castle'), pads: { castle: 31499 } }, 'castle'), 15); assert.equal(padPieces({ place: 'summer', unlocked: allBut(), pads: {} }, 'castle'), 16); assert.equal(padPieces({ place: 'summer', unlocked: {}, pads: {} }, 'castle'), 0);
+  const S = quiet({ unlocked: { palm2: true, tideB: true }, wallet: 150 }), p = add(S, 'p1', unlocks.castle.pad), told = (seconds) => step(S, seconds).filter((e) => e.e === 'piece');
+  assert.deepEqual(told(3), [], 'not full'); assert.equal(padPieces(S, 'castle'), 1); S.wallet = 500; assert.deepEqual(told(3), [{ e: 'piece', ...unlocks.castle.pad, id: 'castle', n: 2 }]); assert.deepEqual(told(5), [], 'once'); assert.ok(p);
 });
 
 test('coins go into the castle up to that share and no further, come not out again, and it never finishes early', () => {

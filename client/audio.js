@@ -139,6 +139,11 @@ export class Audio {
       this.tone(932, 0.17, 0.045, delay, 'square', 0.12);
     }
   }
+  // Another piece of the sandcastle: pat, pat, and a little rise.
+  piece() {
+    for (const delay of [0, 0.13]) this.hiss(0.1, 0.03, { type: 'lowpass', from: 900, to: 300, delay });
+    [523, 659, 784].forEach((note, i) => this.tone(note, 0.22, 0.03, 0.26 + i * 0.09));
+  }
   sizzle() { this.hiss(0.9, 0.012, { from: 3800, crackle: true, attack: 0.08 }); }
   // Soft rockets while the sky is lit: a whoosh going up and a little sparkle.
   fireworks() {
@@ -151,7 +156,7 @@ export class Audio {
   }
   // What has a sound of its own.
   special(event) {
-    const sound = event.e === 'honk' ? 'honk' : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
+    const sound = event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
       : event.e === 'done' && this.place === 'summer' ? 'fireworks' : null;
     if (!sound) return false;
     const now = performance.now();

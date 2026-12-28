@@ -206,6 +206,7 @@ export class HUD {
       const message = {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
+        piece: 'O castelo ganhou mais um pedaço!',
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];

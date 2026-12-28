@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
   HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  isOpen, padLimit, padVisible, placeOf, playerCapacity, playerSpeed,
+  isOpen, padLimit, padPieces, padVisible, placeOf, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
 import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
@@ -458,6 +458,7 @@ function payPad(S, p, dt) {
     p._lastPour = S.time;
   }
   if (paid === room && limit === u.cost) unlock(S, id);
+  else if (paid === room) event(S, 'piece', u.pad, { id, n: padPieces(S, id) });
 }
 
 function produce(S, dt) {

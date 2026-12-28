@@ -148,6 +148,13 @@ export const padLimit = (S, id) => {
   for (const other in unlocks) if (other !== id) { if (S.unlocked[other]) sum += fills[other] ?? 0; else all = false; }
   return all ? cost : sum;
 };
+// How many shares a savings box holds, the smallest first: one more every time somebody fills it, whatever came in which order; all of them and one when it is finished.
+export const padPieces = (S, id) => {
+  const { unlocks } = placeOf(S), { fills } = unlocks[id];
+  let left = S.pads[id] || 0, n = 0;
+  for (const other in fills) if (S.unlocked[other] && (left -= fills[other]) >= 0) n++;
+  return S.unlocked[id] ? Object.keys(fills).length + 1 : n;
+};
 export const playerSpeed = (S) => walkSpeed(up(S, 'shoes'));
 export const playerCapacity = (S) => capacity(up(S, 'basket'));
 // Hands full, and neither a guest nor a machine takes any of it right now.

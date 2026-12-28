@@ -59,8 +59,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
   or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
 - Savings box: an unlock with `fills` (the beach's castle) can be paid into almost from the start, but nobody has to: it holds nothing up and may be left entirely to the end. It takes only
   so much (`padLimit`): the shares in `fills` of what is unlocked, whatever the order; the whole `cost` once everything else is unlocked, so it always comes last. Full for now its pad says "Cheio por agora".
-  Coins in it don't come back. More than the limit, from an older save, stays and waits. The castle stands from the start (solid, without `unlock`) as a heap of sand that grows with
-  `pads.castle`; its pad lies in front of it. One hint tells about it, after the fourth unlock.
+  Coins in it don't come back. More than the limit, from an older save, stays and waits. The castle stands from the start (solid, without `unlock`) as a heap of sand; every time somebody fills it, whatever was opened first, it gets one more
+  of its 15 pieces (`padPieces`, event `piece`), and the last coins make the 16th. Its pad lies in front of it. One hint tells about it, after the fourth unlock.
 - Balance of the beach: one practice player who leaves the castle to the end finishes in about 40 minutes, the last 5 of them for the castle, two at least 25 % sooner; filling it as early as possible takes one about 7 minutes longer. Everything else comes about every two minutes, and every new dish raises the income. Looking after the shade
   earns one person alone clearly more than the time it takes, and the second chairs raise the income of one by 8 % or more (`tests/places-balance.test.js`, `tests/places-shade.test.js`).
 - The beach's ending: golden hour and fireworks for about 20 s; the camera looks up to the sea for the first 8 s, walking brings it back.
@@ -145,7 +145,7 @@ Rules
   products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter, and a shader after each parasol, rests (`HELPER_REST`: 8, 14.5, 20, 25.5 s
   while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
   playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
-Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}` `honk{id}`; and `x,z` where it happens):
+Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}` `honk{id}` `piece{id,n}`; and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`
 
