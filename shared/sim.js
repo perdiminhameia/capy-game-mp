@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
   HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  isOpen, padVisible, playerCapacity, playerSpeed,
+  isOpen, padLimit, padVisible, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
 import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
@@ -90,7 +90,7 @@ function load(place, saved) {
     // Cheaper now than when they started to pay: what is too much comes back.
     if (own(unlocked, id) !== true) S.wallet = addCoins(S.wallet, saved - paid);
     if (paid) S.pads[id] = paid;
-    if (paid === u.cost || own(unlocked, id) === true) {
+    if (paid === u.cost && padLimit(S, id) === u.cost || own(unlocked, id) === true) {
       S.unlocked[id] = true;
       S.pads[id] = u.cost;
     }
@@ -437,18 +437,18 @@ function payPad(S, p, dt) {
   pad.held = Math.min(PAD_HOLD, before + dt);
   const pouring = dt - (pad.held - before);
   if (pouring <= EPS) return;
-  const room = u.cost - (S.pads[id] || 0);
-  const credit = pad.credit + Math.max(25, u.cost / 1.6) * pouring;
+  const limit = padLimit(S, id), room = Math.max(0, limit - (S.pads[id] || 0));
+  const credit = pad.credit + Math.max(25, limit / 1.6) * pouring;
   const paid = Math.min(S.wallet, room, Math.floor(credit + EPS));
   pad.credit = Math.max(0, credit - Math.floor(credit + EPS));
-  if (!paid) return;
+  if (!paid && (room || limit < u.cost)) return;
   S.wallet -= paid;
   S.pads[id] = (S.pads[id] || 0) + paid;
   if (S.time - p._lastPour >= 1 / 8 - EPS) { // per player: everyone sees their own coins fly
     event(S, 'pour', u.pad, { id, pid: p.id });
     p._lastPour = S.time;
   }
-  if (paid === room) unlock(S, id);
+  if (paid === room && limit === u.cost) unlock(S, id);
 }
 
 function produce(S, dt) {
@@ -485,7 +485,7 @@ function vendors(S, dt) {
   }
 }
 
-// Trucks come, honk, stay until everything is taken, reverse out the way they came (never past the gate) and come again. Nobody can get in their way.
+// Trucks honk and come, honk again, stay until everything is taken, reverse out the way they came (never past the gate) and come again. Nobody can get in their way.
 function trucks(S, dt) {
   for (const [id, s] of rules(S).trucks) {
     const m = S.movers[id], slot = S.sources[id];
@@ -496,6 +496,7 @@ function trucks(S, dt) {
       if (m._pause) continue;
       slot.n = s.load;
     }
+    if (slot.n && m.x === s.from) event(S, 'honk', m, { id });
     const end = slot.n ? s.x : s.from;
     m.x = toward(m.x, end, PACE * s.speed * dt);
     m.moving = m.x !== end;
@@ -506,15 +507,15 @@ function trucks(S, dt) {
 }
 
 const foot = (S, id) => { const s = rules(S).stations[id]; return point(s.x + S.shades[id].x, s.z - s.solid.d / 2); };
-// The marks wander; whoever stands still behind the chairs, close to the parasol, pushes it there.
+// The marks wander; whoever stands still on one brings the parasol there, and so does the helper who goes to the parasol and pushes it.
 function shades(S, dt) {
   for (const [id] of rules(S).shades) {
     const shade = S.shades[id];
     if (!shade) continue;
     shade.mark = markAt(S, id);
     if (shade.x !== shade.mark) {
-      const at = foot(S, id), pushes = a => a.z < at.z && dist(a, at) <= SHADE.reach + EPS;
-      const n = Object.values(S.players).filter(p => stands(S, p) && pushes(p)).length + S.helpers.filter(h => h._pushes === id && pushes(h)).length;
+      const s = rules(S).stations[id], at = point(s.x + shade.mark, s.z - s.solid.d / 2 - SHADE.back);
+      const n = Object.values(S.players).filter(p => stands(S, p) && dist(p, at) <= SHADE.reach + EPS).length + S.helpers.filter(h => h._pushes === id).length;
       shade.x = toward(shade.x, shade.mark, n * SHADE.push * dt);
     }
     shade.ok = Math.abs(shade.x - shade.mark) <= SHADE.near;
@@ -562,12 +563,11 @@ function guests(S, dt, rng) {
   const { pools, gate, guests: kinds } = rules(S);
   S._arrival -= dt;
   if (S._arrival <= EPS) {
-    let found;
-    for (const [id, pool] of pools) if (id in S.piles) {
-      const seat = pool.seats.findIndex((_, i) => !S.guests.some(g => g.pool === id && g.seat === i && g.st !== 'leave'));
-      if (seat >= 0) { found = { id, seat }; break; }
-    }
-    if (found) {
+    // Any free seat anywhere, so that people have a reason to go everywhere.
+    const free = pools.flatMap(([id, pool]) => id in S.piles ? pool.seats.map((_, seat) => ({ id, seat })) : [])
+      .filter(({ id, seat }) => !S.guests.some(g => g.pool === id && g.seat === seat && g.st !== 'leave'));
+    if (free.length) {
+      const found = free[Math.min(free.length - 1, Math.floor(rng() * free.length))];
       const g = { id: `g${++S._guestId}`, kind: kinds[Math.floor(rng() * kinds.length)] || kinds[0],
         pool: found.id, seat: found.seat, ...gate, ry: Math.PI, st: 'walk', want: null, mood: 1, _first: S._first };
       S._first = false;

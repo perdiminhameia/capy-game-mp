@@ -4,7 +4,7 @@ import { SHADE, SUMMER, SUMMER_ITEMS } from './summer.js';
 
 export { SHADE };
 
-export const PROTOCOL = 6;                    // raise it when pages opened before an update must reload
+export const PROTOCOL = 7;                    // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;
@@ -60,6 +60,7 @@ export const COMPOST_SLACK = 1;               // the server may see a walking pl
 
 // Pads on the ground: stand on one and the shared wallet pours into it until `cost` is paid.
 // Visible once every `after` is unlocked. A save that paid more than today's cost gets the rest back.
+// `fills` makes a pad a savings box that never holds anything up: each unlock lets it take so much more, the whole cost only once all others are there.
 export const PAD_RADIUS = 0.9;
 export const UNLOCKS = {
   tree2:    { name: 'Laranjeira',    cost: 55,    pad: { x: -5.5, z: -12.4 }, after: [] },
@@ -110,6 +111,14 @@ export const TRIP_SECONDS = 8;                // from choosing another place to 
 const up = (S, id) => S.upgrades[id] || 0;
 export const isOpen = (S, stationId) => { const u = placeOf(S).stations[stationId].unlock; return !u || !!S.unlocked[u]; };
 export const padVisible = (S, id) => !S.unlocked[id] && placeOf(S).unlocks[id].after.every((a) => S.unlocked[a]);
+// How much a pad takes in all, as things are: for nearly all of them what they cost.
+export const padLimit = (S, id) => {
+  const { unlocks } = placeOf(S), { cost, fills } = unlocks[id];
+  if (!fills) return cost;
+  let sum = 0, all = true;
+  for (const other in unlocks) if (other !== id) { if (S.unlocked[other]) sum += fills[other] ?? 0; else all = false; }
+  return all ? cost : sum;
+};
 export const playerSpeed = (S) => walkSpeed(up(S, 'shoes'));
 export const playerCapacity = (S) => capacity(up(S, 'basket'));
 // Hands full, and neither a guest nor a machine takes any of it right now.
