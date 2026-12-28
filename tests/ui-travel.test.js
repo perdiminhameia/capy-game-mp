@@ -157,7 +157,7 @@ test('arrival changes the simulation view, world, position, wallet and HUD toget
   c.state.trip = { to: 'spring', by: me(c).id, left: 1 };
   c.snap();
   land(c, S1, [{ e: 'arrive', place: 'spring' }]);
-  await until(async () => (await view(p)).changes.length === 2, 'back to spring');
+  await until(async () => { const t = await view(p); return t.changes.length === 2 && t.view?.place === 'spring'; }, 'back to spring');
   assert.equal(await show(p, '#closetSheet'), false);
   assert.equal(await show(p, '#stick'), false);
   assert.equal(await read(p, '#wallet'), '12');
