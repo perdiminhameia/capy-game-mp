@@ -5,36 +5,71 @@ export const SUMMER_ITEMS = {
   aguaCoco:  { name: 'Água de coco',      price: 8 },
   biscoito:  { name: 'Biscoito',          price: 11 },
   picole:    { name: 'Picolé de coco',    price: 18 },
+  tigela:    { name: 'Tigela de açaí',    price: 0 },
+  acai:      { name: 'Açaí com banana',   price: 28 },
+  queijo:    { name: 'Queijo',            price: 0 },
+  espetinho: { name: 'Espetinho de queijo', price: 0 },
+  queijoCoalho: { name: 'Queijo coalho',  price: 42 },
+  camaraoCru: { name: 'Camarão fresco',   price: 0 },
+  empanado:  { name: 'Camarão empanado',  price: 0 },
+  camarao:   { name: 'Camarão',           price: 60 },
 };
 
-const seats = [[-1.5, 0], [0, -0.5], [1.5, 0]];
+const seats = [[-1.5, 0], [0, -0.5], [1.5, 0]], chairs = [[-1.4, 0.1], [0, 0.1], [1.4, 0.1]];
+const kitchen = { type: 'machine', solid: { w: 1.8, d: 1.4 }, reach: 1.2, need: 1, maxIn: 10, maxOut: 8 };
 export const SUMMER_STATIONS = {
   palm1:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: -1.2, solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5 },
   palm2:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: 1.8,  solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5, unlock: 'palm2' },
   palm3:   { type: 'source', model: 'palm', item: 'coco', x: -7.2, z: 4.8,  solid: { w: 1.2, d: 1.2 }, reach: 1.2, every: 2.4, max: 5, unlock: 'palm3' },
-  // walks along `path` and back, `speed` m/s times PACE; stands still while a player is within `stop`, and hands out only to who stands still. Not solid. Position: S.movers.vendor
+  // walks along `path` and back, `speed` m/s times PACE; stands still while a player is within `stop`. Not solid. Position: S.movers.vendor
   vendor:  { type: 'vendor', model: 'vendor', item: 'biscoito', x: -7.6, z: -3.9, path: [[-7.6, -3.9], [7.6, -3.9]], speed: 1.0, stop: 2.6, reach: 1.4, every: 3.5, max: 6, unlock: 'vendor' },
-  opener:  { type: 'machine', model: 'opener', from: 'coco', need: 1, to: 'aguaCoco', time: 1.8, maxIn: 10, maxOut: 8, x: -3.4, z: -0.9, solid: { w: 1.8, d: 1.4 }, reach: 1.2 },
-  freezer: { type: 'machine', model: 'freezer', from: 'coco', need: 1, to: 'picole', time: 3.2, maxIn: 10, maxOut: 8, x: -3.4, z: 3.6, solid: { w: 1.8, d: 1.4 }, reach: 1.2, unlock: 'freezer' },
+  // The kitchen stands in columns with room to walk between what people can reach from each.
+  opener:  { ...kitchen, model: 'opener',  from: 'coco',      to: 'aguaCoco',     time: 1.8, x: -2.6, z: -0.9 },
+  freezer: { ...kitchen, model: 'freezer', from: 'coco',      to: 'picole',       time: 3.2, x: -2.6, z: 3.6, unlock: 'freezer' },
+  acaiBar: { type: 'source', model: 'acaiBar', item: 'tigela', x: 2.3, z: 5.4, solid: { w: 2.2, d: 1.6 }, reach: 1.2, every: 3.2, max: 6, unlock: 'acai' },
+  toppings: { ...kitchen, model: 'toppings', from: 'tigela',  to: 'acai',         time: 2.4, x: 2.3, z: 0.9, unlock: 'acai' },
+  // stands on the promenade while it has something to sell, beyond the walkable area: one takes things over the low fence. Its place: S.movers.truck
+  truck:   { type: 'truck', model: 'truck', item: 'queijo', x: 6.2, z: 14.4, solid: { w: 4.0, d: 2.0 }, reach: 1.5, from: 17, speed: 4, load: 12, pause: 12, unlock: 'truck' },
+  skewer:  { ...kitchen, model: 'skewer',  from: 'queijo',    to: 'espetinho',    time: 1.6, x: 6.8, z: 8.2, unlock: 'truck' },
+  grill:   { ...kitchen, model: 'grill',   from: 'espetinho', to: 'queijoCoalho', time: 3.4, x: 6.8, z: 3.7, unlock: 'truck' },
+  // at the head of the pier, in the water: fills by itself, `boost` times as fast while a player who plays stands beside it
+  net:     { type: 'net', model: 'net', item: 'camaraoCru', x: 5.6, z: -19.9, solid: { w: 2.0, d: 1.0 }, reach: 1.4, every: 7, boost: 4, max: 8, unlock: 'net' },
+  breading: { ...kitchen, model: 'breading', from: 'camaraoCru', to: 'empanado',  time: 1.8, x: 2.7, z: -13.5, unlock: 'net' },
+  fryer:   { ...kitchen, model: 'fryer',   from: 'empanado',  to: 'camarao',      time: 3.0, x: 6.8, z: -0.7, unlock: 'net' },
   tideA:   { type: 'pool', model: 'tide', x: -5.6, z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -3.7, z: -5.1 } },
   tideB:   { type: 'pool', model: 'tide', x: 1.4,  z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: 3.2, z: -5.1 }, unlock: 'tideB' },
   tideC:   { type: 'pool', model: 'tide', x: -2.6, z: -12.9, solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -0.8, z: -10.2 }, unlock: 'tideC' },
+  // beach chairs under a parasol that has to follow the sun (SHADE). `shade`: people push it from behind the chairs, on the side of the sea
+  chairsA: { type: 'pool', model: 'chairs', x: 6.8, z: -7.4,  solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 5.6, z: -5.3 }, shade: true, unlock: 'chairsA' },
+  chairsB: { type: 'pool', model: 'chairs', x: 6.8, z: -12.0, solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 7.8, z: -10.0 }, shade: true, unlock: 'chairsB' },
+  castle:  { type: 'decor', model: 'castle', x: -3.0, z: 8.2, solid: { w: 2.2, d: 2.2 }, reach: 0, unlock: 'castle' },
   // the sea on both sides of the pier (x 4.2 to 7.0): only collision boxes, drawn with the scenery
   seaLeft:  { type: 'sea', x: -2.6, z: -17.6, solid: { w: 13.6, d: 4.0 }, reach: 0 },
   seaRight: { type: 'sea', x: 8.2,  z: -17.6, solid: { w: 2.4,  d: 4.0 }, reach: 0 },
   compost: { type: 'compost', model: 'compost', x: -8.35, z: 11.95, solid: { w: 1.3, d: 1.3 }, reach: 1.2 },
 };
 
+// The mark on the sand moves slowly to and fro; the parasol shades the chairs while it stands within `near` of it.
+export const SHADE = { period: 200, swing: 1.5, near: 0.75, push: 0.55, reach: 1.2, unhappy: 2.2 };   // s, m, m, m/s per pusher, m, times as fast a mood falls
+
 export const SUMMER_UNLOCKS = {
   palm2:    { name: 'Coqueiro',             cost: 60,   pad: { x: -7.2, z: 1.8 },  after: [] },
   tideB:    { name: 'Segunda piscina',      cost: 100,  pad: { x: 1.4,  z: -7.6 }, after: ['palm2'] },
-  vendor:   { name: 'Vendedor de biscoito', cost: 180,  pad: { x: 6.6,  z: -1.4 }, after: ['tideB'] },
-  freezer:  { name: 'Picolé de coco',       cost: 300,  pad: { x: -3.4, z: 3.6 },  after: ['vendor'] },
+  vendor:   { name: 'Vendedor de biscoito', cost: 180,  pad: { x: 2.3,  z: -1.4 }, after: ['tideB'] },
+  freezer:  { name: 'Picolé de coco',       cost: 300,  pad: { x: -2.6, z: 3.6 },  after: ['vendor'] },
   palm3:    { name: 'Coqueiro',             cost: 480,  pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
-  arara:    { name: 'Arara caixa',          cost: 560,  pad: { x: 2.6,  z: 9.4 },  after: ['freezer'], helper: 'cashier' },
+  arara:    { name: 'Arara caixa',          cost: 560,  pad: { x: 0.6,  z: 9.8 },  after: ['freezer'], helper: 'cashier' },
   tideC:    { name: 'Terceira piscina',     cost: 850,  pad: { x: -2.6, z: -12.9 }, after: ['freezer'] },
-  mico:     { name: 'Mico ajudante',        cost: 1250, pad: { x: -2.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
-  caramelo: { name: 'Caramelo garçom',      cost: 1900, pad: { x: 5.0,  z: 9.4 },  after: ['mico'], helper: 'waiter' },
+  mico:     { name: 'Mico ajudante',        cost: 1250, pad: { x: -5.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
+  acai:     { name: 'Barraca de açaí',      cost: 1500, pad: { x: 2.3,  z: 5.4 },  after: ['mico'] },
+  chairsA:  { name: 'Cadeiras e guarda-sol', cost: 1700, pad: { x: 6.8, z: -7.4 }, after: ['acai'] },
+  caramelo: { name: 'Caramelo garçom',      cost: 1900, pad: { x: 3.2,  z: 9.8 },  after: ['mico'], helper: 'waiter' },
+  truck:    { name: 'Queijo coalho',        cost: 2600, pad: { x: 6.8,  z: 8.2 },  after: ['chairsA', 'caramelo'] },
+  chairsB:  { name: 'Mais cadeiras',        cost: 2900, pad: { x: 6.8,  z: -12.0 }, after: ['truck'] },
+  onca:     { name: 'Onça do guarda-sol',   cost: 3200, pad: { x: 0.6,  z: 9.8 },  after: ['arara', 'chairsB'], helper: 'shader' },
+  net:      { name: 'Camarão do píer',      cost: 3900, pad: { x: 5.6,  z: -17.4 }, after: ['chairsB'] },
+  caramela: { name: 'Caramela garçonete',   cost: 4300, pad: { x: 3.2,  z: 9.8 },  after: ['net', 'caramelo'], helper: 'waiter' },
+  castle:   { name: 'Castelo de areia',     cost: 6000, pad: { x: -3.0, z: 8.2 },  after: ['palm3', 'onca', 'caramela'] },
 };
 
 // The same six ids and effects as in spring; what they are called and cost may differ.
@@ -48,15 +83,16 @@ export const SUMMER_UPGRADES = {
 };
 
 export const SUMMER = {
-  name: 'Verão', level: 'Médio', about: 'Uma praia com água de coco, biscoito e picolé',
+  name: 'Verão', level: 'Médio', about: 'Uma praia com coco, açaí, queijo coalho e camarão',
   after: 'spring',                            // the place that must be finished first
   world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: -4, z: 1.35 },
   stations: SUMMER_STATIONS, unlocks: SUMMER_UNLOCKS, upgrades: SUMMER_UPGRADES,
-  menu: ['aguaCoco', 'biscoito', 'picole'],   // what guests order, once its station is open; later ones more often
+  menu: ['aguaCoco', 'biscoito', 'picole', 'acai', 'queijoCoalho', 'camarao'],   // what guests order, once its station is open; later ones more often
   first: 'aguaCoco',                          // the first guest's order
-  many: { 3: 'freezer', 4: 'caramelo' },      // up to so many of a dish per order, once this is unlocked
-  ending: 'castle',                           // the unlock that finishes the place (not built yet)
+  many: { 3: 'freezer', 4: 'acai' },           // up to so many of a dish per order, once this is unlocked
+  ending: 'castle', prize: 'sandcastle',      // the unlock that finishes the place, and the hat that comes with it
   guests: ['sloth', 'anteater', 'wolf', 'toucan', 'coati', 'turtle'],
-  helpers: { cashier: 'macaw', picker: 'tamarin', waiter: 'dog' },   // what a role looks like
+  helpers: { cashier: 'macaw', picker: 'tamarin', waiter: 'dog', shader: 'jaguar' },   // what a role looks like
+  fetches: ['coco'],                          // what pickers bring to machines
   flies: ['cashier'],                         // roles that go straight, over everything
 };

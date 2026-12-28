@@ -12,6 +12,7 @@ export const CLOTHES = {
   ducks:     { slot: 'hat',   name: 'Torre de patinhos',  price: 800 },
   crown:     { slot: 'hat',   name: 'Coroa do Rei Capi',  price: 3000 },
   beach:     { slot: 'hat',   name: 'Chapéu de praia',    prize: true },
+  sandcastle: { slot: 'hat',  name: 'Castelinho de areia', prize: true },
   striped:   { slot: 'shirt', name: 'Camiseta listrada',  price: 0 },
   hawaii:    { slot: 'shirt', name: 'Camisa havaiana',    price: 150 },
   kimono:    { slot: 'shirt', name: 'Quimono florido',    price: 400 },
@@ -24,7 +25,7 @@ export const CLOTHES = {
   petals:    { slot: 'shoes', name: 'Sandálias de pétalas', price: 800, trail: 'petals' },
 };
 export const DREAM = 'crown';                 // always on show in the wardrobe
-export const PRIZE = 'beach';
+export const PRIZE = 'beach';                 // spring's; each place names its own (PLACES[…].prize)
 export const MAX_SHELLS = 1e6;
 
 const known = (id) => typeof id === 'string' && Object.hasOwn(CLOTHES, id);

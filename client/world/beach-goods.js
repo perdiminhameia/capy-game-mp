@@ -49,3 +49,5 @@ export const BEACH_GOODS = {
     }
   }),
 };
+// Placeholders for now.
+for (const [id, like] of [['tigela', 'aguaCoco'], ['acai', 'aguaCoco'], ['queijo', 'picole'], ['espetinho', 'picole'], ['queijoCoalho', 'picole'], ['camaraoCru', 'biscoito'], ['empanado', 'biscoito'], ['camarao', 'biscoito']]) BEACH_GOODS[id] = BEACH_GOODS[like];

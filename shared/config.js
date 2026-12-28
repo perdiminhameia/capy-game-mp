@@ -1,6 +1,8 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-import { SUMMER, SUMMER_ITEMS } from './summer.js';
+import { SHADE, SUMMER, SUMMER_ITEMS } from './summer.js';
+
+export { SHADE };
 
 export const PROTOCOL = 6;                    // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
@@ -96,7 +98,7 @@ export const PLACES = {
   spring: {
     name: 'Primavera', level: 'Fácil', about: 'Uma fonte termal com suco, ovos e sorvete', after: null,
     world: WORLD, gate: GATE, spawn: SPAWN, stations: STATIONS, unlocks: UNLOCKS, upgrades: UPGRADES,
-    menu: ['orange', 'juice', 'onsenEgg', 'melonIce'], first: 'orange', many: { 3: 'eggs', 4: 'melons' }, ending: 'statue',
+    menu: ['orange', 'juice', 'onsenEgg', 'melonIce'], first: 'orange', many: { 3: 'eggs', 4: 'melons' }, ending: 'statue', prize: 'beach', fetches: ['orange', 'egg', 'melon'],
     guests: GUEST_KINDS, helpers: { cashier: 'otter', picker: 'monkey', waiter: 'tanuki' },
   },
   summer: SUMMER,
@@ -126,5 +128,5 @@ export const HELPER_SPEED_PER_LEVEL = PACE * 0.30;
 export const HELPER_BASE_CAPACITY = 3;
 export const HELPER_CAPACITY_PER_LEVEL = 1;
 // Pickers and waiters rest after each delivery, longer the more people play: seconds for 1, 2, 3 and 4 of them.
-export const HELPER_REST = [10, 18, 25, 32];
+export const HELPER_REST = [8, 14.5, 20, 25.5];
 export const PLAYING = 30;                    // seconds after the last sign of life in which somebody counts as playing

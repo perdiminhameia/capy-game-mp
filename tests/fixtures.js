@@ -32,15 +32,17 @@ export function late() {
 }
 // The beach with everything built that there is so far.
 export function beach() {
-  const S = { ...base(), place: 'summer', doneIn: ['spring'], trip: null, movers: {} }, { stations, unlocks, guests, menu } = PLACES.summer;
+  const S = { ...base(), place: 'summer', doneIn: ['spring'], trip: null, movers: {}, shades: {} }, { stations, unlocks, guests, menu } = PLACES.summer;
   S.wallet = 940; S.earned = 4200; S.time = 900;
   for (const id in unlocks) S.unlocked[id] = true;
   S.players = { p1: player('p1', 'Ana', 'rose', 0, -2, ['coco', 'aguaCoco', 'picole', 'biscoito']), p2: player('p2', 'Leo', 'cocoa', -5, 6, ['coco', 'coco']) };
-  S.helpers = [['h1', 'cashier', 2, -4], ['h2', 'picker', -5, 1], ['h3', 'waiter', 0, -5]].map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, rest: false, carry: role === 'cashier' ? [] : ['coco', 'coco'] }));
+  S.helpers = [['h1', 'cashier', 2, -4], ['h2', 'picker', -5, 1], ['h3', 'waiter', 0, -5], ['h4', 'shader', 6.7, -9.2]].map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, rest: false, carry: ['cashier', 'shader'].includes(role) ? [] : ['coco', 'coco'] }));
   let n = 0;
   for (const id in stations) {
     const s = stations[id];
-    if (s.type === 'source' || s.type === 'vendor') S.sources[id] = { n: s.max - 1, p: 0.5 };
+    if (['source', 'vendor', 'truck', 'net'].includes(s.type)) S.sources[id] = { n: (s.max || s.load) - 1, p: 0.5 };
+    if (s.shade) S.shades[id] = { x: 0.6, mark: 0.9, ok: true };
+    if (s.type === 'truck') S.movers[id] = { x: s.x, z: s.z, ry: Math.PI / 2, moving: false, here: true };
     if (s.type === 'vendor') S.movers[id] = { x: 1, z: s.z, ry: Math.PI / 2, moving: true };
     if (s.type === 'machine') S.machines[id] = { in: 5, out: 4, p: 0.6 };
     if (s.type === 'pool') { S.piles[id] = 60; s.seats.forEach(([dx, dz], seat) => { const i = n++;

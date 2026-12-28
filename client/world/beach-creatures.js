@@ -280,5 +280,6 @@ export const BEACH_CREATURES = Object.fromEntries(Object.entries(MODELS).map(([i
 // Resting surface, not necessarily the highest silhouette (e.g. the wolf's ears or coati's tail).
 export const BEACH_TOP = {
   sloth: 1.30, anteater: 1.27, wolf: 1.35, toucan: 1.35, coati: 1.28, turtle: 0.94,
-  macaw: 1.39, tamarin: 1.43, dog: 1.40, vendor: 1.44,
+  macaw: 1.39, tamarin: 1.43, dog: 1.40, vendor: 1.44, jaguar: 1.40,
 };
+BEACH_CREATURES.jaguar = BEACH_CREATURES.dog;   // placeholder

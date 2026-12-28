@@ -144,8 +144,9 @@ const make = {
     for (const k of [1, -1]) flower(b, [k * 0.18, 0.22, 0.17], [-FLAT + 0.55, 0, 0], 0xff8fb0, 0xffd34f, { s: 1.75, b: k > 0 ? B.legL : B.legR, v: [k * 0.17, 0.38, 0] });
   },
 };
+make.sandcastle = make.beach;   // placeholder
 export const clothesGeometry = (id) => { const b = new Builder(); make[id](b); return b.build({ rig: true }); };
 // Where a tray rests on each hat, or on the bare head.
-export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58 };
+export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58, sandcastle: 1.58 };
 export const BARE_TOP = 1.44;
 export const DUCKS = { n: 3, y: 1.32, step: 0.285, size: 1 };

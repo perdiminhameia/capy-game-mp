@@ -31,6 +31,14 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to a
   player who stands still (`moving` false): it is in everybody's way and would else fill the hands of whoever passes. A place without vendors has no `S.movers`.
+- A `truck` comes along the promenade from x = `from`, stops at its `x`, honks (event `honk`) and stays until its `load` pieces are taken, drives on (to -`from`),
+  and comes again after `pause` s. `S.movers[id]` `{x, z, ry, moving, here}`: it hands out only while `here`; `S.sources[id].n` is what is left on it.
+  Guests order what comes from a truck only while more of it is about (on the truck, in machines, in hands) than already ordered.
+- A `net` is a source that grows `boost` times as fast while a player who plays stands still within its reach.
+- Shade: pools with `shade` (beach chairs) have `S.shades[id]` `{x, mark, ok}`: where the parasol and the mark stand along the chairs (metres from the centre). The mark moves
+  slowly to and fro (`SHADE`). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
+  twice as fast. While it is not `ok`, the guests there lose their mood `SHADE.unhappy` times as fast, so they tip less; nobody leaves. A helper `shader` pushes too, and rests like the others.
+- `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
 - `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
   `flies` lists the roles that go straight, over everything (the macaw).
 - A picker brings what grows (a `source`'s item) to machines; what machines or the vendor hand out stays the players' work, except serving.
@@ -54,14 +62,15 @@ S = {
   players: {[pid]: {id, name, color, x, z, ry, moving, carry: [itemId…], emote: null | {k, until},
              look: {hat, shirt, shoes}, jobs, pay: [{n, amount, open, place}]}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful
              // jobs since the last payment; pay: payments the phone has not confirmed yet (n: its own name for ever; open: number of the thing opened in its place, 0 after the ending)
-  helpers: [{id, role: 'cashier'|'picker'|'waiter', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
+  helpers: [{id, role: 'cashier'|'picker'|'waiter'|'shader', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
   guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood}], // mood 1→0
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   piles:   {[poolId]: coins},
   done: false,               // true once the place's `ending` is unlocked (`statue`; the beach has none yet)
   place, doneIn: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
-  movers:  {[stationId]: {x, z, ry, moving}}   // vendors; only in places that have some
+  movers:  {[stationId]: {x, z, ry, moving}}   // vendors and trucks; only in places that have some
+  shades:  {[poolId]: {x, mark, ok}}           // only in places that have some
 }
 ```
 `ry`: heading in radians, 0 faces +z (towards the camera), `Math.atan2(dx, dz)`. Ids are strings. `S` may carry extra
@@ -85,6 +94,8 @@ view(S) → S without `_` fields, numbers rounded to 2 decimals   // what client
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
 Rules
+- Taking and putting down is for who stops: walking past a tree, a counter or a vendor changes nothing in the hands. Stopped is who doesn't get anywhere, also with the thumb still
+  on the screen (walking against a counter). Serving guests and collecting coins happen in passing too.
 - A player near a source with free hands picks one item every 0.18 s / PACE; near a machine gives matching input and takes output
   at the same pace; near a pool gives a waiting guest what it wants. Never picks and gives back in a loop.
 - Hands hold mixed items up to `playerCapacity`. Coins do not use hands. Walking within PILE_REACH of a pile collects it all.
@@ -100,7 +111,7 @@ Rules
   Once served: st 'happy' (3–4 s) / PACE, coins = price×qty + tip (up to +60 % at mood 1, 0 at mood 0, raised by `service`) go to the pile, then they leave.
 - The first guest arrives within 3 s and wants 1 orange; the first unlock is reachable in about 1 minute.
 - Helpers: the cashier empties piles into the wallet; pickers carry raw goods to the machines that need them; waiters carry
-  products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 10, 18, 25, 32 s
+  products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 8, 14.5, 20, 25.5 s
   while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
   playing until 30 s (`PLAYING`) after joining, walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
 Events (each has `e`, see also Places: `trip{pid,to}` `stay{pid}` `arrive{place}`; and `x,z` where it happens):

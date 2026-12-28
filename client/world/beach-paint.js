@@ -65,3 +65,6 @@ export const BEACH_PAINT = {
     head(g, t, '#d99b55'); oval(g, 64, 84, 23, 16, '#f2cf9e', 0); oval(g, 64, 79, 9, 6, '#33241f', 0); oval(g, 64, 99, 8, 11, '#ee7d80', 4);
   },
 };
+// Placeholders for now: goods in guests' bubbles, then pads (stations' models and the jaguar).
+for (const [id, color] of [['tigela', '#7a4a86'], ['acai', '#5b2a6b'], ['queijo', '#ffe9a8'], ['espetinho', '#f5dc8c'], ['queijoCoalho', '#e0a24a'], ['camaraoCru', '#f7a08a'], ['empanado', '#f0cf8f'], ['camarao', '#e98a4a'],
+  ['acaiBar', '#5b2a6b'], ['chairs', '#ef6b5a'], ['truck', '#ffd257'], ['net', '#f7a08a'], ['castle', '#e9c98a'], ['jaguar', '#3b3540']]) BEACH_PAINT[id] ??= (g, { oval }) => oval(g, 64, 64, 46, 46, color);
