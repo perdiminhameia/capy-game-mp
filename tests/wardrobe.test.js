@@ -104,7 +104,7 @@ test('losing the connection loses neither the jobs done nor a payment that never
   const [{ n, amount, open: opened }] = S.players.p.pay;
   assert.deepEqual([amount, opened, S.players.p.jobs], [50, 1, 0]);
   removePlayer(S, 'p'); add(S, 'p');
-  assert.deepEqual(S.players.p.pay, [{ n, amount, open: 1 }], 'still offered');
+  assert.deepEqual(S.players.p.pay, [{ n, amount, open: 1, place: 'spring' }], 'still offered');
   gotShells(S, 'p', ['other']); gotShells(S, 'p', 'x'); gotShells(S, 'nobody', [n]);
   assert.equal(S.players.p.pay.length, 1);
   gotShells(S, 'p', [n]);

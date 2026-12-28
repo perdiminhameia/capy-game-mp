@@ -2,13 +2,14 @@
 // other rooms, codes or HTTP; rooms.js keeps the list, app.js the sockets.
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
-import { MAX_PLAYERS, UPGRADES, EMOTES } from '../shared/config.js';
+import { MAX_PLAYERS, PLACES, EMOTES, placeOf } from '../shared/config.js';
 import { readPatiently, fsyncDir } from './files.js';
 
 const STEP_DT = 1 / 24;
 const MAX_CATCHUP = 5;
 const MAX_BUFFERED_AMOUNT = 64 * 1024;
 const SAVE_INTERVAL_MS = 10_000;
+const PLACED = new Set(['move', 'buy', 'drop']); // messages meant for one place
 
 export function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -326,7 +327,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
     }
   }
   function eventsIncludeSaveTrigger(events) {
-    return events.some((ev) => ev && (ev.e === 'unlock' || ev.e === 'upgrade'));
+    return events.some((ev) => ev && (ev.e === 'unlock' || ev.e === 'upgrade' || ev.e === 'arrive'));
   }
   function tryView() {
     try {
@@ -380,12 +381,19 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       let needSave = false;
       while (accumulator >= STEP_DT && steps < MAX_CATCHUP) {
         let evs = [];
+        // The next step arrives somewhere else: tell what happened here while there is still a state it fits to.
+        if (S.trip?.left === 0 && pendingEvents.length) broadcastSnap();
         try {
           const ret = typeof sim.step === 'function' ? sim.step(S, STEP_DT) : [];
           if (Array.isArray(ret)) evs = ret;
         } catch (err) {
           log('sim-step', `erro no jogo: ${err?.message || err}`);
           evs = [];
+        }
+        // Whoever was too slow for that hears nothing of the place that was left.
+        if (evs.some((ev) => ev?.e === 'arrive')) {
+          pendingEvents.length = 0;
+          for (const entry of players.values()) entry.pending = [];
         }
         for (const ev of evs) if (isPlainObject(ev)) pendingEvents.push(ev);
         if (evs.length && eventsIncludeSaveTrigger(evs)) needSave = true;
@@ -528,6 +536,11 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
   // A message of a player inside. Returns false when it is malformed.
   function message(pid, msg) {
+    if (PLACED.has(msg.t)) {
+      const { in: meantFor = 'spring' } = msg;
+      if (typeof meantFor !== 'string') return false;
+      if (meantFor !== (S.place ?? 'spring')) return true; // sent before the phone knew that the room had moved on
+    }
     switch (msg.t) {
       case 'move': {
         if (!isFiniteNumber(msg.x) || !isFiniteNumber(msg.z) || !isFiniteNumber(msg.ry) || typeof msg.moving !== 'boolean') return false;
@@ -539,7 +552,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
         return ok;
       }
       case 'buy': {
-        if (typeof msg.id !== 'string' || !Object.hasOwn(UPGRADES, msg.id)) return false;
+        if (typeof msg.id !== 'string' || !Object.hasOwn(placeOf(S).upgrades, msg.id)) return false;
         try {
           const ret = sim.buyUpgrade(S, msg.id);
           collectEvents(ret);
@@ -552,6 +565,15 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
         try { collectEvents(sim.dropCarry(S, pid)); } catch { ok = false; }
         markDirty();
         return ok;
+      }
+      case 'travel': {
+        if (typeof msg.to !== 'string' || !Object.hasOwn(PLACES, msg.to)) return false;
+        try { sim.startTrip(S, pid, msg.to); } catch { return false; }
+        return true;
+      }
+      case 'stay': {
+        try { sim.stopTrip(S, pid); } catch { return false; }
+        return true;
       }
       case 'emote': {
         if (typeof msg.k !== 'string' || !EMOTES.includes(msg.k)) return false;

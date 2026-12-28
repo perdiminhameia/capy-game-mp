@@ -40,7 +40,8 @@ SIGTERM saves everything and exits, as at home.
 - Snapshots are compressed (permessage-deflate, level 1, windows of 13 bits, memLevel 7, threshold 512, context kept).
 
 ## Rooms on disk and in memory
-- `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home.
+- `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home. Where a room is and its progress in every place
+  (`docs/SPEC.md`, Places) are in the same save files; it comes back where it was.
 - At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played, and the jobs and unconfirmed shells of up to 20 people who left, under their hashes); the state is loaded when somebody joins and let go after the last player left **and** it is safely
   saved. A state that cannot be saved stays in memory and is tried again. A join while a room is being let go, two joins at once, a socket closing while its room loads: never two states of one room, never lost progress.
 - A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
