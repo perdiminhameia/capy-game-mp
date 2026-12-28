@@ -1,5 +1,6 @@
-// Renders client/art/capybara.png, client/icon.png and the wardrobe's pictures (client/art/clothes/) from the game's own models.
+// Renders client/art/capybara.webp, client/icon.png and the wardrobe's pictures (client/art/clothes/) from the game's own models.
 //   .runtime/node scripts/shot-art.mjs
+import { spawnSync } from 'node:child_process';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { launch } from './pw.mjs';
@@ -65,8 +66,8 @@ async function paintClothes({ size }) {
 const site = await serve(), browser = await launch('webkit');
 try {
   const { page, errors } = await openWorld(browser, site.url, 'view=early&run=0', { scale: 1 }); await mkdir(root + 'client/art', { recursive: true });
-  for (const [file, job] of [['client/art/capybara.png', { what: 'capybara', w: 600, h: 640 }], ['client/icon.png', { what: 'icon', w: 180, h: 180 }]]) {
-    const { url, bounds } = await page.evaluate(paint, job); await writeFile(root + file, Buffer.from(url.split(',')[1], 'base64')); console.log(file, job.w + 'x' + job.h, (await stat(root + file)).size, 'bytes, drawn within', bounds.join(' '));
+  for (const [file, job] of [['client/art/capybara.webp', { what: 'capybara', w: 450, h: 480 }], ['client/icon.png', { what: 'icon', w: 180, h: 180 }]]) {
+    const { url, bounds } = await page.evaluate(paint, job); let data = Buffer.from(url.split(',')[1], 'base64'); if (file.endsWith('.webp')) { const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-i', 'pipe:0', '-c:v', 'libwebp', '-quality', '85', '-f', 'webp', 'pipe:1'], { input: data }); if (result.status !== 0) throw new Error(String(result.stderr)); data = result.stdout; } await writeFile(root + file, data); console.log(file, job.w + 'x' + job.h, (await stat(root + file)).size, 'bytes, drawn within', bounds.join(' '));
   }
   const pictures = await page.evaluate(paintClothes, { size: 168 }); await mkdir(root + 'client/art/clothes', { recursive: true });
   for (const id in pictures) await writeFile(`${root}client/art/clothes/${id}.png`, Buffer.from(pictures[id].split(',')[1], 'base64'));
