@@ -11,7 +11,7 @@ const PARASOLS = [[0xf2604a, 0xfff1d6], [0x2aa6b4, 0xfff1d6], [0xf3a934, 0xfff6d
 const DAY = { sun: new THREE.Color(0xffe9cb), sky: new THREE.Color(0xfdf6ee) };
 // Golden hour: a low gold sun, lavender in the shadows, peach from the sand, a violet-pink sky.
 const EVE = { sun: new THREE.Color(0xffdc92), sky: new THREE.Color(0xe6d0ee), ground: new THREE.Color(0xe8ab80), air: new THREE.Color(0xdca0d4) };
-const SHADOW = [0.16, 0.12, 0.34];
+const SHADOW = [0.16, 0.12, 0.34], GLINT = [[-0.27, 0.02], [0.27, 0], [0, 0.2], [0.03, 0.02]];
 const DUSK = 20;                                       // seconds of sunset after the ending
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const own = (table, id) => (table && typeof id === 'string' && Object.hasOwn(table, id) ? table[id] : undefined);
@@ -70,22 +70,25 @@ export class BeachLife {
     for (let i = 0; i < V.helpers.length; i++) { const q = V.helpers[i]; if (q && Math.abs(q.x - x) < 1.6 && q.z < p.back + 0.2 && q.z > p.back - 2.8) return 1; }
     return 0;
   }
-  // Does the canopy hang, on the screen, over coins that wait to be collected?
-  covers(V, p) {
-    const x = p.s.x + p.x, z = p.back - 1.85;   // where the camera sees the canopy's middle on the ground
-    for (const id in this.world.piles) { const pile = this.world.cfg.stations[id].pile; if (V.piles[id] > 0 && Math.abs(pile.x - x) < 1.65 && Math.abs(pile.z - z) < 1.55) return true; }
-    return false;
+  // Coins the canopy hangs over, on the screen, are drawn once more on top of it: nothing waiting is ever hidden.
+  coins(V, p) {
+    const w = this.world, x = p.s.x + p.x, z = p.back - 1.85, coin = w.atlas.at.coin;   // (x, z): where the camera sees the canopy's middle on the ground
+    for (const id in w.piles) {
+      const pile = w.cfg.stations[id].pile; if (!(V.piles[id] > 0) || Math.abs(pile.x - x) > 1.65 || Math.abs(pile.z - z) > 1.55) continue;
+      for (let i = 0; i < GLINT.length; i++) w.overlay.push(coin, pile.x + GLINT[i][0], 0.2, pile.z, 0, GLINT[i][1], 0.42, 0.42);
+    }
   }
   // The deck with its loungers is drawn by World; here the parasol, its shadow, the mark and what tells ok from not ok.
   chairs(V, id, see, grow, dt) {
     const p = own(this.byPool, id); if (!p || !p.known || !see) return;
     const w = this.world, s = p.s, at = w.atlas.at, g = w.onGround, o = w.overlay, t = w.time, x = s.x + p.x, close = w.near > 0.3;
     // see through the canopy when somebody is behind it, and a little while it is being sought
-    const behind = this.hidden(V, p), want = this.covers(V, p) ? 0.3 : behind === 2 ? 0.42 : behind ? 0.66 : p.ok ? 1 : 0.72; p.faded = w.fresh ? want : p.faded + (want - p.faded) * Math.min(1, dt * 7);
+    const behind = this.hidden(V, p), want = behind === 2 ? 0.42 : p.ok ? (behind ? 0.86 : 1) : 0.72; p.faded = w.fresh ? want : p.faded + (want - p.faded) * Math.min(1, dt * 7);
     p.mesh.visible = true; p.mesh.position.set(x, 0, p.back + 0.04); p.mesh.scale.setScalar(grow); p.mesh.material.opacity = p.faded; p.mesh.material.depthWrite = p.faded > 0.95;
     p.mesh.rotation.z = p.ok ? Math.sin(t * 1.3 + s.z) * 0.012 : Math.sin(t * 3 + s.z) * 0.022;
     g.push(at.shadeDisc, x, 0.72, s.z + 0.42, 0, 0, 2.55 * grow, 1.85 * grow, SHADOW, 0.34);
     if (close) return;
+    this.coins(V, p);
     // one sign for the mark, glowing on the sand behind the chairs; a little sun by each guest who has no shade
     const mx = s.x + p.mark, mz = p.back - 0.95, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
     g.push(p.ok ? at.shadeOk : at.shadeMark, mx, 0.06, mz, 0, 0, size, size);

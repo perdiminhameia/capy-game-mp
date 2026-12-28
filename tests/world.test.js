@@ -267,8 +267,8 @@ test('shade: the parasol glides, one mark and a sun per guest tell, and the push
     out.push = world.players.get('p1').push;
     // a new snapshot moves the parasol: it is drawn on the way there, then there
     const from = p.mesh.position.x; V.shades.chairsA.x += 0.5; step(1 / 60); out.glide = p.mesh.position.x - from; for (let i = 0; i < 40; i++) step(1 / 30); out.there = p.mesh.position.x - from;
-    // coins of the chairs behind show through the canopy
-    V.players.p1.x = 5; V.players.p1.z = -4.5; V.helpers = []; V.shades.chairsA = { x: 1, mark: 1, ok: true }; for (let i = 0; i < 30; i++) step(1 / 30); out.clear = p.mesh.material.opacity; V.piles.chairsB = 40; for (let i = 0; i < 30; i++) step(1 / 30); out.over = p.mesh.material.opacity;
+    // coins of the chairs behind are drawn over the canopy that hangs before them, which stays solid
+    V.players.p1.x = 5; V.players.p1.z = -4.5; V.helpers = []; V.shades.chairsA = { x: 1, mark: 1, ok: true }; for (let i = 0; i < 30; i++) step(1 / 30); out.clear = [p.mesh.material.opacity, sprite(world.overlay, 'coin')]; V.piles.chairsB = 40; step(1 / 30); out.over = [p.mesh.material.opacity, sprite(world.overlay, 'coin')];
     V.shades.chairsB = { x: 0, mark: 0, ok: true }; step(1 / 30); out.good = [sprite(world.onGround, 'shadeMark'), sprite(world.onGround, 'shadeOk'), sprite(world.overlay, 'sun')];
     // the jaguar at the foot pushes with raised arms; elsewhere it walks as anybody does
     V = views['beach-late'](); V.players.p1.x = 4; V.players.p1.z = -9; world.reset(); const shader = () => V.helpers.find((q) => q.role === 'shader'), id = shader().id;
@@ -276,7 +276,7 @@ test('shade: the parasol glides, one mark and a sun per guest tell, and the push
     Object.assign(shader(), { x: 3, z: -6 }); for (let i = 0; i < 30; i++) step(1 / 30); out.walking = world.helpers.get(id).push; return out;
   });
   assert.deepEqual(errors, []); assert.deepEqual(r.bad.slice(0, 3), [2, 0, r.waiting]); assert.ok(r.push > 0.9, 'the player pushes ' + r.push); assert.ok(r.glide > 0.02 && r.glide < 0.4 && r.there > 0.48, JSON.stringify(r));
-  assert.ok(r.clear > 0.95 && r.over < 0.4, JSON.stringify(r)); assert.deepEqual(r.good, [0, 2, 0]); assert.ok(r.jaguar > 0.9 && r.walking < 0.1, JSON.stringify(r)); await page.close();
+  assert.ok(r.clear[0] > 0.95 && r.over[0] > 0.95 && r.over[1] - r.clear[1] === 4, JSON.stringify(r)); assert.deepEqual(r.good, [0, 2, 0]); assert.ok(r.jaguar > 0.9 && r.walking < 0.1, JSON.stringify(r)); await page.close();
 });
 
 test('the castle goes up, the ending turns the beach to golden hour with fireworks, and the day comes back', async () => {
