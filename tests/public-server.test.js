@@ -127,6 +127,7 @@ test('making and finding rooms; nobody can list or delete them', async (t) => {
   const other = await make(port);
   assert.deepEqual((await find(port, other, 'abcdefgh12345678', id)).map((room) => room.id), [other, id], 'in the order asked');
   const { madeAt, ...info } = await readJson(dataDir, 'rooms', id, 'room.json');
+  assert.match(info.layouts.summer, /^\d+\.\d+$/); delete info.layouts;
   assert.deepEqual(info, { version: 1, id, name: ROOM_NAMES[3], code: null });
   for (const [method, url] of [['GET', '/api/rooms'], ['HEAD', '/api/rooms'], ['POST', `/api/rooms/${id}/delete`], ['GET', '/api/rooms/find/x'], ['GET', '/api']]) {
     const res = await request(port, method, url, { headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });

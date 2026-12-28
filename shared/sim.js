@@ -128,13 +128,13 @@ function load(place, saved, layouts) {
 }
 
 // begins: the place this room was made to begin in; it is open there from the start. Without anything saved the room is there.
-// layouts: how the places stand in a new room (newLayouts() of config.js); what is saved knows it itself, and otherwise everything stands as it always did.
+// layouts: how the places stand in this room, as it was made with them; without that what the save says; otherwise everything stands as it always did.
 export function createState(saved, begins = HOME, layouts = {}) {
   const known = saved && typeof saved === 'object', open = [begins, ...(Array.isArray(own(saved, 'open')) ? saved.open : [])];
   // What belongs to the room, wherever it is. `open`: places that need not be earned. `_kept`: the progress of the places it is not in, untouched as it was saved.
   const S = {
     // Also those this version doesn't know.
-    layouts: Object.fromEntries(Object.entries((known ? own(saved, 'layouts') : layouts) ?? {}).filter(([id, name]) => /^[a-z]+$/.test(id) && /^[\w.]{1,20}$/.test(typeof name === 'string' ? name : ''))),
+    layouts: Object.fromEntries(Object.entries({ ...(known && own(saved, 'layouts')), ...layouts }).filter(([id, name]) => /^[a-z]+$/.test(id) && /^[\w.]{1,20}$/.test(typeof name === 'string' ? name : ''))),
     players: Object.create(null), doneIn: [], open: Object.keys(PLACES).filter(id => PLACES[id].after && open.includes(id)), trip: null,
     _left: Object.create(null), _run: Math.random().toString(36).slice(2, 10), _events: [], _guestId: 0, _padRotation: 0, _calm: 0, _kept: {},
     // Places of a later version, after going back to this one: kept as they are.

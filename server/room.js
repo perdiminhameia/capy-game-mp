@@ -2,7 +2,7 @@
 // other rooms, codes or HTTP; rooms.js keeps the list, app.js the sockets.
 import path from 'node:path';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
-import { MAX_PLAYERS, PLACES, EMOTES, newLayouts, placeOf } from '../shared/config.js';
+import { MAX_PLAYERS, PLACES, EMOTES, placeOf } from '../shared/config.js';
 import { readPatiently, fsyncDir } from './files.js';
 
 const STEP_DT = 1 / 24;
@@ -33,7 +33,7 @@ export function sendJson(socket, obj) {
 }
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// info: {id, name, code, madeAt, place: where it begins, left out: spring}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
+// info: {id, name, code, madeAt, place: where it begins, left out: spring; layouts: how the places stand there, left out in rooms from before there were any}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
 // left: what the simulation remembers of people who left, where it outlives this state;
 // mustLoad: without a save or backup that can be used, fail and touch nothing instead of starting anew.
 export async function createRoom({ info, dataDir, fresh = false, mustLoad = false, left = null, sim, now, mono, fsp, log }) {
@@ -155,7 +155,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       if (res.status === 'missing') continue;
       if (res.status === 'ok') {
         try {
-          S = sim.createState(res.envelope.state, info.place);
+          S = sim.createState(res.envelope.state, info.place, info.layouts);
           envelope = res.envelope;
           const { places } = envelope.state;
           if (places !== undefined && !(isPlainObject(places) && Object.values(places).every(isPlainObject))) log('load', `uma parte de ${path.basename(file)} está estragada: o progresso de outra estação se perdeu`, { force: true });
@@ -184,7 +184,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
     if (!S) {
       log('load', 'nenhum progresso salvo; começando um jogo novo', { force: true });
-      S = sim.createState(undefined, info.place, newLayouts());
+      S = sim.createState(undefined, info.place, info.layouts);
     }
     if (envelope) {
       // A null/invalid/missing emptySince means "unknown": fall back to
@@ -623,7 +623,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   }
   function unseal() { sealed = false; }
 
-  if (fresh) S = sim.createState(undefined, info.place, newLayouts());
+  if (fresh) S = sim.createState(undefined, info.place, info.layouts);
   else await load();
 
   if (left) S._left = left;

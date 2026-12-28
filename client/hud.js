@@ -77,7 +77,7 @@ export class HUD {
   }
   setPlace(S, roomId) {
     const id = placeId(S);
-    if (this.place === id && this.roomId === roomId) return;
+    if (this.roomId === roomId && this.config === placeOf(S)) return;
     this.roomId = roomId;
     this.place = id;
     const { stations, unlocks, upgrades, first } = this.config = placeOf(S);

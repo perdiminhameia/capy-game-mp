@@ -63,7 +63,7 @@ const places = async (port) => Object.fromEntries((await request(port, 'GET', LI
 
 test('home: a room made at the beach begins there, also after a restart nobody played before, and the list says where it is', async (t) => {
   const first = await home(t), res = await post(first.port, LIST, { name: 'Praia', code: null, place: 'summer' }), { id } = res.json;
-  assert.equal(res.status, 201); assert.deepEqual((({ madeAt, ...rest }) => rest)(await readJson(first.dataDir, 'rooms', id, 'room.json')), { version: 1, id, name: 'Praia', code: null, place: 'summer' });
+  assert.equal(res.status, 201); assert.deepEqual((({ madeAt, layouts, ...rest }) => rest)(await readJson(first.dataDir, 'rooms', id, 'room.json')), { version: 1, id, name: 'Praia', code: null, place: 'summer' });
   const said = (await post(first.port, LIST, { name: 'Jardim', code: null, place: 'spring' })).json.id, silent = (await post(first.port, LIST, { name: 'Jardim', code: null })).json.id;
   for (const room of [said, silent]) assert.equal('place' in await readJson(first.dataDir, 'rooms', room, 'room.json'), false);
   const all = { first: 'spring', [id]: 'summer', [said]: 'spring', [silent]: 'spring' };
