@@ -52,6 +52,7 @@ export class Net {
     const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onopen = () => this.send({ t: 'join', v: PROTOCOL, ...this.join });
     ws.onmessage = e => {
+      if (this.ws !== ws || this.stopped) return;
       let message;
       try { message = JSON.parse(e.data); } catch { return; }
       if (message.t === 'pong' && message.n === this.pendingProbe) {

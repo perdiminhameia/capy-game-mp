@@ -100,6 +100,6 @@ export class Wardrobe {
     if (!item) return;
     button.disabled = !!item.prize || missing > 0;
     button.innerHTML = item.prize || missing > 0 ? '' : icon('shell');
-    button.append(item.prize ? 'Termine uma Spring para ganhar' : missing > 0 ? `Faltam ${amount(missing)} conchinhas` : `Comprar por ${amount(item.price)}`);
+    button.append(item.prize ? 'Terminem a Primavera para ganhar' : missing > 0 ? `Faltam ${amount(missing)} conchinhas` : `Comprar por ${amount(item.price)}`);
   }
 }

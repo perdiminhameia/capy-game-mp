@@ -39,6 +39,12 @@ Node.js em redes privadas. Wi-Fi de visitantes costuma não funcionar: use a red
 **Quer um ícone na tela inicial?** No iPhone, toque em Compartilhar e em **Adicionar à Tela de Início**. No Android, abra o
 menu de três pontinhos e toque em **Adicionar à tela inicial**.
 
+## Da fonte à praia
+
+Terminem a **Primavera** para abrir o **Verão**. Toquem na casinha e escolham uma opção em **Estações**. Toda a sala viaja
+junta, mas qualquer pessoa pode tocar em **Agora não** para ficar. Cada lugar guarda as próprias moedas e melhorias.
+Na praia, peguem cocos no coqueiro, abram no balcão e sirvam água de coco a quem está na água.
+
 ## Conchinhas e roupas
 
 Quem ajuda ganha **conchinhas** sempre que vocês abrem algo novo. Com elas dá para comprar chapéus, roupas e calçados no

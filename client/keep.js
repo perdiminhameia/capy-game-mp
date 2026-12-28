@@ -9,11 +9,20 @@ const ROOM_ID = /^[a-z0-9]{16}$/, PLAYER_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const list = (value) => (Array.isArray(value) ? value : []);
 const read = (key, or) => { try { return JSON.parse(localStorage.getItem(key)) ?? or; } catch { return or; } };
 const text = (value) => (typeof value === 'string' && value.length <= 24 ? value : null);
+const otherPlaces = (value) => list(value).filter(key => typeof key === 'string' && /^[a-z]+:[a-z0-9]{1,16}$/.test(key));
+const encode = data => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 export function pack() {
   const closet = read('closet', {}), get = (key) => localStorage.getItem(key);
   const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: closet.owned, l: closet.look, h: list(closet.helped).slice(-4), r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
-  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  // Keep the old spring history and room list intact if the cookie is already nearly full.
+  const here = otherPlaces(closet.helpedIn).slice(-4);
+  while (here.length) {
+    const copy = encode({ ...data, i: here });
+    if (copy.length <= 900) return copy;
+    here.shift();
+  }
+  return encode(data);
 }
 function unpack(data) {
   try {
@@ -49,7 +58,7 @@ export async function restore() {
     // Earned here before the copy was found again: that comes on top. Clothes put on here meanwhile stay on.
     const here = read('closet', null), shells = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
     const chosen = here?.look && JSON.stringify(cleanLook(here.look)) !== JSON.stringify(cleanLook());
-    localStorage.setItem('closet', JSON.stringify({ ...here, shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], helped: [...new Set([...list(copy.h), ...list(here?.helped)])], look: chosen ? here.look : copy.l }));
+    localStorage.setItem('closet', JSON.stringify({ ...here, shells: shells(here?.shells) + shells(copy.s), owned: [...new Set([...list(here?.owned), ...list(copy.o)])], helped: [...new Set([...list(copy.h), ...list(here?.helped)])], helpedIn: [...new Set([...otherPlaces(copy.i), ...otherPlaces(here?.helpedIn)])], look: chosen ? here.look : copy.l }));
     const rooms = list(read('myRooms', []));
     for (const id of list(copy.r)) if (ROOM_ID.test(id) && rooms.length < 8 && !rooms.some((room) => room?.id === id)) rooms.push({ id, name: 'Sua sala' }); // the lookup brings the name
     if (rooms.length) localStorage.setItem('myRooms', JSON.stringify(rooms));

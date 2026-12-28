@@ -1,10 +1,14 @@
+import { placeOf } from '/shared/config.js';
+
 export class Audio {
   constructor() {
     this.muted = localStorage.getItem('muted') === '1';
     this.last = {};
+    this.place = 'spring';
+    this.lastCall = -Infinity;
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.hidden) this.ctx.suspend();
+      if (document.hidden) this.ctx.suspend().catch(() => {});
       else this.resume();
     });
     // iOS can put the context in an interrupted state after calls and app switching.
@@ -21,39 +25,70 @@ export class Audio {
   resume() {
     if (this.ctx && !this.muted && !document.hidden && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
+  setPlace(place) {
+    if (this.place === place) return;
+    this.place = place;
+    this.last = {};
+    this.streak = this.streakAt = 0;
+    if (!this.ctx) return;
+    try { this.noise?.stop(); } catch { /* The first context may never have started. */ }
+    this.noise = null;
+    this.effects?.disconnect(); // no notes still on their way from the place we left
+    this.effects = null;
+    clearInterval(this.springs);
+    try { this.startAmbience(); } catch { /* Audio is optional. */ }
+  }
   startAmbience() {
-    if (this.ambience) return;
-    const c = this.ctx;
-    const buffer = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
+    if (this.noise) return;
+    const c = this.ctx, beach = this.place === 'summer';
+    this.effects = c.createGain();
+    this.effects.connect(c.destination);
+    const buffer = c.createBuffer(1, c.sampleRate * (beach ? 13 : 3), c.sampleRate);
     const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    const noise = c.createBufferSource();
+    for (let i = 0; i < samples.length; i++) {
+      const t = 2 * Math.PI * i / samples.length;
+      const swell = beach ? 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * t + 0.6 * Math.sin(t))) ** 2 : 1;
+      samples[i] = (Math.random() * 2 - 1) * swell;
+    }
+    const noise = this.noise = c.createBufferSource();
     noise.buffer = buffer;
     noise.loop = true;
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 320;
+    filter.frequency.value = beach ? 630 : 320;
     const gain = c.createGain();
-    gain.gain.value = 0.004;
+    gain.gain.value = beach ? 0.022 : 0.004;
     noise.connect(filter).connect(gain).connect(c.destination);
     noise.start();
-    this.ambience = setInterval(() => {
-      if (this.ctx.state !== 'running' || this.muted || document.hidden) return;
+    if (!beach) this.springs = setInterval(() => {
       const notes = [220, 247, 294, 330, 370];
       this.tone(notes[Math.floor(Math.random() * notes.length)], 0.65, 0.006);
     }, 3500);
   }
+  nearVendor(S, player, now) {
+    if (this.place !== 'summer' || !this.playing || now - this.lastCall < 27000) return;
+    for (const id in S.movers) {
+      const p = S.movers[id];
+      if (placeOf(S).stations[id]?.type !== 'vendor' || Math.hypot(player.x - p.x, player.z - p.z) > 4.6) continue;
+      this.lastCall = now;
+      this.tone(593, 0.22, 0.012);
+      this.tone(704, 0.26, 0.009, 0.15);
+      this.tone(527, 0.33, 0.008, 0.33);
+      break;
+    }
+  }
+  get playing() { return this.ctx?.state === 'running' && !this.muted && !document.hidden; }
   toggle() {
     this.muted = !this.muted;
     localStorage.setItem('muted', this.muted ? '1' : '0');
     if (this.ctx) {
-      if (this.muted) this.ctx.suspend();
+      if (this.muted) this.ctx.suspend().catch(() => {});
       else this.resume();
     }
     return this.muted;
   }
   tone(frequency = 440, duration = 0.12, volume = 0.035, delay = 0) {
-    if (!this.ctx || this.muted || document.hidden || this.ctx.state !== 'running') return;
+    if (!this.playing || !this.effects) return;
     const c = this.ctx, time = c.currentTime + delay;
     const oscillator = c.createOscillator(), gain = c.createGain();
     oscillator.type = 'sine';
@@ -61,7 +96,7 @@ export class Audio {
     gain.gain.setValueAtTime(0.0001, time);
     gain.gain.exponentialRampToValueAtTime(volume, time + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-    oscillator.connect(gain).connect(c.destination);
+    oscillator.connect(gain).connect(this.effects);
     oscillator.start(time);
     oscillator.stop(time + duration + 0.01);
   }
@@ -78,11 +113,16 @@ export class Audio {
         this.streak = now - (this.streakAt || 0) < 650 ? Math.min(6, (this.streak || 0) + 1) : 0;
         this.streakAt = now;
       }
-      let frequency = { pick: 520, put: 420, toss: 300, serve: 660, pay: 780, collect: 840, unlock: 550, upgrade: 620, emote: 700 }[event.e];
+      let frequency = { pick: 520, put: 420, toss: 300, serve: 660, pay: 780, collect: 840, unlock: 550, upgrade: 620, emote: 700, trip: 392, arrive: 494 }[event.e];
       if (!frequency) continue;
       if (event.e === 'pick' || event.e === 'put') frequency *= 1 + this.streak * 0.06;
-      const volume = event.hid || (event.pid && !local) ? 0.015 : 0.035;
-      this.tone(frequency, 0.14, volume);
+      const travel = event.e === 'trip' || event.e === 'arrive';
+      const volume = travel ? 0.022 : event.hid || (event.pid && !local) ? 0.015 : 0.035;
+      this.tone(frequency, travel ? 0.25 : 0.14, volume);
+      if (travel) {
+        this.tone(event.e === 'arrive' ? 659 : 466, 0.29, volume * 0.8, 0.14);
+        if (event.e === 'arrive') this.tone(784, 0.42, volume * 0.7, 0.31);
+      }
       if (event.e === 'upgrade') this.tone(frequency * 1.5, 0.3, volume, 0.12);
       if (event.e === 'unlock') {
         this.tone(frequency * 1.25, 0.2, volume, 0.12);
