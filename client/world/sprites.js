@@ -82,7 +82,6 @@ const sunAt = (g, x, y, r, rays = 8) => {
 const disc = (g, fill, ring) => { oval(g, 64, 64, 60, 60, fill, 0); g.setLineDash([20, 12]); oval(g, 64, 64, 54, 54, null, 0); g.lineWidth = 11; g.strokeStyle = ring; g.stroke(); g.setLineDash([]); };
 const BEACH_SIGNS = {
   sun(g) { sunAt(g, 64, 64, 33); face(g, 64, 62, 0.75); g.beginPath(); g.moveTo(52, 82); g.quadraticCurveTo(64, 74, 76, 82); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); },
-  drop(g) { g.beginPath(); g.moveTo(64, 10); g.bezierCurveTo(78, 42, 102, 60, 102, 84); g.bezierCurveTo(102, 132, 26, 132, 26, 84); g.bezierCurveTo(26, 60, 50, 42, 64, 10); pen(g, '#6fd0f5', 9); shine(g, 47, 84, 7, 17, 0.25); },
   // a parasol with arrows to both sides: push it here
   shadeMark(g) {
     disc(g, 'rgba(255,214,70,.75)', '#f2721c');
@@ -96,8 +95,6 @@ const BEACH_SIGNS = {
     const q = g.createRadialGradient(64, 64, 34, 64, 64, 62); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.8, 'rgba(255,255,255,.95)'); q.addColorStop(1, 'rgba(255,255,255,0)');
     g.beginPath(); for (let i = 0; i <= 96; i++) { const a = (i / 96) * TAU, r = 57 + 5 * Math.abs(Math.sin(a * 6)); g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fillStyle = q; g.fill();
   },
-  chevron(g) { poly(g, [[30, 18], [58, 18], [104, 64], [58, 110], [30, 110], [72, 64]], '#ff8a1f', 9); },
-  pin(g) { poly(g, [[44, 14], [84, 14], [84, 62], [108, 62], [64, 116], [20, 62], [44, 62]], '#ff8a1f', 9); shine(g, 55, 36, 5, 16, 0); },
   note(g) { g.lineCap = 'round'; g.lineWidth = 12; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(54, 92); g.lineTo(54, 30); g.lineTo(98, 18); g.lineTo(98, 80); g.stroke(); g.lineWidth = 18; g.beginPath(); g.moveTo(54, 38); g.lineTo(98, 27); g.stroke(); oval(g, 40, 94, 19, 15, '#fff', 0, -0.35); oval(g, 84, 82, 19, 15, '#fff', 0, -0.35); },
 };
 
@@ -106,7 +103,8 @@ const SPRING_PAINT = new Set(['orange', 'juice', 'egg', 'onsenEgg', 'melon', 'me
 
 export class Atlas {
   constructor(unlocks = PLACES.spring.unlocks, beach = false) {
-    const c = document.createElement('canvas'); c.width = SIZE; c.height = this.height = beach ? 1536 : SIZE; this.g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = SIZE; this.g = c.getContext('2d');
+    c.height = this.height = beach ? 1536 : SIZE;   // the beach's pictures and names fill 1408, and fonts differ between phones
     this.at = {}; this.x = this.y = this.row = 0; this.glyphs = {};
     for (const k in PAINT) if (k !== 'ice' && !(beach && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
     if (beach) {

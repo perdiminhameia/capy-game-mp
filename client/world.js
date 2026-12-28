@@ -21,7 +21,7 @@ import { Atlas, Sprites, PAD_ICON, UPRIGHT } from './world/sprites.js';
 import { Particles, Flights } from './world/effects.js';
 
 const PITCH = (52 * Math.PI) / 180, FOV = 36, WET = -0.37, STACK = 0.3, CLOSE_PITCH = 0.42;
-const SUN = new THREE.Vector3(-0.42, 0.82, 0.4).normalize();
+const SUN = new THREE.Vector3(-0.42, 0.82, 0.4).normalize(), LOW_SUN = new THREE.Vector3(-0.8, 0.43, 0.32).normalize();
 const NOTHING = [];
 const SCENES = {
   spring: { Scenery: Garden, sky: 0xd4eabf, grounds: 0xa3ae8c, hot: true, waterGeometry, waterMaterial, waterY: WATER_Y,
@@ -63,7 +63,7 @@ export class World {
     this.skyLight = new THREE.HemisphereLight(0xfdf6ee, 0xa3ae8c, 2.05); scene.add(this.skyLight);
     const sun = (this.sun = new THREE.DirectionalLight(0xffe9cb, 2.45)); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 2.2;
     scene.add(sun, sun.target);
-    this.right = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(); this.up = SUN.clone().cross(this.right);
+    this.sunDir = new THREE.Vector3(); this.right = new THREE.Vector3(); this.up = new THREE.Vector3(); this.sunLow(0);
 
     this.look = makeLook(); this.common = Object.create(null);
     const add = (key, geo, max, o) => (this.common[key] = new Batch(scene, geo, this.look, max, o));
@@ -86,7 +86,7 @@ export class World {
     if (this.land) { this.release(this.land); this.scene.remove(this.land); this.atlas.texture.dispose(); }
     this.place = place; this.cfg = cfg; this.spec = spec; this.life = null; this.scene.background.set(spec.sky); this.scene.fog.color.set(spec.sky); this.skyLight.groundColor.set(spec.grounds);
     // the day's light, whatever hour the last place was left at
-    this.look.dusk.value = 0; this.sun.color.set(0xffe9cb); this.sun.intensity = 2.45; this.skyLight.color.set(0xfdf6ee); this.skyLight.intensity = 2.05;
+    this.look.dusk.value = 0; this.sunLow(0); this.sun.color.set(0xffe9cb); this.sun.intensity = 2.45; this.skyLight.color.set(0xfdf6ee); this.skyLight.intensity = 2.05;
     const land = (this.land = new THREE.Group()), look = this.look; this.scene.add(land);
     this.garden = new spec.Scenery(land, look, cfg);
     const B = (this.batches = Object.assign(Object.create(null), this.common));
@@ -132,6 +132,11 @@ export class World {
       const m = o.material; if (m !== this.look.plain && m !== this.look.rigged) materials.add(m);
     });
     for (const m of materials) { if (m.map) m.map.dispose(); m.dispose(); }
+  }
+
+  // Where the sun stands: 0 by day, 1 low in the west. Its shadows get long and soft.
+  sunLow(k) {
+    const d = this.sunDir.copy(SUN).lerp(LOW_SUN, k).normalize(); this.right.set(0, 1, 0).cross(d).normalize(); this.up.copy(d).cross(this.right); this.sun.shadow.radius = 2.2 + 2.6 * k;
   }
 
   setLocal(pid) { if (pid !== this.pid) { this.pid = pid; this.fresh = true; } }
@@ -248,7 +253,9 @@ export class World {
     this.focus = me;
     const WORLD = this.cfg.world, lx = Math.max(0, WORLD.maxX + 0.9 - this.viewW / 2), k = this.fresh ? 1 : 1 - Math.exp(-dt * 6);
     const lo = Math.min(-3, WORLD.minZ + this.reach * 0.66), hi = Math.max(-3, WORLD.maxZ - this.reach * 0.55 + (this.spec.south?.(V, me) || 0));
-    this.at.x += (soft(me ? me.x : this.cfg.spawn.x, Math.min(0, WORLD.minX - 0.9 + this.viewW / 2), lx, 0.7) - this.at.x) * k; this.at.z += (soft(me ? me.z : -2, lo, hi, 1.4) - this.at.z) * k;
+    let gx = soft(me ? me.x : this.cfg.spawn.x, Math.min(0, WORLD.minX - 0.9 + this.viewW / 2), lx, 0.7), gz = soft(me ? me.z : -2, lo, hi, 1.4);
+    const gaze = this.life && !this.closeUp ? this.life.gaze(dt) : 0; if (gaze) { gx += (clamp(gx, -lx, Math.min(lx, 1.5)) - gx) * gaze; gz += (lo - gz) * gaze; }
+    this.at.x += (gx - this.at.x) * k; this.at.z += (gz - this.at.z) * k;
     const cam = this.camera, c0 = this.near, c1 = (this.near = this.closeUp && me ? (this.fresh ? 1 : Math.min(1, c0 + dt / 0.45)) : this.fresh ? 0 : Math.max(0, c0 - dt / 0.35)), n = c1 * c1 * (3 - 2 * c1);
     let pitch = PITCH, dist = this.dist, x = this.at.x, y = 0.5, z = this.at.z;
     if (c1 > 0 && me) { // close to the local player, in the middle of the free part of the screen
@@ -261,7 +268,7 @@ export class World {
     // the shadow follows in whole texels, so its edges do not crawl
     const c = this.tmp.set(this.at.x, 0, this.at.z - this.reach * 0.06), tx = (this.shadowW * 2) / 1024, ty = (this.shadowH * 2) / 1024, a = c.dot(this.right), b = c.dot(this.up);
     c.addScaledVector(this.right, Math.round(a / tx) * tx - a).addScaledVector(this.up, Math.round(b / ty) * ty - b);
-    this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(SUN, 32);
+    this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(this.sunDir, 32);
   }
 
   drawStations(V, dt) {
@@ -530,7 +537,8 @@ export class World {
       case 'upgrade': for (const id in V.players) { const a = this.players.get(id); if (a) { P.burst('spark', a.x, 0.6, a.z, 10, 1.2); a.hit = 0; } } break;
       case 'emote': if (who) { who.hit = 0; if (ev.k === 'heart') P.burst('heart', who.x, 1.7, who.z, 4); } break;
       case 'honk': this.life?.honk(); break;
-      case 'done': this.life?.celebrate(); this.party = 6; for (let i = 0; i < 5; i++) P.burst('confetti', this.at.x + (i - 2) * 1.8, 0.5, this.at.z + (i % 2) * 3 - 1, 30, 1.5, i * 0.12); break;
+      // at the beach the fireworks are the show: only a little confetti there
+      case 'done': this.life?.celebrate(); this.party = this.life ? 1.2 : 6; for (let i = 0; i < 5; i++) P.burst('confetti', this.at.x + (i - 2) * 1.8, 0.5, this.at.z + (i % 2) * 3 - 1, this.life ? 9 : 30, 1.5, i * 0.12); break;
       case 'arrive': if (ev.place === this.place) P.burst('spark', x, 0.5, z, 12, 1.8); break;
       case 'trip': case 'stay': break; // the trip countdown and cancellation are HUD, not scenery
       case 'join': case 'leave': P.burst('puff', x, 0.4, z, 8, 1.5); if (ev.e === 'join') P.burst('spark', x, 0.9, z, 8, 1.4); break;

@@ -119,10 +119,17 @@ const seaMaterial = (time, dusk, shore) => new THREE.ShaderMaterial({
       float shore = (smoothstep(.58, 1., curl + spots * .12) * (1. - smoothstep(.1, 1.28, lip))) * .51;
       col = mix(col, vec3(.92,.99,.94), max(edge * .94, shore));
       if (uDusk > 0.) {
-        vec3 warm = mix(col * vec3(1.05,.62,.66) + vec3(.2,.04,.05), vec3(.62,.25,.42), far * .7);
-        float path = exp(-pow((x + 5. + d * .25) / (1.3 + d * .12), 2.)) * smoothstep(.5, 3., d);
-        float glint = smoothstep(.2, .95, sin(p.y * 1.6 - t * 3. + sin(x * 3.1 + t)) * sin(x * 5.3 - t * 1.3 + p.y * .7));
-        warm += vec3(1., .66, .24) * path * (.22 + .9 * glint) + vec3(.5,.24,.1) * crest;
+        // peach near the sand, then rose, then the violet of the sky far out
+        vec3 warm = mix(vec3(.96,.66,.52), vec3(.74,.39,.62), smoothstep(.4, 4., d));
+        warm = mix(warm, vec3(.34,.23,.58), smoothstep(3.5, 13., d));
+        warm = mix(col, warm, .86) + swell * .04;
+        // the low sun's path: short broken dashes of gold, and a few white sparkles everywhere, never in a pattern
+        float path = exp(-pow((x + 1.5 + d * .16 + sin(d * 2.3 - t * 2.) * .16) / (.9 + d * .14), 2.)) * smoothstep(.3, 2., d);
+        float row = d * 7.5 - t * .9 + sin(x * 1.9) * .45;
+        vec2 c = vec2(x * 2.6 + sin(d * 3.1) * .7 + fract(floor(row) * .618) * 1.7, row), f = fract(c) - .5; float h = fract(sin(dot(floor(c), vec2(12.99, 78.23))) * 43758.55);
+        float dash = smoothstep(.5, .25, abs(f.x + (h - .5) * .3)) * smoothstep(.42, .12, abs(f.y)) * step(.5, h) * (.55 + .45 * sin(t * 5. + h * 60.));
+        float spark = smoothstep(.34, .1, length(f)) * step(.965, h) * max(0., sin(t * 4. + h * 190.));
+        warm += vec3(1., .66, .25) * path * (.2 + 1.3 * dash) + vec3(1., .9, .7) * spark * .8 + vec3(.3,.14,.2) * crest;
         col = mix(col, warm, uDusk);
       }
       gl_FragColor = vec4(col, 1.);
@@ -146,7 +153,7 @@ export const tideMaterial = (time, dusk) => new THREE.ShaderMaterial({
       col += lines * vec3(.1,.19,.15);
       float edge = (1. - smoothstep(.016,.115,d)) * (.42 + .3 * sin(a.x * 1.8 + a.y * 1.6 + t));
       col = mix(col, vec3(.89,1.,.94), edge);
-      col = mix(col, col * vec3(1.08,.66,.7) + vec3(.2,.05,.06), uDusk);
+      col = mix(col, col * vec3(1.06,.84,.9) + vec3(.22,.1,.08), uDusk);
       gl_FragColor = vec4(col, .86);
       ${color}
     }`,

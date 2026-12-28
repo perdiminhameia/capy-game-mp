@@ -21,42 +21,38 @@ function wedge(b, x, y, z, s, a = 0) {
   });
 }
 
-// The truck faces +z. It only ever drives west, so its hatch is open on the side that then looks at the camera (+x); a flap on
-// the far side would hide whoever stands at the fence.
+// The truck faces +z. It only ever drives west, so the side that then looks at the camera is +x: there the flap is folded down
+// into a counter. Behind the little cab the bed lies open: what one sees from the fence is the cheese, not a roof.
 function truck() {
-  const b = new Builder(), mustard = 0xffbe3d;
+  const b = new Builder(), mustard = 0xffb52e, deck = 0x6e3f2a, z = -0.6;
   b.add(rbox(1.42, 0.2, 3.3, 0.06), 0x4a4046, { p: [0, 0.4, 0] });
-  b.add(rbox(1.66, 0.62, 3.66, 0.24, 2), mustard, { p: [0, 0.72, 0] });
-  b.add(rbox(1.6, 0.66, 3.52, 0.24, 2), CREAM, { p: [0, 1.28, 0] });
-  b.add(rbox(1.5, 0.14, 3.2, 0.07), WHITE, { p: [0, 1.64, -0.04] });
-  b.add(cyl(0.6, 0.6, 0.26, 12), CHEESE, { p: [0, 1.84, -0.2] });
+  b.add(rbox(1.66, 0.4, 2.5, 0.1), mustard, { p: [0, 0.66, z] });
+  b.add(rbox(1.66, 0.62, 1.22, 0.24, 2), mustard, { p: [0, 0.76, 1.23] });
+  b.add(rbox(1.56, 0.62, 1.06, 0.24, 2), CREAM, { p: [0, 1.26, 1.19] });
+  b.add(rbox(1.4, 0.12, 0.88, 0.06), TEAL, { p: [0, 1.6, 1.17] });
   b.details();
-  b.add(box(1.68, 0.075, 3.68), TEAL, { p: [0, 1.01, 0] });
-  // the face: windscreen, round lamps and a grin
-  b.add(rbox(1.3, 0.4, 0.07, 0.03), 0x3f6b80, { p: [0, 1.32, 1.75] }).add(box(0.05, 0.4, 0.08), CREAM, { p: [0, 1.32, 1.76] });
-  b.add(rbox(1.62, 0.16, 0.14, 0.06), 0xe9e4da, { p: [0, 0.48, 1.84] }).add(rbox(1.62, 0.16, 0.14, 0.06), 0xe9e4da, { p: [0, 0.48, -1.84] });
-  b.pair(blob(0.15, 0.15, 0.07, { w: 7, h: 4 }), 0xfff3b0, { p: [0.52, 0.8, 1.83], k: 1.3 }).pair(torus(0.155, 0.025, 9, 3), 0xc9c4bc, { p: [0.52, 0.8, 1.85] });
-  b.add(torus(0.2, 0.028, 10, 4, Math.PI * 0.8), 0x5a3a30, { p: [0, 0.82, 1.845], r: [0, 0, Math.PI * 1.1] });
-  b.pair(blob(0.08, 0.1, 0.05, S), 0xe5463c, { p: [0.55, 0.75, -1.83] });
-  // the hatches: a dark inside, a ledge to serve on, a striped flap held open
-  b.pair(box(0.04, 0.58, 1.86), 0x5b3a34, { p: [0.795, 1.3, -0.45] });
-  b.pair(rbox(0.3, 0.07, 1.96, 0.03), WOOD, { p: [0.9, 0.98, -0.45] });
-  b.add(box(0.045, 0.06, 1.96), WHITE, { p: [0.82, 1.63, -0.45] });
-  for (let i = 0; i < 7; i++) {
-    const c = i % 2 ? WHITE : CORAL, z = -1.29 + i * 0.28;
-    b.add(box(0.26, 0.045, 0.285), c, { p: [0.9, 1.74, z], r: [0, 0, -0.3] });
-    b.add(cyl(0.01, 0.13, 0.12, 4), c, { p: [1.02, 1.64, z], r: [Math.PI, Math.PI / 4, 0], s: [0.25, 1, 1] });
+  // the bed: dark wood, so the white cheese stands out, with a step for the back row and a low rim
+  b.add(box(1.56, 0.05, 2.38), deck, { p: [0, 0.875, z] }).add(box(0.62, 0.13, 2.36), 0x8a5236, { p: [-0.45, 0.95, z] });
+  b.add(box(0.07, 0.3, 2.5), mustard, { p: [-0.8, 0.98, z] }).add(box(1.66, 0.2, 0.07), mustard, { p: [0, 0.93, z - 1.22] });
+  b.add(box(0.09, 0.05, 2.52), TEAL, { p: [-0.8, 1.15, z] }).add(box(1.68, 0.05, 0.09), TEAL, { p: [0, 1.05, z - 1.22] });
+  // the open hatch: a counter with a striped valance below it
+  b.add(box(0.34, 0.055, 2.46), WOOD, { p: [0.98, 0.86, z] });
+  for (let i = 0; i < 9; i++) {
+    const c = i % 2 ? WHITE : CORAL, at = z - 1.09 + i * 0.2725;
+    b.add(box(0.035, 0.15, 0.27), c, { p: [1.14, 0.76, at] }).add(cyl(0.135, 0.01, 0.09, 4), c, { p: [1.14, 0.645, at], r: [0, Math.PI / 4, 0], s: [0.14, 1, 1] });
   }
-  // the cab's windows and door
-  b.pair(box(0.04, 0.36, 0.55), 0x3f6b80, { p: [0.805, 1.33, 1.13] }).pair(box(0.045, 0.05, 0.18), DARK, { p: [0.84, 0.88, 0.95] });
-  // wheel arches
-  for (const z of [-1.18, 1.18]) b.pair(torus(0.36, 0.055, 7, 3, Math.PI), TEAL, { p: [0.82, 0.4, z], r: [0, Math.PI / 2, 0] });
-  // a great wheel of cheese on the roof
-  b.add(torus(0.59, 0.035, 12, 3), RIND, { p: [0, 1.96, -0.2], r: UP });
-  for (const [u, v, r] of [[-0.25, -0.2, 0.11], [0.22, 0.1, 0.085], [-0.08, 0.3, 0.07], [0.27, -0.3, 0.06]]) b.add(blob(r, 0.015, r, { w: 6, h: 3 }), RIND, { p: [u, 1.972, -0.2 + v] });
-  wedge(b, 0.05, 2.02, 0.75, 0.62, 0.5);
-  rod(b, [-0.55, 1.7, 1.35], [-0.55, 2.35, 1.35], 0.022, DARK);
-  b.add(box(0.03, 0.2, 0.34), CORAL, { p: [-0.55, 2.24, 1.17] });
+  // the face: windscreen, round lamps and a grin
+  b.add(rbox(1.3, 0.36, 0.07, 0.03), 0x3f6b80, { p: [0, 1.3, 1.73] }).add(box(0.05, 0.36, 0.08), CREAM, { p: [0, 1.3, 1.74] });
+  b.add(rbox(1.62, 0.16, 0.14, 0.06), 0xe9e4da, { p: [0, 0.48, 1.85] }).add(rbox(1.62, 0.16, 0.14, 0.06), 0xe9e4da, { p: [0, 0.48, -1.82] });
+  b.pair(blob(0.15, 0.15, 0.07, { w: 7, h: 4 }), 0xfff3b0, { p: [0.52, 0.8, 1.84], k: 1.3 }).pair(torus(0.155, 0.025, 9, 3), 0xc9c4bc, { p: [0.52, 0.8, 1.86] });
+  b.add(torus(0.2, 0.028, 10, 4, Math.PI * 0.8), 0x5a3a30, { p: [0, 0.82, 1.855], r: [0, 0, Math.PI * 1.1] });
+  b.pair(box(0.14, 0.14, 0.05), 0xe5463c, { p: [0.62, 0.66, -1.86] });
+  b.pair(box(0.04, 0.34, 0.6), 0x3f6b80, { p: [0.785, 1.3, 1.2] }).pair(box(0.045, 0.05, 0.18), DARK, { p: [0.84, 0.92, 0.9] });
+  for (const w of [-1.18, 1.18]) b.pair(torus(0.36, 0.055, 7, 3, Math.PI), TEAL, { p: [0.84, 0.4, w], r: [0, Math.PI / 2, 0] });
+  // a little wedge on the cab and a pennant at the tail
+  wedge(b, 0, 1.84, 1.17, 0.46, 1.1);
+  rod(b, [-0.72, 1.1, -1.76], [-0.72, 1.85, -1.76], 0.022, DARK);
+  b.add(box(0.03, 0.2, 0.32), CORAL, { p: [-0.72, 1.74, -1.59] });
   return b.build({ ao: 0.22, y0: 0, y1: 0.8 });
 }
 function wheel() {

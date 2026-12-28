@@ -40,7 +40,7 @@ const SHOTS = {
   'late-kitchen': ['view=beach-late&run=0&x=2&z=2'], 'late-castle': ['view=beach-late&run=0&x=-2&z=10'], 'late-truck': ['view=beach-late&run=0&x=6&z=12.1', { honk: true }], 'late-right': ['view=beach-late&run=0&x=8&z=4'],
   'truck-away': ['view=beach-away&run=0&x=6&z=12'], 'truck-driving': ['view=beach-away&x=3&z=11', { steps: 100 }], 'shade-ok': ['view=beach-late&run=0&x=5&z=-9.3'], 'shade-bad': ['view=beach-sun&run=0'], 'shade-b': ['view=beach-sun&run=0&x=6&z=-12'],
   pier: ['view=beach-late&run=0&x=5.6&z=-18.7'], half: ['view=beach-half&run=0'], 'half-south': ['view=beach-half&run=0&x=2&z=9'], building: ['view=beach-late&run=0&x=-1&z=8', { build: 1.3 }],
-  ending: ['view=beach-late&run=0&x=-1&z=8', { done: 5.2 }], 'ending-sea': ['view=beach-late&run=0&x=4&z=-16', { done: 8 }],
+  ending: ['view=beach-late&run=0&x=-1&z=8', { done: 1.9 }], 'ending-sea': ['view=beach-late&run=0&x=-1&z=8', { done: 6.4 }], 'ending-bursts': ['view=beach-late&run=0&x=-1&z=8', { done: 8.3 }], 'ending-back': ['view=beach-late&run=0&x=-1&z=8', { done: 14 }],
   'truck-landscape': ['view=beach-late&run=0&x=5&z=11', { landscape: true }],
 };
 async function main(args) {

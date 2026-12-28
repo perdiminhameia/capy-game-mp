@@ -9,8 +9,9 @@ import { Fireworks } from './fireworks.js';
 
 const PARASOLS = [[0xf2604a, 0xfff1d6], [0x2aa6b4, 0xfff1d6], [0xf3a934, 0xfff6dc]];
 const DAY = { sun: new THREE.Color(0xffe9cb), sky: new THREE.Color(0xfdf6ee) };
-const EVE = { sun: new THREE.Color(0xff9a2e), sky: new THREE.Color(0x9c8ae6), ground: new THREE.Color(0x6e4478), air: new THREE.Color(0xf29a76) };
-const SHADOW = [0.16, 0.12, 0.34], PULSE = [1, 0.86, 0.25], CALM = [0.55, 0.95, 0.45];
+// Golden hour: a low gold sun, lavender in the shadows, peach from the sand, a violet-pink sky.
+const EVE = { sun: new THREE.Color(0xffdc92), sky: new THREE.Color(0xe6d0ee), ground: new THREE.Color(0xe8ab80), air: new THREE.Color(0xdca0d4) };
+const SHADOW = [0.16, 0.12, 0.34];
 const DUSK = 20;                                       // seconds of sunset after the ending
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const own = (table, id) => (table && typeof id === 'string' && Object.hasOwn(table, id) ? table[id] : undefined);
@@ -33,7 +34,7 @@ export class BeachLife {
   }
   reset() {
     this.fireworks.clear(); for (const p of this.shades) { p.known = false; p.faded = 1; }
-    this.truckX = null; this.spin = 0; this.road = 0; this.honking = 0; this.evening = 0; this.level = 0; this.next = 0.2; this.shot = 0; this.later = 8;
+    this.truckX = null; this.spin = 0; this.road = 0; this.honking = 0; this.evening = 0; this.watching = 0; this.look = 0; this.gone = false; this.level = 0; this.next = 0.2; this.shot = 0; this.later = 8;
     this.light(0);
   }
 
@@ -69,36 +70,29 @@ export class BeachLife {
     for (let i = 0; i < V.helpers.length; i++) { const q = V.helpers[i]; if (q && Math.abs(q.x - x) < 1.6 && q.z < p.back + 0.2 && q.z > p.back - 2.8) return 1; }
     return 0;
   }
+  // Does the canopy hang, on the screen, over coins that wait to be collected?
+  covers(V, p) {
+    const x = p.s.x + p.x, z = p.back - 1.85;   // where the camera sees the canopy's middle on the ground
+    for (const id in this.world.piles) { const pile = this.world.cfg.stations[id].pile; if (V.piles[id] > 0 && Math.abs(pile.x - x) < 1.65 && Math.abs(pile.z - z) < 1.55) return true; }
+    return false;
+  }
   // The deck with its loungers is drawn by World; here the parasol, its shadow, the mark and what tells ok from not ok.
   chairs(V, id, see, grow, dt) {
     const p = own(this.byPool, id); if (!p || !p.known || !see) return;
     const w = this.world, s = p.s, at = w.atlas.at, g = w.onGround, o = w.overlay, t = w.time, x = s.x + p.x, close = w.near > 0.3;
     // see through the canopy when somebody is behind it, and a little while it is being sought
-    const behind = this.hidden(V, p), want = behind === 2 ? 0.42 : behind ? 0.66 : p.ok ? 1 : 0.72; p.faded = w.fresh ? want : p.faded + (want - p.faded) * Math.min(1, dt * 7);
+    const behind = this.hidden(V, p), want = this.covers(V, p) ? 0.3 : behind === 2 ? 0.42 : behind ? 0.66 : p.ok ? 1 : 0.72; p.faded = w.fresh ? want : p.faded + (want - p.faded) * Math.min(1, dt * 7);
     p.mesh.visible = true; p.mesh.position.set(x, 0, p.back + 0.04); p.mesh.scale.setScalar(grow); p.mesh.material.opacity = p.faded; p.mesh.material.depthWrite = p.faded > 0.95;
     p.mesh.rotation.z = p.ok ? Math.sin(t * 1.3 + s.z) * 0.012 : Math.sin(t * 3 + s.z) * 0.022;
     g.push(at.shadeDisc, x, 0.72, s.z + 0.42, 0, 0, 2.55 * grow, 1.85 * grow, SHADOW, 0.34);
     if (close) return;
-    const mx = s.x + p.mark, mz = p.back - 0.85, beat = 1 + Math.sin(t * (p.ok ? 2 : 6)) * (p.ok ? 0.03 : 0.09);
-    g.push(at.marker, mx, 0.05, mz, 0, 0, 1.9 * beat, 1.9 * beat, p.ok ? CALM : PULSE, 1);
-    g.push(p.ok ? at.shadeOk : at.shadeMark, mx, 0.06, mz, 0, 0, 1.3 * beat, 1.3 * beat);
-    if (p.ok) { o.push(at.done, mx, 0.1, mz, 0, 0, 0.34, 0.34); return; }
-    const gap = mx - x, way = Math.sign(gap);
-    // a floating sun over the mark, and chevrons that run from the parasol's foot towards it
-    const bob = Math.abs(Math.sin(t * 4)) * 0.14;
-    o.push(at.pin, mx, 0.62 + bob, mz, 0, 0, 0.62, 0.62);
-    for (let i = 0; i * 0.42 + 0.8 < Math.abs(gap) + 0.2 && i < 5; i++) {
-      const step = (i + (t * 1.8) % 1) * 0.42 + 0.3; if (step > Math.abs(gap) - 0.45) break;
-      g.push(at.chevron, x + way * step, 0.07, mz + 0.1, 0, 0, 0.42, 0.42, null, 0.95, 0, way > 0 ? 0 : Math.PI);
-    }
-    for (let i = 0; i < s.seats.length; i++) {
-      const sx = s.x + s.seats[i][0], k = 1 + Math.sin(t * 5 + i * 2) * 0.08;
-      o.push(at.sun, sx - 0.5, 1.02, s.z, 0, 0, 0.48 * k, 0.48 * k);
-    }
+    // one sign for the mark, glowing on the sand behind the chairs; a little sun by each guest who has no shade
+    const mx = s.x + p.mark, mz = p.back - 0.95, size = 1.55 * (p.ok ? 1 : 1 + Math.sin(t * 6) * 0.09);
+    g.push(p.ok ? at.shadeOk : at.shadeMark, mx, 0.06, mz, 0, 0, size, size);
+    if (p.ok) return;
     for (let i = 0; i < V.guests.length; i++) {
       const q = V.guests[i]; if (!q || q.pool !== id || q.st !== 'wait') continue;
-      const phase = (t * 1.3 + i * 0.37) % 1;
-      o.push(at.drop, q.x + 0.42, 1.28 - phase * 0.28, q.z + 0.1, 0, 0, 0.27, 0.27, null, Math.min(1, (1 - phase) * 2.5));
+      const k = 1 + Math.sin(t * 5 + i * 2) * 0.08; o.push(at.sun, q.x - 0.5, 1.02, q.z - 0.1, 0, 0, 0.5 * k, 0.5 * k);
     }
   }
 
@@ -120,18 +114,21 @@ export class BeachLife {
     if (q.moving && Math.random() < dt * 7) w.particles.burst('smoke', q.x - sin * 1.95, 0.45, q.z - cos * 1.95, 1);
     if (this.honking > 0) {
       this.honking -= dt; const say = w.atlas.at.honk, a = Math.min(1, this.honking * 4, (2.2 - this.honking) * 8 + 0.4), k = 1 + Math.sin(this.honking * 14) * 0.05;
-      w.overlay.push(say, q.x + 1.05, 1.55, q.z + 0.9, 0, 0.35, 0.7 * say.aspect * k, 0.7 * k, null, a);   // in front: the player waits behind
+      w.overlay.push(say, q.x - 1.3, 1.9, q.z + 0.3, 0, 0.35, 0.7 * say.aspect * k, 0.7 * k, null, a);   // over the cab, beside the cheese
     }
     const src = own(V.sources, id); if (q.here !== true || !src) return;
-    // what is left, on the ledge of the hatch that faces the camera
-    const n = Math.max(0, Math.round(src.n) || 0), goods = w.batches[s.item], wx = q.x + 0.45, z = q.z + 1.08;
-    for (let i = 0; i < Math.min(n, 8); i++) goods.push(wx + ((i % 4) - 1.5) * 0.42, 1.04 + Math.floor(i / 4) * 0.23 + y + honk, z - Math.floor(i / 4) * 0.05, i * 0.7, 0, 0, 0.82);
+    // every piece that is left, in two rows on the open bed, the front one first
+    const n = Math.max(0, Math.round(src.n) || 0), goods = w.batches[s.item], x = q.x + 0.6;
+    for (let i = 0; i < Math.min(n, 12); i++) {
+      const back = i >= 6, col = back ? i - 6 : i;
+      goods.push(x + (col - 2.5) * 0.39, (back ? 1.02 : 0.9) + y + honk, q.z + (back ? -0.42 : 0.36), Math.sin(i * 4.3) * 0.2, 0, 0, 0.9, 0.98, back ? 1.2 : 1.55);
+    }
     if (w.near > 0.3) return;
-    const o = w.overlay, at = w.atlas.at, bx = wx + 1.15, by = 0.8, bz = q.z + 1.1;
-    o.push(at.badge, bx, by, bz, 0, 0, 0.6, 0.6); o.number(Math.min(99, n), bx, by, bz, 0, 0, 0.42);
+    const o = w.overlay, at = w.atlas.at, bz = q.z + 1.2;
+    o.push(at.badge, x, 0.55, bz, 0, 0, 0.86, 0.86); o.number(Math.min(99, n), x, 0.55, bz, 0, 0, 0.6);
   }
   // Where the cheese is taken from.
-  hatch(V, id, s, out) { const q = own(V.movers, id); out[0] = q && Number.isFinite(q.x) ? q.x : s.x; out[1] = 1.15; out[2] = s.z - 0.75; return out; }
+  hatch(V, id, s, out) { const q = own(V.movers, id); out[0] = (q && Number.isFinite(q.x) ? q.x : s.x) + 0.6; out[1] = 1.15; out[2] = s.z - 0.3; return out; }
 
   // ---- net ----------------------------------------------------------------------------------------------------------
   // Somebody who stands still within reach hauls it.
@@ -170,7 +167,14 @@ export class BeachLife {
   }
 
   // ---- ending -------------------------------------------------------------------------------------------------------
-  celebrate() { this.evening = DUSK; this.next = 1.2; this.shot = 0; }
+  celebrate() { this.evening = DUSK; this.next = 1.2; this.shot = 0; this.watching = 0; this.gone = false; }
+  // How far the camera looks up to the sea, 0 to 1: a few seconds of the ending, and not for whoever walks on.
+  gaze(dt) {
+    if (this.evening > 0) { this.watching += dt; if (this.world.focus?.moving && this.watching > 0.3) this.gone = true; }
+    const want = this.evening > 0 && !this.gone && this.watching > 2.2 && this.watching < 10.5 ? 1 : 0;
+    this.look = clamp(this.look + (want ? dt / 2 : -dt / (this.gone ? 0.7 : 2)), 0, 1);
+    return this.look * this.look * (3 - 2 * this.look);
+  }
   honk() {
     const w = this.world, s = this.truckId && w.cfg.stations[this.truckId]; if (!s) return;
     this.honking = 2.2; const q = this.truckX === null ? s.x : this.truckX; w.particles.burst('note', q - 1.3, 1.9, s.z + 0.5, 4);
@@ -181,22 +185,23 @@ export class BeachLife {
     const was = this.level; this.level = clamp(this.level + (on ? dt / 2.5 : -dt / 4), 0, 1);
     if (this.level !== was) this.light(this.level);
     if (on && this.evening < DUSK - 1) {
-      this.next -= dt; if (this.next > 0) return; this.next = 0.42 + Math.random() * 0.45; this.volley(this.shot++);
+      this.next -= dt; if (this.next > 0) return; this.next = 0.34 + Math.random() * 0.38; this.volley(this.shot++);
     } else if (here && V.done && this.level === 0) {
       this.later -= dt; if (this.later > 0) return; this.later = 16 + Math.random() * 20; this.volley(this.shot++, 0.62);
     }
   }
-  // By turns above the player and out over the sea.
+  // Out over the sea while it is in view; else by turns above the player and over the sea.
   volley(i, size = 1) {
-    const w = this.world, at = w.at, r = Math.random;
-    if (i % 3 !== 2) { const side = ((i * 5) % 7) / 6 - 0.5; this.fireworks.launch(at.x + side * w.viewW * 0.78 + (r() - 0.5), 4.2 + r() * 2.2, at.z - 1 - r() * 5.5, size * (0.8 + r() * 0.3)); }
+    const w = this.world, at = w.at, r = Math.random, side = ((i * 5) % 7) / 6 - 0.5;
+    if (at.z < -5) this.fireworks.launch(at.x + side * w.viewW * 0.66, 2.2 + r() * 2.2, -16.6 - r() * 3.2, size * (1.3 + r() * 0.35));
+    else if (i % 3 !== 2) this.fireworks.launch(at.x + side * w.viewW * 0.78 + (r() - 0.5), 4.2 + r() * 2.2, at.z - 2 - r() * 5.5, size * (0.85 + r() * 0.3));
     else this.fireworks.launch((r() - 0.5) * 13 + 2, 3.5 + r() * 2.5, -20 - r() * 4, size * 1.15);
   }
   // 0: the day, 1: sunset. Sky, fog, both lights and the water.
   light(t) {
     const w = this.world, spec = w.spec, e = t * t * (3 - 2 * t); w.look.dusk.value = e;
     w.scene.background.set(spec.sky).lerp(EVE.air, e); w.scene.fog.color.copy(w.scene.background);
-    w.sun.color.copy(DAY.sun).lerp(EVE.sun, e); w.sun.intensity = 2.45 + 0.35 * e;
-    w.skyLight.color.copy(DAY.sky).lerp(EVE.sky, e); w.skyLight.groundColor.set(spec.grounds).lerp(EVE.ground, e); w.skyLight.intensity = 2.05 - 0.6 * e;
+    w.sun.color.copy(DAY.sun).lerp(EVE.sun, e); w.sun.intensity = 2.45 + 3.4 * e; w.sunLow(e);   // lower: long, soft shadows
+    w.skyLight.color.copy(DAY.sky).lerp(EVE.sky, e); w.skyLight.groundColor.set(spec.grounds).lerp(EVE.ground, e); w.skyLight.intensity = 2.05 - 0.15 * e;
   }
 }
