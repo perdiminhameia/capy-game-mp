@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { COLORS, SPAWN, STATIONS, UNLOCKS } from '../shared/config.js';
+import { COLORS, PLACES, SPAWN, STATIONS, UNLOCKS } from '../shared/config.js';
 import { AFTER, CLOTHES, DREAM, JOBS, PRIZE, SLOTS, cleanLook, shellsFor } from '../shared/wardrobe.js';
 import * as sim from '../shared/sim.js';
 import { createGameServer } from '../server/app.js';
@@ -39,15 +39,16 @@ function open(S, id) {
   return paid(S);
 }
 
-test('the catalogue: something free and four things to buy for every part, one dream, one prize, and a picture of each', async () => {
+test('the catalogue: something free and four things to buy for every part, one dream, a prize for every place, and a picture of each', async () => {
   for (const slot of SLOTS) {
     const of = Object.values(CLOTHES).filter((c) => c.slot === slot);
     assert.ok(of.some((c) => c.price === 0), slot);
     assert.deepEqual(of.map((c) => c.price).filter((p) => p > 0 && p < 3000), [150, 400, 600, 800], slot);
   }
   assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].price >= 3000), [DREAM]);
-  assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].prize), [PRIZE]);
-  assert.equal(CLOTHES[PRIZE].price, undefined, 'not for sale');
+  const prizes = Object.values(PLACES).map((place) => place.prize);
+  assert.equal(prizes[0], PRIZE); assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].prize), prizes, 'one for every place');
+  for (const id of prizes) assert.equal(CLOTHES[id].price, undefined, 'not for sale');
   for (const id in CLOTHES) assert.ok((await fs.stat(new URL(`../client/art/clothes/${id}.png`, import.meta.url))).size > 2000, id);
 });
 

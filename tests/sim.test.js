@@ -653,3 +653,86 @@ test('every helper of a team works, and their events say where things went', () 
   }
   assert.ok(ev.filter(e => e.e === 'put').every(e => STATIONS[e.to]?.type === 'machine'));
 });
+
+// ---- Hands act only when somebody stops ------------------------------------------------
+// A phone as client/predict.js is one: 60 pictures a second, 15 packets a second while walking and one at every change; `late(t)`: when a packet sent at t
+// arrives, never before an earlier one. thumb(t, at) → {x, z} or null.
+function phone(S, p, seconds, thumb, late = t => t) {
+  const ev = [], packets = [], from = S.time;
+  let at = pos(p), was = false, sent = 0, last = 0, frame = 0;
+  for (let i = 1; i <= Math.round(seconds * 24); i++) {
+    for (; frame / 60 < i * dt - 1e-9; frame++) {
+      const t = frame / 60, dir = thumb(t, at), moving = !!dir;
+      if (dir) at = walk(S, at, dir, playerSpeed(S), 1 / 60);
+      if (moving && t - sent >= 1 / 15 || moving !== was) { packets.push({ due: last = Math.max(last, late(t)), ...at, ry: 0, moving }); sent = t; }
+      was = moving;
+    }
+    while (packets.length && packets[0].due <= i * dt) movePlayer(S, p.id, packets.shift());
+    ev.push(...run(S, dt));
+    assert.ok(Math.abs(S.time - from - i * dt) < 1e-6);
+  }
+  return ev;
+}
+const NETWORKS = {
+  good: t => t + 0.01,
+  slow: t => t + 0.3 + 0.08 * Math.sin(t * 40),
+  bursts: t => Math.ceil(t / 0.4) * 0.4 + 0.05,
+  stalls: t => Math.ceil(t / 0.95) * 0.95,
+};
+const handled = ev => ev.filter(e => ['pick', 'put'].includes(e.e)).map(e => `${e.e} ${e.src ?? e.to}`);
+const press = shoes => { const S = createState({ unlocked: { tree2: true, poolB: true, juicer: true, tree3: true }, upgrades: { shoes }, machines: { juicer: { in: 0, out: 8 } } }); S._arrival = 1e9; return S; };
+
+test('whoever walks past trees and machines takes and drops nothing, at any speed, on any network, also when turning around', () => {
+  for (const [name, late] of Object.entries(NETWORKS)) for (let shoes = 0; shoes <= UPGRADES.shoes.costs.length; shoes++) {
+    // There and back within reach of the machine and three trees; `turn`: to and fro in front of them; slowly: with half a thumb.
+    for (const [way, thumb] of Object.entries({
+      past: (t, at) => ({ x: 0, z: t < 11.4 / playerSpeed(press(shoes)) ? -1 : 1 }), turn: t => ({ x: 0, z: Math.floor(t / 0.7) % 2 ? 1 : -1 }), slowly: () => ({ x: 0, z: -0.5 }),
+    })) {
+      const S = press(shoes), p = player(S, 'p1', { x: -3.7, z: way === 'turn' ? -8 : -4 }); p.carry = ['orange', 'orange'];
+      const ev = phone(S, p, way === 'turn' ? 5 : 20 / playerSpeed(S), thumb, late);
+      assert.deepEqual(handled(ev), [], `${name}, shoes ${shoes}, ${way}`);
+      assert.deepEqual(p.carry, ['orange', 'orange']);
+      if (way === 'past') assert.ok(p.z > -14, 'was there and is on the way back');
+    }
+  }
+});
+
+test('stopping is felt at once: by lifting the thumb, and with the thumb still pressing against a counter', () => {
+  for (let shoes = 0; shoes <= UPGRADES.shoes.costs.length; shoes++) {
+    const near1 = STATIONS.tree1.z, stop = 3 / playerSpeed(press(shoes));
+    let S = press(shoes), p = player(S, 'p1', { x: -3.9, z: near1 + 3 });
+    phone(S, p, stop, () => ({ x: 0, z: -1 }));
+    assert.deepEqual(p.carry, []);
+    phone(S, p, 0.17, () => null); // the last packet still said that somebody walks
+    movePlayer(S, p.id, { ...pos(p), ry: 0, moving: true }); movePlayer(S, p.id, { ...pos(p), ry: 0, moving: false });
+    const took = run(S, 0.15).find(e => e.e === 'pick');
+    assert.equal(took?.src, 'tree1', `shoes ${shoes}`);
+    // Straight or a little askew against the press: what it needs goes in, what it made comes out.
+    for (const x of [0, 0.2]) {
+      S = press(shoes); p = player(S, 'p1', { x: STATIONS.juicer.x, z: STATIONS.juicer.z + STATIONS.juicer.solid.d / 2 + PLAYER_RADIUS + 1 }); p.carry = ['orange']; run(S, 0);
+      const wall = 1 / playerSpeed(S) / Math.hypot(1, x); let first;
+      for (const e of phone(S, p, wall + 0.24, () => ({ x: x / Math.hypot(1, x), z: -1 / Math.hypot(1, x) }))) first ??= e.e;
+      assert.equal(first, 'put', `shoes ${shoes}, ${x}`);
+    }
+  }
+});
+
+test('a thumb that passes the middle, and a connection that says nothing for a while, are no stop', () => {
+  const S = press(0), p = player(S, 'p1', { x: -3.9, z: STATIONS.tree1.z });
+  movePlayer(S, 'p1', { ...pos(p), ry: 0, moving: true });
+  assert.deepEqual(handled(run(S, 3)), [], 'the last word was: walking');
+  for (let i = 0; i < 40; i++) { movePlayer(S, 'p1', { x: p.x, z: p.z + (i % 2 ? 0.2 : -0.2), ry: 0, moving: i % 4 !== 0 }); assert.deepEqual(handled(run(S, dt)), []); }
+  movePlayer(S, 'p1', { ...pos(p), ry: 0, moving: false });
+  assert.deepEqual(handled(run(S, 0.2)), ['pick tree1']);
+  // Walking on ends it at once.
+  movePlayer(S, 'p1', { x: p.x, z: p.z - 0.1, ry: 0, moving: true });
+  assert.deepEqual(handled(run(S, 1)), []);
+});
+
+test('serving guests and collecting coins still happen in passing', () => {
+  const S = createState(); run(S, 6);
+  const g = S.guests.find(g => g.st === 'wait'); g.want = { item: 'orange', qty: 1, got: 0 };
+  const p = player(S, 'p1', { x: -7.4, z: 0.9 }); p.carry = ['orange']; S.piles.poolA = 9;
+  const ev = phone(S, p, 3, (t, at) => at.x < -1.3 ? { x: 1, z: 0 } : { x: 0, z: -1 }, NETWORKS.bursts);
+  assert.deepEqual(ev.filter(e => ['serve', 'collect'].includes(e.e)).map(e => e.e), ['serve', 'collect']);
+});
