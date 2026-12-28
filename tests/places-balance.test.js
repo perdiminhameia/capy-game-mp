@@ -57,17 +57,3 @@ test('every new dish is worth the walk: one player earns clearly more with it', 
     t.diagnostic(`${id}: ${without} coins without, ${withIt} with it (${((withIt / without - 1) * 100).toFixed(0)} % more)`);
   }
 });
-
-test('shade nobody looks after costs a tenth to a fifth of what the chairs bring; the jaguar gets most of it back', (t) => {
-  // What guests in the chairs leave for each coin on the menu, with as much to do for the player.
-  const perCoin = (unlocked, shade) => {
-    let paid = 0, tip = 0;
-    for (let seed = 1; seed <= 6; seed++) { const run = play({ place, saved: { unlocked, upgrades: levels(3) }, seed, upgrades: false, padsToo: false, shade, limit: 1200 }); for (const id of ['chairsA', 'chairsB']) { paid += run.income[id] ?? 0; tip += run.tips[id] ?? 0; } }
-    return paid / (paid - tip);
-  };
-  const ids = Object.keys(unlocks), some = open(...ids.slice(0, ids.indexOf('chairsB') + 1)), jaguar = { ...some, onca: true };
-  const best = perCoin(some, 'always'), never = perCoin(some, 'never'), helped = perCoin(jaguar, 'push'), loss = 1 - never / best;
-  t.diagnostic(`${best.toFixed(2)} in the shade, ${never.toFixed(2)} neglected (${(loss * 100).toFixed(0)} % less), ${helped.toFixed(2)} with the jaguar`);
-  assert.ok(loss >= 0.1 && loss <= 0.2, `${loss}`);
-  assert.ok(helped > never + 0.5 * (best - never), `${helped}`);
-});

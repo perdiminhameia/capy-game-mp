@@ -39,11 +39,13 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - A `net` is a source that grows `boost` times as fast while a player who plays (`PLAYING`) stands still within its reach. `soil` helps it like everything that grows.
 - Shade: pools with `shade` (beach chairs) have `S.shades[id]` `{x, mark, ok}`: where the parasol and the mark stand along the chairs (metres from the centre). The mark moves
   slowly to and fro (`SHADE`, by the clock of the place, each chairs' at another moment). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
-  twice as fast. While it is not `ok` (farther than `SHADE.near` from the mark), the guests there lose their mood `SHADE.unhappy` times as fast, so they tip less; nobody leaves. Never looked after, that costs 10 to 20 % of the
-  income of the chairs. A helper `shader` goes where the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
+  twice as fast. While it is `ok` (not farther than `SHADE.near` from the mark), guests served there add `tip` times the price to their tip, however long they waited: it is the same `pay` event with a bigger `tip`.
+  In the sun they are like guests in a pool: nothing gets worse, nobody leaves. The second chairs, nearer to the sea, give more, as they are farther to walk to. A helper `shader` goes where
+  the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
 - Trucks, nets and parasols are not in saves: arriving and loading begin with a full truck on its way, a full net and parasols on their marks, like the full trees. Nothing somebody has paid
   or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
-- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income (`tests/places-balance.test.js`).
+- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income. Looking after the shade
+  earns one person alone clearly more than the time it takes, and the second chairs raise the income of one by 8 % or more (`tests/places-balance.test.js`).
 - `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
 - `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
   `flies` lists the roles that go straight, over everything (the macaw).

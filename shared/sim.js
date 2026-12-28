@@ -578,7 +578,7 @@ function guests(S, dt, rng) {
         g.st = 'wait'; Object.assign(g, seatPos(S, g)); g.ry = 0;
       }
     } else if (g.st === 'wait') {
-      g.mood = Math.max(0, g.mood - dt / MOOD_TIME * (S.shades?.[g.pool]?.ok === false ? SHADE.unhappy : 1));
+      g.mood = Math.max(0, g.mood - dt / MOOD_TIME);
     } else if (g.st === 'happy') {
       if (S.time + EPS < g._happyUntil) continue;
       g.st = 'leave';
@@ -617,7 +617,9 @@ function serve(S, a, g, rng) {
   event(S, 'serve', g, { ...actorField(a), item, guest: g.id });
   if (g.want.got < qty) return;
   const base = ITEMS[item].price * qty;
-  const tip = Math.floor(base * g.mood ** TIP_MOOD_EXPONENT * (TIP_BASE + TIP_PER_LEVEL * (S.upgrades.service || 0)) + EPS);
+  // In the shade guests are so happy that they give something extra, however long they waited.
+  const extra = S.shades?.[g.pool]?.ok ? rules(S).stations[g.pool].tip : 0;
+  const tip = Math.floor(base * (g.mood ** TIP_MOOD_EXPONENT * (TIP_BASE + TIP_PER_LEVEL * (S.upgrades.service || 0)) + extra) + EPS);
   const amount = Math.min(MAX_COINS - S.wallet - Object.values(S.piles).reduce((a, b) => a + b, 0), base + tip);
   S.earned = addCoins(S.earned, amount);
   S.piles[g.pool] += amount;

@@ -83,9 +83,9 @@ test('the mark wanders slowly; whoever stands still behind the chairs pushes the
   const pushed = (...who) => {
     s.x = s.mark - 1.2; for (const id in S.players) delete S.players[id];
     who.forEach((at, i) => { add(S, `p${i}`, at(S)); });
-    const from = s.x; step(S, 1); return s.x - from;
+    const from = s.x; step(S, 0.5); return s.x - from;
   };
-  const one = pushed((S) => behind(S, 'chairsA')); assert.ok(Math.abs(one - SHADE.push) < 0.05, `${one}`);
+  const one = pushed((S) => behind(S, 'chairsA')); assert.ok(Math.abs(one - SHADE.push / 2) < 0.05, `${one}`);
   assert.ok(Math.abs(pushed((S) => behind(S, 'chairsA', 0.5), (S) => behind(S, 'chairsA', -0.2)) - 2 * one) < 0.1);
   assert.equal(pushed((S) => behind(S, 'chairsA', SHADE.reach)), 0, 'too far to the side');
   const { x: cx, z, solid } = stations.chairsA;
@@ -95,14 +95,22 @@ test('the mark wanders slowly; whoever stands still behind the chairs pushes the
   movePlayer(S, 'p1', { x: p.x, z: p.z, ry: 0, moving: false }); step(S, 3); assert.equal(s.x, s.mark); assert.equal(s.ok, true);
 });
 
-test('in the sun guests lose their mood faster and tip less, and still wait for ever', () => {
-  const S = room({ unlocked: noJaguar }), rng = rngOf(4); step(S, 25, rng);
-  const at = (pool) => S.guests.find((g) => g.pool === pool && g.st === 'wait'); let A = at('chairsA'), T = at('tideA');
-  for (const g of [A, T]) g.mood = 1;
-  Object.assign(S.shades.chairsA, { x: S.shades.chairsA.mark }); step(S, 5, rng); assert.ok(Math.abs(A.mood - T.mood) < 1e-6, 'in the shade like in a pool');
-  S.shades.chairsA.x = S.shades.chairsA.mark - 2; for (const g of [A, T]) g.mood = 1; step(S, 5, rng);
-  assert.ok(Math.abs((1 - A.mood) / (1 - T.mood) - SHADE.unhappy) < 0.01);
-  step(S, 300, rng); assert.equal(A.mood, 0); assert.equal(A.st, 'wait');
+test('guests in the shade give something extra, however long they waited; in the sun they are like guests in a pool', () => {
+  const S = room({ unlocked: noJaguar, upgrades: { service: 1 } }), rng = rngOf(4); step(S, 25, rng); S._arrival = 1e9; const p = add(S, 'p1', { x: 0, z: 9 });
+  const at = (pool) => S.guests.find((g) => g.pool === pool && g.st === 'wait'), [A, T] = [at('chairsA'), at('tideA')];
+  for (const off of [0, 2]) { S.shades.chairsA.x = S.shades.chairsA.mark - off; for (const g of [A, T]) g.mood = 1; step(S, 5, rng); assert.ok(Math.abs(A.mood - T.mood) < 1e-9, 'patience is the same everywhere'); }
+  const tip = (pool, shade, mood) => {
+    const g = { ...A, id: 'x', pool, seat: 0, st: 'wait', mood, want: { item: 'acai', qty: 2, got: 0 } }, s = S.shades[pool]; S.guests = [g];
+    if (s) s.x = s.mark - (shade ? 0 : 2);
+    Object.assign(p, resolve(S, stations[pool].x, stations[pool].z + stations[pool].solid.d / 2 + 0.6)); p.carry = ['acai', 'acai'];
+    const pay = step(S, 1, rng).find((e) => e.e === 'pay'); assert.equal(pay.amount - pay.tip, 2 * ITEMS.acai.price); assert.equal(S.earned, coins(S)); return pay.tip;
+  };
+  S.earned = coins(S);
+  for (const pool of ['chairsA', 'chairsB']) {
+    assert.equal(tip(pool, false, 0), 0, 'only smaller tips, no punishment'); assert.equal(tip(pool, true, 0), Math.floor(2 * ITEMS.acai.price * stations[pool].tip + 1e-8));
+    assert.equal(tip(pool, false, 1), tip('tideA', false, 1)); assert.ok(Math.abs(tip(pool, true, 1) - tip(pool, false, 1) - tip(pool, true, 0)) <= 1);
+  }
+  assert.ok(stations.chairsB.tip > stations.chairsA.tip, 'nearer to the sea');
 });
 
 test('the jaguar goes where the shade is needed most, pushes until it is right, rests like the others and is in nobody’s way', () => {

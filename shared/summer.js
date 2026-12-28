@@ -40,9 +40,10 @@ export const SUMMER_STATIONS = {
   tideA:   { type: 'pool', model: 'tide', x: -5.6, z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -3.7, z: -5.1 } },
   tideB:   { type: 'pool', model: 'tide', x: 1.4,  z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: 3.2, z: -5.1 }, unlock: 'tideB' },
   tideC:   { type: 'pool', model: 'tide', x: -2.6, z: -12.9, solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -0.8, z: -10.2 }, unlock: 'tideC' },
-  // beach chairs under a parasol that has to follow the sun (SHADE). `shade`: people push it from behind the chairs, on the side of the sea
-  chairsA: { type: 'pool', model: 'chairs', x: 6.8, z: -7.4,  solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 5.6, z: -5.3 }, shade: true, unlock: 'chairsA' },
-  chairsB: { type: 'pool', model: 'chairs', x: 6.8, z: -12.0, solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 7.8, z: -10.0 }, shade: true, unlock: 'chairsB' },
+  // beach chairs under a parasol that has to follow the sun (SHADE). `shade`: people push it from behind the chairs, on the side of the sea;
+  // `tip`: what guests in the shade add to their tip, as part of the price
+  chairsA: { type: 'pool', model: 'chairs', x: 6.8, z: -7.4,  solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 5.6, z: -5.3 }, shade: true, tip: 1.2, unlock: 'chairsA' },
+  chairsB: { type: 'pool', model: 'chairs', x: 6.8, z: -12.0, solid: { w: 4.0, d: 2.2 }, reach: 1.3, seats: chairs, pile: { x: 7.8, z: -10.0 }, shade: true, tip: 2.8, unlock: 'chairsB' },
   castle:  { type: 'decor', model: 'castle', x: -3.0, z: 8.2, solid: { w: 2.2, d: 2.2 }, reach: 0, unlock: 'castle' },
   // the sea on both sides of the pier (x 4.2 to 7.0): only collision boxes, drawn with the scenery
   seaLeft:  { type: 'sea', x: -2.6, z: -17.6, solid: { w: 13.6, d: 4.0 }, reach: 0 },
@@ -51,36 +52,36 @@ export const SUMMER_STATIONS = {
 };
 
 // The mark on the sand moves slowly to and fro; the parasol shades the chairs while it stands within `near` of it.
-export const SHADE = { period: 300, swing: 1.5, near: 0.75, push: 0.55, reach: 1.2, unhappy: 2.2 };   // s, m, m, m/s per pusher, m, times as fast a mood falls
+export const SHADE = { period: 480, swing: 1.5, near: 0.9, push: 0.9, reach: 1.2 };   // s, m, m, m/s per pusher, m
 
 export const SUMMER_UNLOCKS = {
   palm2:    { name: 'Coqueiro',             cost: 60,   pad: { x: -7.2, z: 1.8 },  after: [] },
   tideB:    { name: 'Segunda piscina',      cost: 100,  pad: { x: 1.4,  z: -7.6 }, after: ['palm2'] },
-  vendor:   { name: 'Vendedor de biscoito', cost: 180,  pad: { x: 2.3,  z: -1.4 }, after: ['tideB'] },
-  freezer:  { name: 'Picolé de coco',       cost: 300,  pad: { x: -2.6, z: 3.6 },  after: ['vendor'] },
-  palm3:    { name: 'Coqueiro',             cost: 480,  pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
-  arara:    { name: 'Arara caixa',          cost: 560,  pad: { x: 0.6,  z: 9.8 },  after: ['freezer'], helper: 'cashier' },
-  tideC:    { name: 'Terceira piscina',     cost: 850,  pad: { x: -2.6, z: -12.9 }, after: ['freezer'] },
-  mico:     { name: 'Mico ajudante',        cost: 1250, pad: { x: -5.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
-  acai:     { name: 'Barraca de açaí',      cost: 1550, pad: { x: 2.3,  z: 5.4 },  after: ['mico'] },
-  chairsA:  { name: 'Cadeiras e guarda-sol', cost: 1700, pad: { x: 6.8, z: -7.4 }, after: ['acai'] },
+  vendor:   { name: 'Vendedor de biscoito', cost: 200,  pad: { x: 2.3,  z: -1.4 }, after: ['tideB'] },
+  freezer:  { name: 'Picolé de coco',       cost: 340,  pad: { x: -2.6, z: 3.6 },  after: ['vendor'] },
+  palm3:    { name: 'Coqueiro',             cost: 540,  pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
+  arara:    { name: 'Arara caixa',          cost: 640,  pad: { x: 0.6,  z: 9.8 },  after: ['freezer'], helper: 'cashier' },
+  tideC:    { name: 'Terceira piscina',     cost: 1000,  pad: { x: -2.6, z: -12.9 }, after: ['freezer'] },
+  mico:     { name: 'Mico ajudante',        cost: 1480, pad: { x: -5.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
+  acai:     { name: 'Barraca de açaí',      cost: 1800, pad: { x: 2.3,  z: 5.4 },  after: ['mico'] },
+  chairsA:  { name: 'Cadeiras e guarda-sol', cost: 1900, pad: { x: 6.8, z: -7.4 }, after: ['acai'] },
   caramelo: { name: 'Caramelo garçom',      cost: 2100, pad: { x: 3.2,  z: 9.8 },  after: ['mico'], helper: 'waiter' },
-  truck:    { name: 'Queijo coalho',        cost: 3100, pad: { x: 6.8,  z: 8.2 },  after: ['chairsA', 'caramelo'] },
-  chairsB:  { name: 'Mais cadeiras',        cost: 3900, pad: { x: 6.8,  z: -12.0 }, after: ['truck'] },
-  onca:     { name: 'Onça do guarda-sol',   cost: 4400, pad: { x: 0.6,  z: 9.8 },  after: ['arara', 'chairsB'], helper: 'shader' },
-  net:      { name: 'Camarão do píer',      cost: 4900, pad: { x: 5.6,  z: -17.4 }, after: ['chairsB'] },
-  caramela: { name: 'Caramela garçonete',   cost: 5500, pad: { x: 3.2,  z: 9.8 },  after: ['net', 'caramelo'], helper: 'waiter' },
-  castle:   { name: 'Castelo de areia',     cost: 7700, pad: { x: -3.0, z: 8.2 },  after: ['palm3', 'onca', 'caramela'] },
+  truck:    { name: 'Queijo coalho',        cost: 4000, pad: { x: 6.8,  z: 8.2 },  after: ['chairsA', 'caramelo'] },
+  chairsB:  { name: 'Mais cadeiras',        cost: 5200, pad: { x: 6.8,  z: -12.0 }, after: ['truck'] },
+  onca:     { name: 'Onça do guarda-sol',   cost: 6000, pad: { x: 0.6,  z: 9.8 },  after: ['arara', 'chairsB'], helper: 'shader' },
+  net:      { name: 'Camarão do píer',      cost: 7200, pad: { x: 5.6,  z: -17.4 }, after: ['chairsB'] },
+  caramela: { name: 'Caramela garçonete',   cost: 8700, pad: { x: 3.2,  z: 9.8 },  after: ['net', 'caramelo'], helper: 'waiter' },
+  castle:   { name: 'Castelo de areia',     cost: 10500, pad: { x: -3.0, z: 8.2 },  after: ['palm3', 'onca', 'caramela'] },
 };
 
 // The same six ids and effects as in spring; what they are called and cost may differ.
 export const SUMMER_UPGRADES = {
-  shoes:    { name: 'Chinelo de dedo',       about: 'Todos andam mais rápido',                 costs: [48, 160, 245, 900, 3400] },
-  basket:   { name: 'Sacola de praia',       about: 'Carregue mais 2 itens',                   costs: [58, 200, 300, 1200, 3800] },
-  soil:     { name: 'Sol e água fresca',     about: 'Tudo cresce mais rápido',                 costs: [86, 220, 600, 2700] },
-  machines: { name: 'Cozinha turbinada',     about: 'As máquinas trabalham mais rápido',       costs: [120, 320, 480, 2300] },
-  service:  { name: 'Simpatia de praia',     about: 'Gorjetas maiores',                        costs: [100, 270, 390, 2100] },
-  helpers:  { name: 'Lanchinho da equipe',   about: 'Ajudantes mais rápidos e mais fortes',    costs: [200, 560, 1100, 3000] },
+  shoes:    { name: 'Chinelo de dedo',       about: 'Todos andam mais rápido',                 costs: [48, 160, 245, 1400, 6200] },
+  basket:   { name: 'Sacola de praia',       about: 'Carregue mais 2 itens',                   costs: [58, 200, 300, 1900, 7000] },
+  soil:     { name: 'Sol e água fresca',     about: 'Tudo cresce mais rápido',                 costs: [86, 220, 850, 4300] },
+  machines: { name: 'Cozinha turbinada',     about: 'As máquinas trabalham mais rápido',       costs: [120, 320, 480, 3700] },
+  service:  { name: 'Simpatia de praia',     about: 'Gorjetas maiores',                        costs: [100, 270, 390, 3300] },
+  helpers:  { name: 'Lanchinho da equipe',   about: 'Ajudantes mais rápidos e mais fortes',    costs: [200, 560, 1500, 4700] },
 };
 
 export const SUMMER = {
