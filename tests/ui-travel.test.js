@@ -146,6 +146,7 @@ test('arrival changes the simulation view, world, position, wallet and HUD toget
   assert.match(await read(p, '#upgradeList'), /Chinelo de dedo.*48.*Sacola de praia/s);
   await shot(p, '08-summer-upgrades');
   await p.locator('.buy').first().click();
+  await until(() => count(c, 'buy'), 'buy sent');
   assert.deepEqual(c.messages.find(m => m.t === 'buy'), { t: 'buy', id: 'shoes', in: 'summer' });
   await p.locator('#close').click();
   await pointer(p, 'pointerdown', 150, 380);
@@ -229,6 +230,7 @@ test('the beach teaches its own loop, announces vendor and ice pops once, and us
   const { x, z } = PLACES.summer.stations.compost;
   Object.assign(me(c), { x: x + 1.62, z, carry: ['coco'] }); await welcome(c);
   await p.locator('#toss').click();
+  await until(() => count(c, 'drop'), 'drop sent');
   assert.deepEqual(c.messages.find(m => m.t === 'drop'), { t: 'drop', in: 'summer' });
   land(c, S1, [{ e: 'arrive', place: 'spring' }]);
   await guide('Arraste o dedo');
