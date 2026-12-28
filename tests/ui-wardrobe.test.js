@@ -90,6 +90,7 @@ test('who helped and was away at the end finds the hat; a visitor of a finished 
   assert.deepEqual((await closet(c)).owned, [], 'a payment after the ending is no help with it');
   c.state.done = false; pay(c, 50);
   await until(async () => (await closet(c)).shells === 70);
+  await until(() => c.kept && JSON.parse(Buffer.from(c.kept, 'base64url')).h.includes('first'), 'also in the safety copy');
   assert.deepEqual((await closet(c)).owned, []);
   c.state.done = true; c.snap();
   await until(async () => (await closet(c)).owned.includes('beach'), 'the prize');

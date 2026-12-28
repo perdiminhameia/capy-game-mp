@@ -159,7 +159,7 @@ export class Garden {
     const seed = new Float32Array(70 * 4); for (let i = 0; i < seed.length; i++) seed[i] = rnd(); petal.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seed, 4));
     this.petals = new THREE.Mesh(petal, petalMaterial(look.time)); this.petals.frustumCulled = false; scene.add(this.petals);
   }
-  // For a close view of somebody at `z`: without the fences, trees and gate beside and before them (null: all of it).
-  openFront(z) { for (let i = 0; i < 5; i++) this.meshes[i].visible = z === null || this.cuts[i] <= z; }
+  // For a close view of somebody at `z`: without the fences, trees and gate beside and before them (null: all of it). The bath house, first of all, always stays.
+  openFront(z) { for (let i = 0; i < 5; i++) this.meshes[i].visible = z === null || !i || this.cuts[i] <= z; }
   update(at) { this.petals.material.uniforms.uAt.value.copy(at); }
 }
