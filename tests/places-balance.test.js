@@ -14,6 +14,7 @@ const earned = (unlocked, level, count) => [1, 2, 3, 4].reduce((sum, seed) => {
   return sum + run(900) - run(60);
 }, 0);
 
+const gains = [];
 for (let seed = 1; seed <= 5; seed++) test(`the beach: solo, co-op and unlock-only runs (seed ${seed})`, (t) => {
   const solo = play({ place, seed, limit: 1200 }), duo = play({ place, seed, count: 2, limit: 1200 }), plain = play({ place, seed, upgrades: false, limit: 1800 });
   for (const run of [solo, duo, plain]) assert.ok(complete(run));
@@ -21,10 +22,16 @@ for (let seed = 1; seed <= 5; seed++) test(`the beach: solo, co-op and unlock-on
   assert.ok(first <= 75, `first unlock ${first}`);
   assert.ok(solo.time >= 12 * 60 && solo.time <= 15 * 60, `solo time ${solo.time}`);
   assert.ok(solo.gap <= 150, `longest gap ${solo.gap}`);
-  assert.ok(gain >= 0.25, `co-op gain ${gain}`);
+  gains.push(gain);
+  assert.ok(gain >= 0.2, `co-op gain ${gain}`);
   assert.ok(pays >= 0.05, `upgrades gain ${pays}`);
   assert.ok(solo.tosses + duo.tosses <= 1, 'hands seldom fill with what nobody wants');
   t.diagnostic(`solo ${solo.time.toFixed(0)} s; co-op ${duo.time.toFixed(0)} s; unlock-only ${plain.time.toFixed(0)} s; first ${first.toFixed(0)} s; gaps ${solo.gap.toFixed(0)}, ${duo.gap.toFixed(0)}, ${plain.gap.toFixed(0)} s`);
+});
+
+test('two are clearly sooner: single games differ by chance, the average counts', () => {
+  assert.equal(gains.length, 5);
+  assert.ok(gains.reduce((a, b) => a + b) / 5 >= 0.27, `co-op gains ${gains}`);
 });
 
 test('at the beach too the helpers alone earn less than half of what they and one busy player earn', (t) => {

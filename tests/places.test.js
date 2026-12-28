@@ -199,7 +199,7 @@ test('a trip does not make an idle phone count as playing, nor a player idle', (
   assert.deepEqual([S.players.ana.jobs, S.players.leo.jobs], [1, 0]);
   travel(S, 'spring'); travel(S, 'summer'); step(S, 0.5);
   movePlayer(S, 'ana', { x: 5, z: S.players.ana.z, ry: 1, moving: true });
-  assert.ok(S.players.ana.x > 0.45 * playerSpeed(S), 'walks at once with the clock of the new place');
+  assert.ok(S.players.ana.x - summer.spawn.x > 0.45 * playerSpeed(S), 'walks at once with the clock of the new place');
 });
 
 test('payments survive a trip, say where they come from and never share a name', () => {
