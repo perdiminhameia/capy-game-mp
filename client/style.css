@@ -864,3 +864,64 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
 }
 @media (prefers-reduced-motion: reduce) { #shellsPop, #closet.news { animation: none; } }
 .prize { display: flex; align-items: center; gap: 10px; text-align: left; background: #ffeec2; border-radius: 16px; padding: 4px 14px 4px 6px; color: #594132; }
+
+/* The room's seasons, and the little pause between them. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.seasons h3 { margin: 0 0 9px; font-size: 18px; }
+#places { display: grid; gap: 8px; }
+.place-card { padding: 11px 13px; border-radius: 16px; border: 1px solid #e9d4b9; background: #fffdf6; }
+.place-card.here { background: #fff1d9; border-color: #e5af76; }
+.place-card h4 { margin: 0; font-size: 16px; }
+.place-card p { margin: 3px 0 7px; color: #735946; line-height: 1.25; font-size: 13px; }
+.place-star { color: #986019; }
+.place-status { font-size: 12px; color: #865629; }
+.place-go, #stay { min-height: 44px; border-radius: 12px; padding: 0 14px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.place-go { background: #b65d28; color: #fffaf1; }
+.seasons-later { margin-top: 10px; }
+.seasons-later p { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 6px 1px; border-bottom: 1px solid #efdfc8; font-size: 12px; color: #79614f; }
+#roomSheetBody { margin-top: 14px; }
+#roomSheetBody > p { margin: 6px 0; }
+@media (min-width: 480px) { #places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#trip {
+  position: absolute; z-index: 6;
+  top: max(70px, calc(env(safe-area-inset-top) + 60px)); left: 50%; translate: -50% 0;
+  display: flex; align-items: center; gap: 8px; padding: 6px 7px 6px 10px;
+  width: max-content; max-width: min(420px, calc(100vw - 28px));
+  background: #fff9ec; border: 1px solid #e7b981; border-radius: 18px; box-shadow: 0 5px 18px #69482e42;
+  pointer-events: none;
+}
+#trip p { margin: 0; color: #624633; font-size: 13px; font-weight: 750; overflow-wrap: anywhere; }
+#tripCountdown { display: block; margin-top: 2px; color: #81532f; font-size: 12px; font-variant-numeric: tabular-nums; }
+.trip-icon { flex: 0 0 26px; height: 26px; color: #a9592b; }
+#stay { background: #f6e3c6; color: #68462c; pointer-events: auto; }
+body:has(#trip:not([hidden]), .sheet-overlay:not([hidden]), #celebration:not([hidden])) :is(#guide, #guideArrow) { visibility: hidden; }
+body:has(.sheet-overlay:not([hidden]), #celebration:not([hidden])) #toast:not(.travel-message) { visibility: hidden; }
+body:has(#trip:not([hidden])) :is(.sheet, #celebration .card) { max-height: calc(100dvh - max(140px, calc(env(safe-area-inset-top) + 130px))); }
+body:has(#trip:not([hidden])) #toast { top: max(136px, calc(env(safe-area-inset-top) + 126px)); }
+body:has(#trip:not([hidden])) #celebration { align-items: end; }
+#toast.travel-message { z-index: 6; top: max(70px, calc(env(safe-area-inset-top) + 60px)); visibility: visible; }
+@media (max-height: 500px) {
+  body:has(#trip:not([hidden])) #closetSheet { align-items: end; }
+  body:has(#trip:not([hidden])) .closet-sheet { overflow: auto; }
+}
+.celebration-actions { display: flex; align-items: stretch; gap: 8px; margin-top: 12px; }
+.celebration-actions button { flex: 1 1 0; min-width: 0; width: auto; padding: 6px 8px; margin: 0 0 4px; font-size: 14px; }
+.celebration-actions .primary { background: #b65d28; }
+#arrival {
+  position: absolute; z-index: 9; inset: 0;
+  display: grid; place-content: center; justify-items: center; text-align: center;
+  background: radial-gradient(ellipse at 50% 36%, #fff9ec 18%, #f8e3bd 81%);
+  pointer-events: auto;
+}
+#arrival.leaving { animation: arrive .88s ease both; }
+#arrival .eyebrow { margin: 14px 0 6px; color: #855535; }
+#arrivalTitle { margin: 0; font-size: clamp(24px, 7vw, 34px); }
+.arrival-badge { width: 66px; height: 66px; display: grid; place-content: center; background: #fffaf2; border: 1px solid #eaca9c; border-radius: 24px; color: #ae602d; box-shadow: 0 6px 0 #e9c69c; }
+#arrivalIcon { display: block; width: 35px; height: 35px; }
+@keyframes arrive { 0%, 49% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #arrival.leaving { animation: arrival-hold .62s steps(1, end); }
+  #guideArrow.on-screen { animation: none; }
+}
+@keyframes arrival-hold { to { opacity: 1; } }
+#guide.beach-guide { top: max(105px, calc(env(safe-area-inset-top) + 95px)); }

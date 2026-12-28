@@ -1,27 +1,40 @@
-import { UPGRADES, UNLOCKS, STATIONS, handsStuck, playerCapacity } from '/shared/config.js';
+import { PLACES, TRIP_SECONDS, isOpen, handsStuck, playerCapacity, placeOf } from '/shared/config.js';
 import { distanceTo } from '/shared/move.js';
 import { JOBS } from '/shared/wardrobe.js';
 import { icon } from './icons.js';
+import { canTravel, placeId, placeWithArticle } from './rooms.js';
 const $ = id => document.getElementById(id);
 const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
+const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+const guides = {
+  spring: ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
+  summer: ['Arraste o dedo para andar', 'Pegue cocos no coqueiro', 'Abra os cocos no balcão. Espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
+};
+const notes = {
+  vendor: 'O vendedor para quando você chega perto. Pegue biscoitos com ele!',
+  freezer: 'Leve cocos à máquina para fazer picolés!',
+};
 
 export class HUD {
   constructor(send, audio) {
     this.send = send;
     this.audio = audio;
     this.amount = 0;
-    this.step = 0;
-    this.guideDone = localStorage.getItem('guideDone') === '1';
-    this.guideInitialized = false;
-    this.stuckFor = 0;
-    this.served = false;
-    this.collected = false;
+    this.guideProgress = new Map();
+    this.beachSeen = localStorage.getItem('beachSeen') === '1';
+    this.visitedSummer = localStorage.getItem('visitedSummer') === '1';
     this.names = new Map();
     this.upgradeRows = new Map();
     this.roomId = 'first';
     $('room').innerHTML = icon('room');
-    $('mute').innerHTML = icon(audio.muted ? 'mute' : 'sound');
-    $('mute').onclick = () => { $('mute').innerHTML = icon(audio.toggle() ? 'mute' : 'sound'); };
+    const setMute = () => {
+      $('mute').innerHTML = icon(audio.muted ? 'mute' : 'sound');
+      $('mute').setAttribute('aria-pressed', audio.muted);
+      $('mute').setAttribute('aria-label', 'Sem som');
+    };
+    setMute();
+    $('mute').onclick = () => { audio.toggle(); setMute(); };
+    $('tripIcon').innerHTML = icon('trip');
     $('upgrades').innerHTML = icon('upgrade') + '<span>Melhorias</span>';
     this.upgradesSeen = localStorage.getItem('upgradesSeen') === '1';
     $('emote').innerHTML = icon('emote');
@@ -43,12 +56,56 @@ export class HUD {
       button.onclick = () => { send({ t: 'emote', k }); $('emotes').hidden = true; };
       $('emotes').append(button);
     }
-    $('toss').onclick = () => send({ t: 'drop' });
+    $('toss').onclick = () => send({ t: 'drop', in: this.place });
     $('keep').onclick = () => { $('celebration').hidden = true; };
-    this.createUpgradeRows();
   }
-  createUpgradeRows() {
-    for (const [id, upgrade] of Object.entries(UPGRADES)) {
+  setPlace(S, roomId) {
+    const id = placeId(S);
+    if (this.place === id && this.roomId === roomId) return;
+    this.roomId = roomId;
+    this.place = id;
+    const { stations, unlocks, upgrades, first } = this.config = placeOf(S);
+    const starter = Object.values(stations).find(s => s.type === 'machine' && s.to === first && !s.unlock);
+    const raw = Object.values(stations).find(s => s.type === 'source' && s.item === (starter?.from || first) && !s.unlock);
+    const pool = Object.values(stations).find(s => s.type === 'pool' && !s.unlock);
+    const pad = Object.keys(unlocks).find(id => unlocks[id].after.length === 0);
+    this.targets = starter ? [null, raw, starter, pool, pool?.pile, unlocks[pad]?.pad] : [null, raw, pool, pool?.pile, unlocks[pad]?.pad];
+    this.starter = starter;
+    this.firstPad = pad;
+    this.notes = id === 'summer' ? Object.entries(stations).filter(([, station]) => notes[station.model]).map(([stationId, station]) => ({ stationId, message: notes[station.model], key: `guideNote:${id}:${stationId}` })).filter(note => localStorage.getItem(note.key) !== '1') : [];
+    this.guideKey = id === 'spring' ? 'guideDone' : `guideDone:${id}`;
+    this.guideDone = !guides[id] || localStorage.getItem(this.guideKey) === '1';
+    this.guideInitialized = false;
+    const guideId = JSON.stringify([roomId, id]);
+    if (!this.guideProgress.has(guideId)) this.guideProgress.set(guideId, { step: 0, served: false, collected: false });
+    this.progress = this.guideProgress.get(guideId);
+    this.stuckFor = 0;
+    this.stuck = false;
+    this.amount = S.wallet;
+    text('wallet', S.wallet.toLocaleString('pt-BR'));
+    text('upgradePlace', this.config.name);
+    for (const node of this.names.values()) node.remove();
+    this.names.clear();
+    for (const id of ['guide', 'guideArrow', 'toss', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
+    $('closet').classList.remove('news');
+    this.toast('');
+    if (id === 'summer') {
+      this.sawBeach();
+      if (!this.visitedSummer) localStorage.setItem('visitedSummer', '1');
+      this.visitedSummer = true;
+    }
+    this.createUpgradeRows(upgrades);
+  }
+  sawBeach() {
+    if (this.beachSeen) return;
+    this.beachSeen = true;
+    localStorage.setItem('beachSeen', '1');
+  }
+  createUpgradeRows(upgrades) {
+    $('upgradeList').replaceChildren();
+    this.upgradeRows.clear();
+    const from = this.place;
+    for (const [id, upgrade] of Object.entries(upgrades)) {
       const row = document.createElement('div');
       row.className = 'upgrade';
       const symbol = document.createElement('div');
@@ -65,10 +122,10 @@ export class HUD {
       info.append(title, about, dots);
       const button = document.createElement('button');
       button.className = 'buy';
-      button.onclick = () => this.send({ t: 'buy', id });
+      button.onclick = () => this.send({ t: 'buy', id, in: from });
       row.append(symbol, info, button);
       $('upgradeList').append(row);
-      this.upgradeRows.set(id, { button, dots, level: -1, price: null });
+      this.upgradeRows.set(id, { button, dots, level: -1 });
     }
   }
   showShells(n) { $('shells').textContent = n.toLocaleString('pt-BR'); }
@@ -83,37 +140,57 @@ export class HUD {
     clearTimeout(this.popTimer);
     this.popTimer = setTimeout(() => { pop.hidden = true; $('closet').classList.remove('news'); }, news ? 7000 : 2600);
   }
-  setRoom(id) { if (id) this.roomId = id; }
-  toast(text) {
-    $('toast').textContent = text;
+  toast(message, travel = false) {
+    text('toast', message);
+    $('toast').classList.toggle('travel-message', travel);
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 3500);
+    if (message) this.toastTimer = setTimeout(() => this.toast(''), 3500);
   }
-  events(events) {
+  showTrip(S, asker, waiting) {
+    const trip = S?.trip, place = trip && Object.hasOwn(PLACES, trip.to) ? trip.to : null;
+    $('trip').hidden = !place;
+    $('stay').disabled = !!waiting;
+    if (!place) { this.announcedTrip = null; text('tripStatus', ''); return; }
+    const request = `${asker || 'Uma capivara'} quer ir para ${placeWithArticle(place)}!`;
+    const seconds = Math.max(1, Math.min(TRIP_SECONDS, Math.ceil(trip.left) || TRIP_SECONDS));
+    if (request !== this.announcedTrip) text('tripStatus', `${request} Partindo em ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}.`);
+    this.announcedTrip = request;
+    text('tripRequest', request);
+    text('tripCountdown', `Partindo em ${seconds}…`);
+  }
+  events(events, S, pid) {
+    const { ending, unlocks, upgrades } = this.config;
     for (const event of events) {
-      if (event.e === 'serve') this.served = true;
-      if (event.e === 'collect') this.collected = true;
-      const celebratedKey = this.roomId && this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
-      if (event.e === 'done' && localStorage.getItem(celebratedKey) !== '1') {
-        localStorage.setItem(celebratedKey, '1');
-        $('celebration').hidden = false;
+      if (!event.hid && (!event.pid || event.pid === pid)) {
+        if (event.e === 'serve') this.progress.served = true;
+        if (event.e === 'collect') this.progress.collected = true;
+      }
+      if (event.e === 'done' && unlocks[ending]) {
+        const key = this.place !== 'spring' ? `celebratedPlace:${this.place}:${this.roomId}` : this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
+        if (localStorage.getItem(key) !== '1') {
+          localStorage.setItem(key, '1');
+          $('celebrationPrize').hidden = this.place !== 'spring';
+          $('goBeach').hidden = this.place !== 'spring' || !canTravel(S, 'summer');
+          $('celebration').hidden = false;
+          $('keep').focus({ preventScroll: true });
+        }
       }
       const message = {
-        unlock: `Novidade: ${UNLOCKS[event.id]?.name || event.id}`,
-        upgrade: `Melhorou: ${UPGRADES[event.id]?.name || event.id}`,
+        unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
+        upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];
-      if (message) this.toast(message);
+      if (message && !$('toast').classList.contains('travel-message')) this.toast(message);
     }
   }
   update(S, pid, world, dt, moved) {
     const player = S.players[pid];
     if (!player) return;
     this.amount += (S.wallet - this.amount) * Math.min(1, dt * 6);
-    $('wallet').textContent = Math.round(this.amount).toLocaleString();
+    text('wallet', Math.round(this.amount).toLocaleString('pt-BR'));
     $('carry').hidden = !player.carry.length;
-    $('carryText').textContent = `${player.carry.length}/${playerCapacity(S)}`;
+    text('carryText', `${player.carry.length}/${playerCapacity(S)}`);
     const jobs = Math.min(JOBS, player.jobs || 0);
     if (jobs !== this.jobs) {
       this.jobs = jobs;
@@ -122,8 +199,8 @@ export class HUD {
       $('closet').setAttribute('aria-label', `Guarda-roupa. ${jobs === JOBS ? 'Pronto para receber conchinhas' : `${jobs} de ${JOBS} tarefas`}`);
     }
     let affordable = false;
-    for (const [id, upgrade] of Object.entries(UPGRADES)) {
-      const level = S.upgrades[id] || 0;
+    for (const [id, upgrade] of Object.entries(this.config.upgrades)) {
+      const level = Math.min(upgrade.costs.length, Math.max(0, S.upgrades[id] || 0));
       const price = upgrade.costs[level];
       const row = this.upgradeRows.get(id);
       if (price !== undefined && price <= S.wallet) affordable = true;
@@ -135,10 +212,11 @@ export class HUD {
         else {
           const coin = document.createElement('span');
           coin.className = 'price-coin';
-          coin.setAttribute('aria-label', 'moedas');
+          coin.setAttribute('aria-hidden', 'true');
           coin.innerHTML = icon('coin');
           row.button.append(coin, document.createTextNode(String(price)));
         }
+        row.button.setAttribute('aria-label', price === undefined ? `${upgrade.name}: nível máximo` : `${upgrade.name}: ${price} moedas`);
       }
       row.button.disabled = price === undefined || price > S.wallet;
     }
@@ -146,13 +224,16 @@ export class HUD {
     this.affordable = affordable;
     this.updateCompost(S, player, world, dt);
     this.updateGuide(S, player, world, moved);
+    this.updateNotes(S);
     this.updateNames(S, pid, world);
   }
   // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
   // sideways phone, where that space is missing, in the free part of the bottom row. Only the tap throws things away.
   updateCompost(S, player, world, dt) {
-    const { x, z, reach } = STATIONS.compost, n = player.carry.length;
-    const there = n > 0 && distanceTo('compost', player.x, player.z) <= reach;
+    const { stations } = this.config, compost = stations.compost;
+    if (!compost || !isOpen(S, 'compost')) return;
+    const { x, z, reach } = compost, n = player.carry.length;
+    const there = n > 0 && distanceTo('compost', player.x, player.z, stations) <= reach;
     // Guests and machines change their mind all the time: only a lasting dead end counts.
     this.stuckFor = handsStuck(S, player) ? this.stuckFor + dt : 0;
     this.stuck = this.stuckFor > STUCK_AFTER && !there;
@@ -167,37 +248,57 @@ export class HUD {
     button.style.top = (sideways ? innerHeight - 68 : Math.max(130, Math.min(innerHeight - 135, at.y))) + 'px';
   }
   updateGuide(S, player, world, moved) {
+    const progress = this.progress, serveAt = this.starter ? 3 : 2;
     if (!this.guideInitialized) {
       this.guideInitialized = true;
-      if (Object.values(S.unlocked).some(Boolean)) {
-        this.guideDone = true;
-        localStorage.setItem('guideDone', '1');
-      }
+      this.guideInBuiltPlace = Object.values(S.unlocked).some(Boolean);
+      // Keep the old rule for returning garden phones, not for people who learned to play at the beach.
+      if (this.place === 'spring' && this.guideInBuiltPlace && !this.visitedSummer) this.finishGuide();
     }
     if (!this.guideDone) {
-      if (this.step === 0 && moved) this.step = 1;
-      if (this.step === 1 && player.carry.length) this.step = 2;
-      if (this.step === 2 && this.served) this.step = 3;
-      if (this.step === 3 && this.collected) this.step = 4;
-      if (this.step === 4 && S.unlocked.tree2) {
-        this.guideDone = true;
-        localStorage.setItem('guideDone', '1');
+      if (progress.step === 0 && moved) progress.step = 1;
+      if (progress.step === 1 && (this.starter ? player.carry.some(item => item === this.starter.from || item === this.starter.to) : player.carry.length)) progress.step = 2;
+      if (this.starter && progress.step === 2 && (player.carry.includes(this.starter.to) || progress.served)) progress.step = serveAt;
+      if (progress.step === serveAt && progress.served) progress.step++;
+      if (progress.step === serveAt + 1 && progress.collected) progress.step++;
+      if (progress.step === serveAt + 2) {
+        const pad = this.config.unlocks[this.firstPad]?.pad;
+        const near = pad && Math.hypot(player.x - pad.x, player.z - pad.z) < 2;
+        if ((S.unlocked[this.firstPad] && (!this.guideInBuiltPlace || near)) || (this.starter && S.pads[this.firstPad] > 0 && near)) this.finishGuide();
       }
     }
-    // Once per phone, after the first steps: where to spend the coins.
-    const shop = this.guideDone && !this.stuck && this.affordable && !this.upgradesSeen;
-    $('guide').hidden = this.guideDone && !this.stuck && !shop;
-    const target = this.stuck ? STATIONS.compost : this.guideDone ? null : [null, STATIONS.tree1, STATIONS.poolA, STATIONS.poolA.pile, UNLOCKS.tree2.pad][this.step];
-    $('guideText').textContent = shop ? 'Você já pode comprar uma melhoria!' : this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : ['Arraste o dedo para andar', 'Pegue laranjas na árvore', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'][this.step];
-    $('guideArrow').hidden = !target && !shop;
-    if (shop) this.pointAtUpgrades($('guideArrow'));
-    if (target) this.positionArrow($('guideArrow'), world.screenOf(target.x, 0, target.z), true);
+    const beach = this.place === 'spring' && !this.beachSeen && canTravel(S, 'summer') && $('celebration').hidden;
+    const shop = this.guideDone && this.affordable && !this.upgradesSeen;
+    const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : beach ? 'A praia abriu!' :
+      !this.guideDone ? guides[this.place][progress.step] : shop ? 'Você já pode comprar uma melhoria!' : '';
+    $('guide').hidden = !message;
+    $('guide').classList.toggle('beach-guide', beach && !this.stuck);
+    text('guideText', message);
+    const target = this.stuck ? this.config.stations.compost : !beach && !this.guideDone ? this.targets[progress.step] : null;
+    const button = this.stuck ? null : beach ? $('room') : this.guideDone && shop ? $('upgrades') : null;
+    const arrow = $('guideArrow');
+    arrow.hidden = !target && !button;
+    if (button) this.pointAtButton(arrow, button);
+    if (target) this.positionArrow(arrow, world.screenOf(target.x, 0, target.z), true);
   }
-  pointAtUpgrades(arrow) {
-    const box = $('upgrades').getBoundingClientRect();
+  finishGuide() {
+    this.guideDone = true;
+    localStorage.setItem(this.guideKey, '1');
+  }
+  updateNotes(S) {
+    if (!this.notes.length || !$('toast').matches(':empty') || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden) return;
+    const index = this.notes.findIndex(({ stationId }) => isOpen(S, stationId));
+    if (index < 0) return;
+    const [{ key, message }] = this.notes.splice(index, 1);
+    if (localStorage.getItem(key) === '1') return;
+    localStorage.setItem(key, '1');
+    this.toast(message);
+  }
+  pointAtButton(arrow, button) {
+    const box = button.getBoundingClientRect(), below = box.top < innerHeight / 2;
     arrow.style.left = box.left + box.width / 2 - arrow.offsetWidth / 2 + 'px';
-    arrow.style.top = box.top - 46 + 'px';
-    arrow.style.transform = 'rotate(90deg)';
+    arrow.style.top = (below ? box.bottom + 3 : box.top - 46) + 'px';
+    arrow.style.transform = below ? 'rotate(-90deg)' : 'rotate(90deg)';
     arrow.classList.add('on-screen');
   }
   positionArrow(element, point, guide) {

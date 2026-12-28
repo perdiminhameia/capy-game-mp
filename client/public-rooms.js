@@ -1,5 +1,5 @@
 import { PLAYER_NAMES, ROOM_NAMES } from '/shared/names.js';
-import { Rooms } from './rooms.js';
+import { closeRoomSheet, Rooms } from './rooms.js';
 import { keepSafe } from './keep.js';
 
 const $ = id => document.getElementById(id);
@@ -25,8 +25,8 @@ export class PublicRooms {
     this.showNames();
     $('anotherName').onclick = () => { this.name = pick(PLAYER_NAMES.filter(n => n !== this.name)); this.renamed = true; this.showNames(); };
     $('anotherRoomName').onclick = () => { this.roomName = pick(ROOM_NAMES.filter(n => n !== this.roomName)); this.showNames(); };
-    $('roomClose').onclick = () => { $('roomSheet').hidden = true; };
-    $('roomSheet').onclick = e => { if (e.target === $('roomSheet')) $('roomSheet').hidden = true; };
+    $('roomClose').onclick = closeRoomSheet;
+    $('roomSheet').onclick = e => { if (e.target === $('roomSheet')) closeRoomSheet(); };
     const id = new URLSearchParams(location.search).get('room');
     this.invite = validId(id) ? id : null;
     this.list = this.read();

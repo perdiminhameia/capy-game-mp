@@ -1,4 +1,4 @@
-import { ROOM_NAME_MAX } from '/shared/config.js';
+import { PLACES, ROOM_NAME_MAX } from '/shared/config.js';
 import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +17,58 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+export const placeId = S => Object.hasOwn(PLACES, S?.place) ? S.place : 'spring';
+export const placeTitle = id => `${PLACES[id].name} · ${PLACES[id].level}`;
+export const finishedIn = (S, id) => S.doneIn?.includes(id) || (placeId(S) === id &&
+  !!PLACES[id].unlocks[PLACES[id].ending] && (S.done || S.unlocked[PLACES[id].ending]));
+export const canTravel = (S, to) => Object.hasOwn(PLACES, to) && placeId(S) !== to &&
+  (!PLACES[to].after || finishedIn(S, PLACES[to].after));
+const article = id => ({ spring: 'a ', summer: 'o ' })[id] || '';
+export const placeWithArticle = id => article(id) + PLACES[id].name;
+
+export function closeRoomSheet() {
+  $('roomSheet').hidden = true;
+  $('room').focus({ preventScroll: true });
+}
+
+export function showPlaces(S, onTravel, waiting) {
+  const box = $('places');
+  if ($('roomSheet').hidden) return;
+  const current = placeId(S), busy = !!S.trip || waiting;
+  const signature = JSON.stringify([current, busy, Object.keys(PLACES).filter(id => finishedIn(S, id))]);
+  if (box.dataset.signature === signature) return;
+  box.dataset.signature = signature;
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.to : null;
+  box.replaceChildren();
+  for (const [id, place] of Object.entries(PLACES)) {
+    const here = id === current, done = finishedIn(S, id), open = canTravel(S, id);
+    const card = el('article', 'place-card' + (here ? ' here' : ''));
+    card.dataset.place = id;
+    if (here) card.setAttribute('aria-current', 'location');
+    const title = el('h4', null, placeTitle(id));
+    if (done) {
+      const star = el('span', 'place-star', '★');
+      star.setAttribute('role', 'img');
+      star.setAttribute('aria-label', 'Concluída');
+      title.append(' ', star);
+    }
+    card.append(title, el('p', null, place.about));
+    if (here) card.append(el('b', 'place-status', 'Vocês estão aqui'));
+    else if (!open) card.append(el('b', 'place-status', `Terminem ${placeWithArticle(place.after)} para abrir`));
+    else {
+      const button = el('button', 'place-go', 'Vamos!');
+      button.type = 'button';
+      button.dataset.to = id;
+      button.setAttribute('aria-label', `Vamos! ${place.name}`);
+      button.disabled = busy;
+      button.onclick = () => onTravel(id);
+      card.append(button);
+    }
+    box.append(card);
+  }
+  if (focused) (box.querySelector(`[data-to="${focused}"]:enabled`) || $('roomClose')).focus({ preventScroll: true });
 }
 
 export function inviteLink(room, lan) {
@@ -70,8 +122,8 @@ export class Rooms {
     $('codeCancel').onclick = () => { this.pendingRoom = null; this.setPanel(null); };
     $('deleteConfirmBtn').onclick = () => this.confirmDelete();
     $('deleteCancel').onclick = () => { this.deleteTarget = null; this.setPanel(null); };
-    $('roomClose').onclick = () => { $('roomSheet').hidden = true; };
-    $('roomSheet').onclick = (e) => { if (e.target === $('roomSheet')) $('roomSheet').hidden = true; };
+    $('roomClose').onclick = closeRoomSheet;
+    $('roomSheet').onclick = (e) => { if (e.target === $('roomSheet')) closeRoomSheet(); };
     // Enter in a panel field does that panel's own action, never the form's.
     const onEnterKey = (id, action) => $(id).addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); action(); }
@@ -493,5 +545,7 @@ export class Rooms {
     leave.onclick = () => onLeave?.();
     body.append(leave);
     $('roomSheet').hidden = false;
+    $('roomSheet').firstElementChild.scrollTop = 0;
+    $('roomClose').focus({ preventScroll: true });
   }
 }

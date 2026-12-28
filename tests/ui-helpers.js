@@ -6,7 +6,20 @@ import { early } from './fixtures.js';
 import { PROTOCOL, MAX_ROOMS, ROOM_NAME_MAX } from '../shared/config.js';
 import { launch } from '../scripts/pw.mjs';
 
-export async function setup({ publicMode = false } = {}) {
+// The renderer for a new place is in a separate delivery. Record the client contract independently of its art.
+const worldSource = `
+export class World {
+  constructor(_, place) { this.place = place; window.worldTrace = { built: place, changes: [], resets: [], events: [] }; }
+  setPlace(place) { this.place = place; worldTrace.changes.push(place); }
+  setLocal() {}
+  resize() {}
+  reset() { worldTrace.resets.push(this.place); }
+  render(V) { worldTrace.view = V; document.querySelector('#world').style.background = this.place === 'summer' ? 'linear-gradient(#afd8d4 12%, #81c4c5 37%, #f8dfae 38%, #f1d8af)' : 'linear-gradient(#f9ddaa, #a6c091)'; }
+  events(list, V) { worldTrace.events.push({ list, place: V.place || 'spring' }); }
+  screenOf(x, y, z) { return { x: innerWidth / 2 + x * 17, y: innerHeight / 2 + z * 13, visible: true }; }
+}`;
+
+export async function setup({ publicMode = false, stubWorld = false, welcomeState, sharedRoom = false, browserName = 'webkit', viewport = { width: 375, height: 667 }, storageFails = false } = {}) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   const defaultRooms = () => ([
     { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
@@ -86,6 +99,10 @@ export async function setup({ publicMode = false } = {}) {
         delete roomCodes[room.id];
         return sendJson(res, 200, {});
       }
+      if (stubWorld && path === '/world.js') {
+        res.writeHead(200, { 'content-type': 'text/javascript' });
+        return res.end(worldSource);
+      }
       const file = path === '/privacidade' ? 'client/privacidade.html' : path === '/' ? 'client/index.html' : path.startsWith('/shared/') ? path.slice(1) : 'client' + path;
       const data = await readFile(join(process.cwd(), file));
       res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
@@ -110,29 +127,42 @@ export async function setup({ publicMode = false } = {}) {
         if (room.locked && !message.code) return refuse(ws, { code: 'code' });
         if (room.locked && message.code !== roomCodes[room.id]) return refuse(ws, { code: 'code' });
         if (room.players >= room.places) return refuse(ws, { code: 'full' });
-        state = early();
-        state.wallet = 1000;
-        state.players = { [message.id]: { ...state.players.p1, id: message.id, name: message.name, color: message.color, look: message.look, jobs: 0, pay: [...owed] } };
+        const first = !sharedRoom || !state;
+        if (first) {
+          state = welcomeState?.() ?? early();
+          if (!welcomeState) state.wallet = 1000;
+        }
+        const template = Object.values(state.players)[0];
+        if (first) state.players = {};
+        ws.pid = message.id;
+        state.players[message.id] = { ...template, id: message.id, name: message.name, color: message.color, look: message.look, jobs: 0, pay: [...owed] };
         ws.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: message.id, S: state, away: 0, room: { id: room.id, name: room.name, code: room.locked ? roomCodes[room.id] : null }, lan }));
       }
-      if (message.t === 'move' && state?.players[Object.keys(state.players)[0]]) Object.assign(state.players[Object.keys(state.players)[0]], message);
+      if (message.t === 'move' && state?.players[ws.pid] && message.in === (state.place || 'spring')) Object.assign(state.players[ws.pid], message);
       if (message.t === 'got' && hearsGot) { owed = owed.filter((p) => !message.n.includes(p.n)); for (const p of Object.values(state.players)) if (p.pay) p.pay = p.pay.filter(({ n }) => !message.n.includes(n)); }
       if (message.t === 'ping' && respondToPing) ws.send(JSON.stringify({ t: 'pong', n: message.n }));
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await launch('webkit');
-  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  // The browser reports non-2xx API answers (409/403 the client handles itself) as console errors; those are expected.
-  page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); });
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
-  await page.evaluate(() => { HTMLCanvasElement.prototype.setPointerCapture = function () {}; });
+  const browser = await launch(browserName), errors = [];
+  async function another() {
+    const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+    await context.addInitScript(({ storageFails }) => {
+      HTMLCanvasElement.prototype.setPointerCapture = function () {};
+      if (storageFails) Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('storage disabled'); } });
+    }, { storageFails });
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    // Non-2xx API answers (409/403 the client handles itself) are expected.
+    page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) errors.push(message.text()); });
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    return page;
+  }
+  const page = await another();
   return {
-    page, messages, errors, httpLog,
+    page, another, messages, errors, httpLog,
     get state() { return state; },
+    set state(value) { state = value; },
     set respondToPing(value) { respondToPing = value; },
     get socket() { return socket; },
     get rooms() { return roomsData; },
@@ -154,15 +184,18 @@ export async function setup({ publicMode = false } = {}) {
     set owed(value) { owed = value; if (state) Object.values(state.players)[0].pay = [...value]; },
     get owed() { return owed; },
     set hearsGot(value) { hearsGot = value; },
-    snap(events = [], steps = 2) { state.time = Math.round((state.time + steps / 24) * 100) / 100; socket.send(JSON.stringify({ t: 'snap', S: state, ev: events })); },
-    async join(name = 'Ana') {
-      await page.locator('#name').fill(name);
-      await page.locator('#join button[type=submit]').click();
-      await page.waitForFunction(() => !document.querySelector('#game').hidden);
-      await page.waitForTimeout(100);
+    snap(events = [], steps = 2) {
+      state.time = Math.round((state.time + steps / 24) * 100) / 100;
+      const bytes = JSON.stringify({ t: 'snap', S: state, ev: events });
+      for (const ws of sharedRoom ? wss.clients : [socket]) if (ws.readyState === 1 && ws.pid) ws.send(bytes);
+    },
+    async join(name = 'Ana', target = page) {
+      await target.locator('#name').fill(name);
+      await target.locator('#join button[type=submit]').click();
+      await target.waitForFunction(() => !document.querySelector('#game').hidden);
+      await target.waitForTimeout(100);
     },
     async close() {
-      await context.close();
       await browser.close();
       for (const client of wss.clients) client.terminate();
       await new Promise(resolve => wss.close(resolve));

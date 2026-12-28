@@ -18,6 +18,9 @@ const paths = {
   shell: '<path fill="#f7a8bd" stroke="#c2607d" d="M12 20c-1.200 0-2-.5-2.600-1.200C5.500 17.500 2.500 14 2.700 10.500 3 6.500 7 4 12 4s9 2.500 9.300 6.500c.2 3.500-2.800 7-6.700 8.300C14 19.500 13.200 20 12 20z"/><path stroke="#c2607d" d="M12 18V5.500M10.500 18L6.500 7M13.500 18l4-11"/>',
   paw: '<g stroke="none" fill="currentColor"><ellipse cx="12" cy="16" rx="5" ry="4.200"/><ellipse cx="5.500" cy="10.500" rx="2.200" ry="2.800"/><ellipse cx="9.700" cy="6.500" rx="2.200" ry="3"/><ellipse cx="14.300" cy="6.500" rx="2.200" ry="3"/><ellipse cx="18.500" cy="10.500" rx="2.200" ry="2.800"/></g>',
   room: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  trip: '<path d="M3 16h18l-3 4H6zM12 4v12M12 5l6 8h-6M10 7l-5 6h5"/>',
+  spring: '<path d="M4 15c3-2 5 2 8 0s5 2 8 0M4 19c3-2 5 2 8 0s5 2 8 0M8 11c3-3-2-4 1-7m6 7c3-3-2-4 1-7"/>',
+  summer: '<path d="M3 15c3-2 6-2 9 0s6 2 9 0M3 19c3-2 6-2 9 0s6 2 9 0M12 10V8m-7 3 2 1m12-1-2 1"/><path d="M8 13a4 4 0 0 1 8 0"/>',
 };
 export function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.upgrade}</svg>`;

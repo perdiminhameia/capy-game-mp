@@ -48,6 +48,20 @@ test('state and events of a snapshot appear together, once', () => {
   assert.equal(seen, 1);
 });
 
+test('moving stations follow the same clock as the rest of the view', () => {
+  const i = new Interpolator(0), a = at(0), b = at(1);
+  a.movers = { vendor: { x: 0, z: 2, ry: Math.PI - 0.1, moving: true } };
+  b.movers = { vendor: { x: 10, z: 4, ry: -Math.PI + 0.1, moving: false } };
+  i.push(a, [], 0); i.push(b, [], 83);
+  i.view(0);
+  const { V } = i.view(42);
+  assert.ok(V.movers.vendor.x > 0 && V.movers.vendor.x < 10);
+  assert.ok(V.movers.vendor.z > 2 && V.movers.vendor.z < 4);
+  assert.ok(Math.abs(V.movers.vendor.ry - Math.PI) < 0.1);
+  assert.equal(V.movers.vendor.moving, true);
+  assert.equal(a.movers.vendor.x, 0);
+});
+
 test('a page that was hidden shows the present; the unseen events are only reported', () => {
   const i = new Interpolator();
   i.push(at(0), [], 0);

@@ -44,7 +44,7 @@ test('shells come in, a hat is tried on, bought and worn; others hear only of wh
   assert.equal(await c.page.locator('#closetAction').textContent(), 'Faltam 240 conchinhas');
   assert.equal(await c.page.locator('#closetAction').isDisabled(), true);
   await c.page.locator('[data-id=beach]').click();
-  assert.equal(await c.page.locator('#closetAction').textContent(), 'Termine uma Spring para ganhar');
+  assert.equal(await c.page.locator('#closetAction').textContent(), 'Terminem a Primavera para ganhar');
   assert.equal(await c.page.locator('#closetAction').isDisabled(), true);
   await c.page.locator('[data-id=cap]').click();
   assert.equal(await c.page.locator('#closetAction').textContent(), 'Comprar por 150');

@@ -1,5 +1,5 @@
-// This person's shells and clothes, kept on this phone (localStorage `closet`: {shells, owned, look, seen, helped}). Read again before every
-// change, because the game may be open in two tabs.
+// This person's shells and clothes. Read the closet again before every change, because the game may be open in two tabs.
+import { PLACES } from '/shared/config.js';
 import { CLOTHES, MAX_SHELLS, PRIZE, SLOTS, cleanLook, clothes } from '/shared/wardrobe.js';
 import { keepSafe } from './keep.js';
 
@@ -8,7 +8,7 @@ export class Closet {
     this.changed = () => {};
     this.load();
     // Who saw the ending of a spring before there was a wardrobe gets the hat now.
-    const finished = [...Array(localStorage.length ?? 0).keys()].some((i) => /^celebrated(:|$)/.test(localStorage.key(i) ?? ''));
+    const finished = [...Array(localStorage.length ?? 0).keys()].some((i) => /^celebrated(?::[^:]+)?$/.test(localStorage.key(i) ?? ''));
     if (finished) this.give(PRIZE);
   }
   load() {
@@ -19,26 +19,39 @@ export class Closet {
     this.look = cleanLook(saved?.look);
     const texts = (list, max) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').slice(-max);
     this.seen = texts(saved?.seen, 100);     // payments that are already in `shells`
-    this.helped = texts(saved?.helped, 20);  // rooms in which this person helped to open something
+    this.helped = texts(saved?.helped, 20);  // spring: unchanged room ids
+    this.helpedIn = texts(saved?.helpedIn, 20);  // other places: place:room
     for (const slot of SLOTS) if (this.look[slot] && !this.owns(this.look[slot])) this.look[slot] = null;
   }
   store() {
-    localStorage.setItem('closet', JSON.stringify({ shells: this.shells, owned: this.owned, look: this.look, seen: this.seen, helped: this.helped }));
+    localStorage.setItem('closet', JSON.stringify({ shells: this.shells, owned: this.owned, look: this.look, seen: this.seen.slice(-100), helped: this.helped.slice(-20), helpedIn: this.helpedIn.slice(-20) }));
     keepSafe();
     this.changed();
   }
   owns(id) { return clothes(id)?.price === 0 || this.owned.includes(id); }
-  // Payments the server holds for us, some perhaps for the second time. Returns how much of it is new.
-  collect(payments, room) {
+  // All new payments count; only those from the place on screen need a pop-up.
+  collect(payments, room, shownPlace) {
     this.load();
-    const fresh = payments.filter((p) => typeof p?.n === 'string' && Number.isSafeInteger(p.amount) && p.amount > 0 && !this.seen.includes(p.n));
-    if (!fresh.length) return 0;
-    const amount = fresh.reduce((sum, p) => sum + p.amount, 0);
-    this.shells = Math.min(MAX_SHELLS, this.shells + amount);
-    this.seen.push(...fresh.map((p) => p.n));
-    if (fresh.some((p) => p.open) && !this.helped.includes(room)) this.helped.push(room);
-    this.store();
-    return amount;
+    let total = 0, here = 0;
+    for (const p of payments) {
+      if (typeof p?.n !== 'string' || !Number.isSafeInteger(p.amount) || p.amount <= 0 || this.seen.includes(p.n)) continue;
+      const place = p.place ?? 'spring';
+      this.seen.push(p.n);
+      total += p.amount;
+      if (place === shownPlace) here += p.amount;
+      if (!p.open || !room) continue;
+      if (place === 'spring') {
+        if (!this.helped.includes(room)) this.helped.push(room);
+      } else if (Object.hasOwn(PLACES, place)) {
+        const key = `${place}:${room}`;
+        if (!this.helpedIn.includes(key)) this.helpedIn.push(key);
+      }
+    }
+    if (total) {
+      this.shells = Math.min(MAX_SHELLS, this.shells + total);
+      this.store();
+    }
+    return here;
   }
   give(id) {
     this.load();

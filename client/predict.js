@@ -1,5 +1,5 @@
 // The local player's own position: moves at once with the thumb, and agrees with the server in the end.
-import { playerSpeed } from '/shared/config.js';
+import { PLACES, playerSpeed } from '/shared/config.js';
 import { walk, resolve } from '/shared/move.js';
 
 const SEND_EVERY = 1 / 15;
@@ -51,7 +51,7 @@ export class Predictor {
       }
     }
     if ((this.moving && this.sinceSend >= SEND_EVERY) || this.moving !== was || pushed || (settling && this.sinceSend >= 0.1)) {
-      this.send({ t: 'move', x: this.pos.x, z: this.pos.z, ry: this.ry, moving: this.moving });
+      this.send({ t: 'move', in: Object.hasOwn(PLACES, S.place) ? S.place : 'spring', x: this.pos.x, z: this.pos.z, ry: this.ry, moving: this.moving });
       this.sinceSend = 0;
     }
     return this.moving;
