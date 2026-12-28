@@ -37,10 +37,28 @@ export const BEACH_PAINT = {
     poly(g, [[52, 78], [76, 78], [81, 93], [65, 109], [48, 93]], '#394351', 5); oval(g, 54, 81, 5, 4, '#f4d43e', 0);
   },
   tamarin(g, t) {
-    const { oval, face, poly } = t;
-    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; oval(g, 64 + Math.sin(a) * 38, 64 + Math.cos(a) * 38, 15, 17, '#f39a28', 4); }
-    oval(g, 64, 64, 32, 32, '#69463b', 5); face(g, 64, 62, 0.75); oval(g, 64, 77, 12, 8, '#a8785d', 0);
-    poly(g, [[43, 98], [64, 104], [85, 98], [75, 116], [64, 108], [53, 116]], '#4ea796', 5);
+    const { oval, pen, poly, heart, INK } = t;
+    poly(g, [[44, 93], [82, 93], [85, 104], [64, 119], [45, 110]], '#4ea796', 5);
+    g.lineJoin = 'round'; g.beginPath(); g.moveTo(61, 20);
+    g.quadraticCurveTo(71, 12, 88, 11); g.quadraticCurveTo(86, 17, 80, 21);
+    g.quadraticCurveTo(106, 19, 113, 50); g.quadraticCurveTo(106, 46, 103, 46);
+    g.quadraticCurveTo(115, 59, 112, 81); g.quadraticCurveTo(106, 74, 102, 73);
+    g.quadraticCurveTo(103, 95, 86, 105); g.quadraticCurveTo(88, 100, 86, 94);
+    g.quadraticCurveTo(76, 108, 62, 108); g.quadraticCurveTo(49, 108, 41, 96);
+    g.quadraticCurveTo(39, 101, 40, 104); g.quadraticCurveTo(24, 93, 25, 76);
+    g.quadraticCurveTo(20, 80, 16, 81); g.quadraticCurveTo(17, 65, 24, 55);
+    g.quadraticCurveTo(19, 57, 14, 57); g.quadraticCurveTo(23, 22, 58, 17); g.closePath();
+    const mane = g.createLinearGradient(30, 18, 85, 108);
+    mane.addColorStop(0, '#ffd36a'); mane.addColorStop(0.49, '#f7a831'); mane.addColorStop(1, '#e57b20');
+    pen(g, mane, 5);
+    g.beginPath(); g.moveTo(31, 60); g.quadraticCurveTo(35, 36, 55, 30);
+    g.moveTo(88, 38); g.quadraticCurveTo(99, 48, 100, 64);
+    g.moveTo(37, 81); g.quadraticCurveTo(41, 92, 47, 95);
+    g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = '#ffcc5d'; g.stroke();
+    heart(g, 64, 67, 31); pen(g, '#69453b', 4);
+    for (const x of [51, 77]) { oval(g, x, 62, 5, 6, INK, 0); oval(g, x + 1, 60, 1.6, 1.6, '#fff2d8', 0); }
+    oval(g, 64, 77, 13, 8, '#a57660', 0); oval(g, 64, 73, 4, 2.8, INK, 0);
+    g.beginPath(); g.arc(64, 76, 6, 0.25, Math.PI - 0.25); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
   },
   dog(g, t) {
     const { oval, face } = t; oval(g, 29, 62, 16, 29, '#b4773f', 6, 0.25); oval(g, 99, 62, 16, 29, '#b4773f', 6, -0.25);
