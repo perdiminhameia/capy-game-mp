@@ -330,6 +330,11 @@ export class World {
       const a = this.players.get(id), k = a && a.seen === this.frame ? emoteOf(V, V.players[id]) : ''; if (!k || !this.sees(a.x, a.z, 0.8)) continue; const icon = at[k];
       const s = 1.5 + Math.sin(this.time * 7) * 0.05, y = a.y + a.hand + 0.15; o.push(at.say, a.x, y, a.z, 0, s * 0.575, s, s * 1.15); o.push(icon, a.x, y, a.z, 0, s * 0.65, s * 0.66, s * 0.66);
     }
+    // a helper having a break
+    for (let i = 0; i < V.helpers.length; i++) {
+      const q = V.helpers[i], a = q && q.rest === true ? this.helpers.get(q.id) : null; if (!a || a.seen !== this.frame || !this.sees(a.x, a.z, 0.8)) continue;
+      const s = 0.95, y = a.y + a.top + 0.1 + Math.sin(this.time * 1.8 + a.seed * 9) * 0.05; o.push(at.say, a.x, y, a.z, 0, s * 0.575, s, s * 1.15); o.push(at.sleep, a.x, y, a.z, 0, s * 0.65, s * 0.62, s * 0.62);
+    }
   }
 
   // ---- effects ----------------------------------------------------------------------------------------------------

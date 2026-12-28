@@ -1,6 +1,7 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
-export const PROTOCOL = 3;                    // raise it when pages opened before an update must reload
+export const PROTOCOL = 4;                    // raise it when pages opened before an update must reload
+export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;
 export const FIRST_ROOM_NAME = 'Spring Principal';
@@ -53,7 +54,7 @@ export const PILE_REACH = 0.9;
 export const COMPOST_SLACK = 1;               // the server may see a walking player a little behind the player's own screen
 
 // Pads on the ground: stand on one and the shared wallet pours into it until `cost` is paid.
-// Visible once every `after` is unlocked. Costs are a first guess; the simulation task tunes them.
+// Visible once every `after` is unlocked. A save that paid more than today's cost gets the rest back.
 export const PAD_RADIUS = 0.9;
 export const UNLOCKS = {
   tree2:    { name: 'Laranjeira',    cost: 55,    pad: { x: -5.5, z: -12.4 }, after: [] },
@@ -63,27 +64,27 @@ export const UNLOCKS = {
   otter:    { name: 'Lontra caixa',  cost: 225,   pad: { x: 2.6,  z: 8.6 },   after: ['juicer'], helper: 'cashier' },
   poolC:    { name: 'Terceira piscina',     cost: 320,   pad: { x: -4.4, z: 4.4 },   after: ['juicer'] },
   eggs:     { name: 'Galinhas e ovos', cost: 440,   pad: { x: 0,    z: -7 },    after: ['poolC'] },
-  monkey1:  { name: 'Macaco ajudante',  cost: 835,  pad: { x: -2.6, z: 8.6 },   after: ['eggs'], helper: 'picker' },
-  poolD:    { name: 'Quarta piscina',    cost: 1110,  pad: { x: 4.4,  z: 4.4 },   after: ['eggs'] },
-  tanuki1:  { name: 'Guaxinim garçom',  cost: 1435,  pad: { x: 5.4,  z: 8.6 },   after: ['poolD'], helper: 'waiter' },
-  coop2:    { name: 'Mais galinhas',      cost: 1730,  pad: { x: 0,    z: -14.6 }, after: ['poolD'] },
-  melons:   { name: 'Melão e sorvete', cost: 2370, pad: { x: 5.2, z: -6 },    after: ['tanuki1'] },
-  monkey2:  { name: 'Macaco ajudante',  cost: 3190,  pad: { x: -2.6, z: 8.6 },   after: ['melons', 'monkey1'], helper: 'picker' },
-  tanuki2:  { name: 'Guaxinim garçom',  cost: 4020,  pad: { x: 5.4,  z: 8.6 },   after: ['melons'], helper: 'waiter' },
-  melon2:   { name: 'Mais melões',    cost: 5050,  pad: { x: 5.5,  z: -14.4 }, after: ['melons'] },
-  statue:   { name: 'Capivara de ouro', cost: 7600, pad: { x: 0,   z: 1.8 },   after: ['monkey2', 'tanuki2', 'melon2', 'coop2', 'tree3', 'otter'] },
+  monkey1:  { name: 'Macaco ajudante',  cost: 600,  pad: { x: -2.6, z: 8.6 },   after: ['eggs'], helper: 'picker' },
+  poolD:    { name: 'Quarta piscina',    cost: 665,  pad: { x: 4.4,  z: 4.4 },   after: ['eggs'] },
+  tanuki1:  { name: 'Guaxinim garçom',  cost: 860,  pad: { x: 5.4,  z: 8.6 },   after: ['poolD'], helper: 'waiter' },
+  coop2:    { name: 'Mais galinhas',      cost: 1040,  pad: { x: 0,    z: -14.6 }, after: ['poolD'] },
+  melons:   { name: 'Melão e sorvete', cost: 1420, pad: { x: 5.2, z: -6 },    after: ['tanuki1'] },
+  monkey2:  { name: 'Macaco ajudante',  cost: 1915,  pad: { x: -2.6, z: 8.6 },   after: ['melons', 'monkey1'], helper: 'picker' },
+  tanuki2:  { name: 'Guaxinim garçom',  cost: 2410,  pad: { x: 5.4,  z: 8.6 },   after: ['melons'], helper: 'waiter' },
+  melon2:   { name: 'Mais melões',    cost: 3030,  pad: { x: 5.5,  z: -14.4 }, after: ['melons'] },
+  statue:   { name: 'Capivara de ouro', cost: 4000, pad: { x: 0,   z: 1.8 },   after: ['monkey2', 'tanuki2', 'melon2', 'coop2', 'tree3', 'otter'] },
 };
 
 // Bought from the upgrades panel, shared by everyone. costs[i] buys level i+1.
 export const UPGRADES = {
-  shoes:    { name: 'Chinelo confortável',  about: 'Todos andam mais rápido',        costs: [40, 135, 340, 1000, 2600] },
-  basket:   { name: 'Cesta maior',  about: 'Carregue mais 2 itens',           costs: [48, 165, 420, 1250, 3100] },
-  soil:     { name: 'Terra boa',      about: 'Tudo cresce mais rápido',      costs: [72, 185, 620, 1950] },
-  machines: { name: 'Máquinas turbinadas', about: 'As máquinas trabalham mais rápido',         costs: [100, 270, 675, 1840] },
-  service:  { name: 'Atendimento nota 10',   about: 'Gorjetas maiores',                  costs: [85, 230, 550, 1450] },
-  helpers:  { name: 'Lanchinho da equipe',  about: 'Ajudantes mais rápidos e mais fortes', costs: [170, 480, 1100, 2400] },
+  shoes:    { name: 'Chinelo confortável',  about: 'Todos andam mais rápido',        costs: [40, 135, 205, 600, 1560] },
+  basket:   { name: 'Cesta maior',  about: 'Carregue mais 2 itens',           costs: [48, 165, 250, 750, 1860] },
+  soil:     { name: 'Terra boa',      about: 'Tudo cresce mais rápido',      costs: [72, 185, 370, 1170] },
+  machines: { name: 'Máquinas turbinadas', about: 'As máquinas trabalham mais rápido',         costs: [100, 270, 405, 1105] },
+  service:  { name: 'Atendimento nota 10',   about: 'Gorjetas maiores',                  costs: [85, 230, 330, 870] },
+  helpers:  { name: 'Lanchinho da equipe',  about: 'Ajudantes mais rápidos e mais fortes', costs: [170, 480, 660, 1440] },
 };
-export const walkSpeed = (lvl) => 4.1 + 0.8 * lvl;
+export const walkSpeed = (lvl) => PACE * (4.1 + 0.8 * lvl);
 export const capacity = (lvl) => 4 + 2 * lvl;
 
 const up = (S, id) => S.upgrades[id] || 0;
@@ -102,7 +103,10 @@ export const MACHINE_RATE_PER_LEVEL = 0.60;
 export const TIP_BASE = 0.6;
 export const TIP_MOOD_EXPONENT = 1.7;
 export const TIP_PER_LEVEL = 0.29;
-export const HELPER_BASE_SPEED = 2.10;
-export const HELPER_SPEED_PER_LEVEL = 0.30;
+export const HELPER_BASE_SPEED = PACE * 2.10;
+export const HELPER_SPEED_PER_LEVEL = PACE * 0.30;
 export const HELPER_BASE_CAPACITY = 3;
 export const HELPER_CAPACITY_PER_LEVEL = 1;
+// Pickers and waiters rest after each delivery, longer the more people play: seconds for 1, 2, 3 and 4 of them.
+export const HELPER_REST = [10, 18, 25, 32];
+export const PLAYING = 30;                    // seconds after the last sign of life in which somebody counts as playing

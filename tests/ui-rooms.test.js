@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './ui-helpers.js';
+import { PROTOCOL } from '../shared/config.js';
 
 async function withClient(fn) {
   const client = await setup();
@@ -235,7 +236,7 @@ test('the list refreshes while the start screen is shown', () => withClient(asyn
 
 test('celebration is remembered per room, the first room keeps the old key', () => withClient(async c => {
   await c.join();
-  c.socket.send(JSON.stringify({ t: 'welcome', v: 3, you: c.messages.find(m => m.t === 'join').id, S: c.state, away: 0, room: { id: 'other1', name: 'Other spring', code: null }, lan: null }));
+  c.socket.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: c.messages.find(m => m.t === 'join').id, S: c.state, away: 0, room: { id: 'other1', name: 'Other spring', code: null }, lan: null }));
   await wait(150);
   c.snap([{ e: 'done' }]);
   await until(() => c.page.locator('#celebration').isVisible(), 'celebration in other room');
@@ -420,7 +421,7 @@ test('the sheet title is the room name, Leave is quiet, and everything is reacha
   c.state.players.p2 = { ...me, id: 'p2', name: 'Leo', x: 1 };
   c.state.players.p3 = { ...me, id: 'p3', name: 'Mia', x: 2 };
   c.state.players.p4 = { ...me, id: 'p4', name: 'Tom', x: 3 };
-  c.socket.send(JSON.stringify({ t: 'welcome', v: 3, you: me.id, S: c.state, away: 0, room: { id: 'first', name: 'Spring Principal', code: '1234' }, lan: 'http://192.168.1.20:8377' }));
+  c.socket.send(JSON.stringify({ t: 'welcome', v: PROTOCOL, you: me.id, S: c.state, away: 0, room: { id: 'first', name: 'Spring Principal', code: '1234' }, lan: 'http://192.168.1.20:8377' }));
   await wait(150);
   await c.page.setViewportSize({ width: 667, height: 375 });
   await c.page.locator('#room').click();

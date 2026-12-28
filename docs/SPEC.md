@@ -7,7 +7,8 @@ All text players read is Brazilian Portuguese (rule in `AGENTS.md`). No external
 
 Loop: pick oranges → press juice / steam eggs / make melon ice → serve guests in pools → coins pile up beside the
 pool → walk over them → stand on pads to unlock → helpers take over chores → golden capybara statue (all unlocked;
-celebration, then endless play). Target: 20–30 minutes for one attentive player, with something new every 1–2 min.
+celebration, then endless play). Target: about 30 minutes for one attentive player, with something new every 1–2 min.
+`PACE` in `shared/config.js` sets how fast everything goes at once (walking, guests and their patience, helpers, growing, machines, handing over).
 
 ## Stack
 Plain ES modules, no build step, no package manager. Node: `.runtime/node` (not on PATH). `three` is vendored at
@@ -26,7 +27,7 @@ S = {
   unlocked: {[unlockId]: true}, pads: {[unlockId]: paid},   // paid: coins poured so far (integers)
   upgrades: {[upgradeId]: level},
   players: {[pid]: {id, name, color, x, z, ry, moving, carry: [itemId…], emote: null | {k, until}}},
-  helpers: [{id, role: 'cashier'|'picker'|'waiter', x, z, ry, moving, carry: [itemId…]}],
+  helpers: [{id, role: 'cashier'|'picker'|'waiter', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
   guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood}], // mood 1→0
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
@@ -51,20 +52,23 @@ view(S) → S without `_` fields, numbers rounded to 2 decimals   // what client
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
 Rules
-- A player near a source with free hands picks one item every 0.18 s; near a machine gives matching input and takes output
+- A player near a source with free hands picks one item every 0.18 s / PACE; near a machine gives matching input and takes output
   at the same pace; near a pool gives a waiting guest what it wants. Never picks and gives back in a loop.
 - Hands hold mixed items up to `playerCapacity`. Coins do not use hands. Walking within PILE_REACH of a pile collects it all.
 - Compost basket (`STATIONS.compost`, bottom-left corner, from the start): the only way to get rid of things nobody wants.
   Next to it a button offers to throw away everything in the hands; only the tap does it. It costs nothing. When full hands
   have had no taker for 5 s (`handsStuck`), the guide points to it.
 - Pads: after standing 0.35 s inside PAD_RADIUS, the wallet pours in at about cost/1.6 s (at least 25 coins/s), whole coins; partial payments stay.
+  When a price goes down in an update, a pad paid beyond it unlocks at the next load and the rest returns to the wallet.
   When a solid appears on someone, resolve() pushes them out.
 - Guests appear at GATE as seats free up, walk (never through pools), hop into a free seat, want 1–3 (later up to 4) of an
-  unlocked product, newer products more likely. Mood falls to 0 in about 45 s and stays: they wait forever.
-  Once served: st 'happy' 3–4 s, coins = price×qty + tip (up to +60 % at mood 1, 0 at mood 0, raised by `service`) go to the pile, then they leave.
+  unlocked product, newer products more likely. Mood falls to 0 in about 45 s / PACE and stays: they wait forever.
+  Once served: st 'happy' (3–4 s) / PACE, coins = price×qty + tip (up to +60 % at mood 1, 0 at mood 0, raised by `service`) go to the pile, then they leave.
 - The first guest arrives within 3 s and wants 1 orange; the first unlock is reachable in about 1 minute.
 - Helpers: the cashier empties piles into the wallet; pickers carry raw goods to the machines that need them; waiters carry
-  products (and oranges) to guests. They never block or get stuck, and never idle when their job has work.
+  products (and oranges) to guests. They never block or get stuck. After each delivery a picker or waiter rests (`HELPER_REST`: 10, 18, 25, 32 s
+  while 1, 2, 3, 4 people play), shown with a "Zz" bubble, so a spring never runs by itself and there is work for everybody. Somebody counts as
+  playing until 30 s (`PLAYING`) after walking, an emote or the compost basket; nobody playing is like one. The cashier never rests.
 Events (each has `e`, and `x,z` where it happens):
 `pick{pid|hid,item,src}` `put{pid|hid,item,to}` `serve{pid|hid,item,guest}` `pay{pool,amount,tip}` `collect{pid|hid,pool,amount}`
 `toss{pid,items}` `made{item,at}` `unlock{id}` `upgrade{id,level}` `emote{pid,k}` `pour{id,pid}` (at most 8/s per player) `done{}` `join{pid,name}` `leave{pid,name}`

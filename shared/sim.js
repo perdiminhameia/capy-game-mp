@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, GATE, GUEST_KINDS, ITEMS, PAD_RADIUS, PILE_REACH, SPAWN, STATIONS,
   UNLOCKS, UPGRADES, WORLD, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
-  HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
+  HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
   isOpen, padVisible, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
@@ -9,12 +9,12 @@ import { distanceTo, resolve, walk } from './move.js';
 const TICK = 1 / 24;
 const MAX_STEP = 2 * 60 * 60;
 const MAX_SAVED_TIME = 1e9;
-const TOUCH = 0.18;
+const TOUCH = 0.18 / PACE;
 const PAD_HOLD = 0.35;
 const MOVE_CREDIT = 1;         // seconds of walking a player may catch up after a network stall
-const MOOD_TIME = 45;
-const GUEST_SPEED = 6.4;
-const ARRIVAL_SPACING = 0.80;
+const MOOD_TIME = 45 / PACE;
+const GUEST_SPEED = PACE * 6.4;
+const ARRIVAL_SPACING = 0.80 / PACE;
 const NPC_RADIUS = 0.32;
 const EPS = 1e-8;
 const MAX_COINS = Number.MAX_SAFE_INTEGER;
@@ -41,7 +41,7 @@ function readyStations(S) {
 
 function addHelper(S, id, role) {
   const { x, z } = resolve(S, UNLOCKS[id].pad.x, UNLOCKS[id].pad.z, NPC_RADIUS);
-  S.helpers.push({ id: `h-${id}`, role, x, z, ry: 0, moving: false, carry: [], _cool: 0, _job: null });
+  S.helpers.push({ id: `h-${id}`, role, x, z, ry: 0, moving: false, carry: [], rest: false, _cool: 0, _job: null });
 }
 
 export function createState(saved) {
@@ -55,7 +55,9 @@ export function createState(saved) {
   // Topological order in config. A complete visible payment also recovers an interrupted unlock.
   for (const [id, u] of unlocks) {
     if (!padVisible(S, id)) continue;
-    const paid = count(own(pads, id), u.cost);
+    const saved = count(own(pads, id)), paid = Math.min(saved, u.cost);
+    // Cheaper now than when they started to pay: what is too much comes back.
+    if (own(unlocked, id) !== true) S.wallet = addCoins(S.wallet, saved - paid);
     if (paid) S.pads[id] = paid;
     if (paid === u.cost || own(unlocked, id) === true) {
       S.unlocked[id] = true;
@@ -94,7 +96,7 @@ export function addPlayer(S, player) {
   const color = COLORS.includes(player.color) ? player.color : COLORS[0];
   const { x, z } = resolve(S, SPAWN.x, SPAWN.z);
   const p = { id, name, color, x, z, ry: 0, moving: false, carry: [], emote: null,
-    _credit: 0, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
+    _credit: 0, _played: S.time, _moveTime: S.time, _lastMotion: S.time, _cool: 0, _pad: null, _lastPour: -Infinity };
   S.players[id] = p;
   event(S, 'join', p, { pid: id, name });
 }
@@ -121,6 +123,7 @@ export function movePlayer(S, id, input) {
   if (travel > 0 && len > EPS) Object.assign(p, walk(S, p, point(dx / len, dz / len), speed, travel));
   p.ry = input.ry % (2 * Math.PI);
   p.moving = input.moving === true;
+  if (p.moving) p._played = S.time;
 }
 
 export function buyUpgrade(S, id) {
@@ -137,12 +140,14 @@ export function buyUpgrade(S, id) {
 export function dropCarry(S, id) {
   const p = typeof id === 'string' ? S.players[id] : null;
   if (!p?.carry.length || distanceTo('compost', p.x, p.z) > STATIONS.compost.reach + COMPOST_SLACK) return;
+  p._played = S.time;
   event(S, 'toss', p, { pid: id, items: p.carry.splice(0) });
 }
 
 export function emote(S, id, k) {
   const p = typeof id === 'string' ? S.players[id] : null;
   if (!p || !EMOTES.includes(k)) return;
+  p._played = S.time;
   p.emote = { k, until: S.time + 2.5 };
   event(S, 'emote', p, { pid: id, k });
 }
@@ -291,8 +296,8 @@ function payPad(S, p, dt) {
 }
 
 function produce(S, dt) {
-  const growth = 1 + SOIL_RATE_PER_LEVEL * (S.upgrades.soil || 0);
-  const speed = 1 + MACHINE_RATE_PER_LEVEL * (S.upgrades.machines || 0);
+  const growth = PACE * (1 + SOIL_RATE_PER_LEVEL * (S.upgrades.soil || 0));
+  const speed = PACE * (1 + MACHINE_RATE_PER_LEVEL * (S.upgrades.machines || 0));
   for (const [id, s] of sources) {
     const slot = S.sources[id];
     if (!slot || slot.n === s.max) continue;
@@ -403,7 +408,7 @@ function serve(S, a, g, rng) {
   S.earned = addCoins(S.earned, amount);
   S.piles[g.pool] += amount;
   event(S, 'pay', STATIONS[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
-  g.st = 'happy'; g.want = null; g._happyUntil = S.time + 3 + rng();
+  g.st = 'happy'; g.want = null; g._happyUntil = S.time + (3 + rng()) / PACE;
 }
 function collect(S, a, id) {
   const amount = S.piles[id];
@@ -499,6 +504,12 @@ function helperDestination(S, h, id, speed, dt, pile = false) {
   return travel(h, h._path, speed * dt);
 }
 
+// How long a helper rests now: whoever put the phone down doesn't count, and an empty spring is like one player.
+function restTime(S) {
+  const n = Object.values(S.players).filter(p => S.time - p._played <= PLAYING).length;
+  return HELPER_REST[Math.max(1, Math.min(n, HELPER_REST.length)) - 1];
+}
+
 function helperAction(S, h, dt, rng) {
   const speed = HELPER_BASE_SPEED + HELPER_SPEED_PER_LEVEL * (S.upgrades.helpers || 0);
   const cap = helperCapacity(S);
@@ -508,6 +519,10 @@ function helperAction(S, h, dt, rng) {
       collect(S, h, h._job.id); h._job = null;
     }
     return false;
+  }
+  if (h.rest) {
+    if (S.time < h._restUntil) return false;
+    h.rest = false;
   }
   const waiter = h.role === 'waiter';
   for (let attempts = 0; attempts < 2; attempts++) {
@@ -532,7 +547,7 @@ function helperAction(S, h, dt, rng) {
     if (!helperDestination(S, h, target, speed, dt) || h._cool > EPS) return false;
     if (waiter) serve(S, h, g, rng);
     else put(S, h, target);
-    if (have === 1 || room === 1) h._job = null;
+    if (have === 1 || room === 1) { h._job = null; h.rest = true; h._restUntil = S.time + restTime(S); }
     return true;
   }
   return false;

@@ -104,7 +104,7 @@ function valid(S, bot, p) {
   return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target && (S.sources[id]?.n || S.machines[id]?.out);
 }
 
-function choose(S, bot, bots, upgradesEnabled) {
+function choose(S, bot, bots, upgradesEnabled, padsEnabled) {
   const p = S.players[bot.id], cap = playerCapacity(S);
   const others = bots.filter(b => b !== bot);
   const factoryBot = bots.length > 1 && S.unlocked.juicer && bot === bots[0];
@@ -132,7 +132,7 @@ function choose(S, bot, bots, upgradesEnabled) {
       }
     }
   }
-  const affordable = pads.filter(id => padVisible(S, id) && !claimed('pad', id) &&
+  const affordable = !padsEnabled ? [] : pads.filter(id => padVisible(S, id) && !claimed('pad', id) &&
     S.wallet >= UNLOCKS[id].cost - (S.pads[id] || 0));
   if (affordable.length) {
     const id = affordable.reduce((a, b) => UNLOCKS[a].cost < UNLOCKS[b].cost ? a : b);
@@ -194,8 +194,9 @@ function rngOf(seed) {
 
 const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function play({ count = 1, seed = 1, upgrades = true, limit = 7200, debug = false } = {}) {
-  const S = createState(), rng = rngOf(seed), nav = navigator(), purchases = [];
+// saved: where to start; padsToo: false: nothing is unlocked on the way
+export function play({ saved, count = 1, seed = 1, upgrades = true, padsToo = true, limit = 7200, debug = false } = {}) {
+  const S = createState(saved), rng = rngOf(seed), nav = navigator(), purchases = [];
   const bots = Array.from({ length: count }, (_, i) => ({ id: `bot${i + 1}`, ready: i * 0.12, at: 0, path: [] }));
   for (const [i, bot] of bots.entries()) addPlayer(S, { id: bot.id, name: `Bot ${i + 1}`, color: COLORS[i] });
   let debugAt = 0;
@@ -205,7 +206,7 @@ export function play({ count = 1, seed = 1, upgrades = true, limit = 7200, debug
       if (!valid(S, b, p)) {
         if (b.action) { b.action = null; b.ready = S.time + 0.075; }
         if (S.time + 1e-6 < b.ready) continue;
-        b.action = choose(S, b, bots, upgrades);
+        b.action = choose(S, b, bots, upgrades, padsToo);
         if (!b.action) { b.ready = S.time + 0.25; continue; }
         b.path = nav(S, p, b.action.goals, b.action); b.at = 0; b.layout = Object.keys(S.unlocked).length;
         b.until = S.time + 15;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COLORS, GATE, ITEMS, PAD_RADIUS, PILE_REACH, PLAYER_RADIUS, SPAWN, STATIONS, UNLOCKS, UPGRADES, WORLD,
+  COLORS, GATE, HELPER_REST, ITEMS, PACE, PAD_RADIUS, PILE_REACH, PLAYER_RADIUS, PLAYING, SPAWN, STATIONS, UNLOCKS, UPGRADES, WORLD,
   SOIL_RATE_PER_LEVEL, MACHINE_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
   handsStuck, isOpen, padVisible, playerCapacity, playerSpeed,
 } from '../shared/config.js';
@@ -186,7 +186,7 @@ test('first guest is seated under three seconds and stays indefinitely at zero m
   assert.deepEqual(g.want, { item: 'orange', qty: 1, got: 0 });
   assert.ok(g.mood > 0.97);
   assert.deepEqual(pos(g), { x: STATIONS.poolA.x + STATIONS.poolA.seats[0][0], z: STATIONS.poolA.z });
-  run(S, 45);
+  run(S, 45 / PACE);
   assert.equal(g.mood, 0);
   run(S, 300);
   assert.equal(g.st, 'wait');
@@ -225,9 +225,9 @@ test('partial orders, happy timer, tips, piles and refilling seats', () => {
   assert.deepEqual(run(S, dt).find(e => e.e === 'collect'), { e: 'collect', ...STATIONS.poolA.pile, pid: a.id, pool: 'poolA', amount: got });
   assert.equal(S.wallet, got);
   assert.equal(S.piles.poolA, 0);
-  run(S, 3.2);
+  run(S, 3.4 / PACE);
   assert.equal(g.st, 'happy');
-  run(S, 0.35);
+  run(S, 0.2 / PACE);
   assert.equal(g.st, 'leave');
   run(S, 7);
   assert.ok(!S.guests.includes(g));
@@ -503,7 +503,7 @@ test('guests find the shore in every reachable layout, including while a pool ap
   }
   for (const unlocked of layouts) {
     const S = createState({ unlocked });
-    for (let i = 0; i < 10 * 24; i++) {
+    for (let i = 0; i < 12 * 24; i++) {
       run(S, dt);
       for (const g of S.guests) if (g.st === 'walk' || g.st === 'leave') checkWalking(S, g);
       for (const h of S.helpers) checkWalking(S, h);
@@ -544,6 +544,62 @@ test('three players: everyone who pours gets pour events', () => {
   player(S, 'p1', UNLOCKS.tree3.pad); player(S, 'p2', UNLOCKS.otter.pad); player(S, 'p3', { x: 0, z: 9 });
   const ev = run(S, 1.2).filter(e => e.e === 'pour');
   for (const id of ['p1', 'p2']) assert.ok(ev.filter(e => e.pid === id).length >= 3, id);
+});
+
+// Seconds between a delivery and the end of the break, for every break a team begins within `seconds`.
+function breaks(S, seconds, each = () => {}) {
+  const since = {}, found = [];
+  for (let i = 0; i < seconds * 24; i++) {
+    each(i);
+    const before = S.helpers.map(h => h.rest);
+    run(S, dt);
+    S.helpers.forEach((h, k) => {
+      if (h.rest && !before[k]) since[h.id] = S.time;
+      if (!h.rest && before[k] && since[h.id]) found.push({ role: h.role, seconds: S.time - since[h.id] });
+      if (h.rest) assert.equal(h.moving, false);
+    });
+  }
+  return found;
+}
+const lasts = (found, seconds) => {
+  assert.ok(found.length >= 4, `${found.length} breaks`);
+  for (const b of found) assert.ok(Math.abs(b.seconds - seconds) < 0.1, `${b.role} rested ${b.seconds}, not ${seconds}`);
+};
+const alive = (S, ids) => i => { if (i % 24 === 0) for (const id of ids) movePlayer(S, id, { ...pos(S.players[id]), ry: 0, moving: true }); };
+
+test('pickers and waiters rest after each delivery, longer the more people play; the cashier never does', () => {
+  const quiet = createState({ unlocked: allUnlocked });
+  const found = breaks(quiet, 120);
+  lasts(found, HELPER_REST[0]);
+  assert.deepEqual([...new Set(found.map(b => b.role))].sort(), ['picker', 'waiter']);
+  for (let n = 1; n <= 4; n++) {
+    const S = createState({ unlocked: allUnlocked }), ids = pids.slice(0, n);
+    for (const id of ids) player(S, id);
+    lasts(breaks(S, 150, alive(S, ids)), HELPER_REST[n - 1]);
+  }
+  assert.ok(HELPER_REST.every((s, i) => !i || s > HELPER_REST[i - 1]));
+});
+
+test('whoever put the phone down does not make the helpers rest longer', () => {
+  const S = createState({ unlocked: allUnlocked });
+  for (const id of pids) player(S, id);
+  const only = alive(S, ['p1']);
+  for (let i = 0; i < (PLAYING + HELPER_REST[3] + 1) * 24; i++) { only(i); run(S, dt); }
+  lasts(breaks(S, 90, only), HELPER_REST[0]);
+  emote(S, 'p2', 'wave'); // back again
+  const back = i => { only(i); if (i % 240 === 0) emote(S, 'p2', 'wave'); };
+  for (let i = 0; i < 20 * 24; i++) { back(i); run(S, dt); }
+  lasts(breaks(S, 90, back), HELPER_REST[1]);
+});
+
+test('coins paid into a pad beyond a price that went down come back, once', () => {
+  const old = { wallet: 10, earned: 9000, unlocked: { tree2: true }, pads: { tree2: 55 + 40, poolB: UNLOCKS.poolB.cost + 25 } };
+  const S = createState(old);
+  assert.equal(S.unlocked.poolB, true);
+  assert.equal(S.pads.poolB, UNLOCKS.poolB.cost);
+  assert.equal(S.wallet, 35, 'the pad still being paid gives back; what was already bought does not');
+  assert.equal(S.earned, 9000);
+  assert.equal(createState(JSON.parse(JSON.stringify(serialize(S)))).wallet, 35);
 });
 
 test('every helper of a team works, and their events say where things went', () => {

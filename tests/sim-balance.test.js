@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { UNLOCKS, UPGRADES } from '../shared/config.js';
 import { play } from '../scripts/balance.mjs';
 
 for (let seed = 1; seed <= 5; seed++) test(`balance: solo, co-op and unlock-only runs (seed ${seed})`, t => {
@@ -27,4 +28,18 @@ for (let seed = 1; seed <= 5; seed++) test(`balance: solo, co-op and unlock-only
   }
   assert.ok(fast >= purchases * 0.8, `only ${fast}/${purchases} early gaps at most 90s`);
   t.diagnostic(`solo ${solo.time.toFixed(1)}s; co-op ${duo.time.toFixed(1)}s; unlock-only ${onlyUnlocks.time.toFixed(1)}s; first unlock ${first.toFixed(1)}s; longest gaps ${solo.gap.toFixed(1)}, ${duo.gap.toFixed(1)}, ${onlyUnlocks.gap.toFixed(1)}s`);
+});
+
+test('late in the game the helpers alone earn well under half of what they and one busy player earn', t => {
+  const unlocked = Object.fromEntries(Object.keys(UNLOCKS).filter(id => id !== 'statue').map(id => [id, true]));
+  for (const level of [2, 9]) {
+    const upgrades = Object.fromEntries(Object.entries(UPGRADES).map(([id, u]) => [id, Math.min(level, u.costs.length)]));
+    const earned = count => {
+      const run = limit => play({ saved: { unlocked, upgrades }, count, seed: 1, upgrades: false, padsToo: false, limit }).S.earned;
+      return run(900) - run(60);
+    };
+    const alone = earned(0), solo = earned(1), share = alone / solo;
+    assert.ok(share > 0.1 && share <= 0.45, `level ${level}: the helpers earn ${share} of ${solo}`);
+    t.diagnostic(`upgrades at ${level}: ${(share * 100).toFixed(0)} % of ${solo} coins in 14 minutes`);
+  }
 });

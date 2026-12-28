@@ -13,11 +13,12 @@ export function late() {
   const S = base(); S.wallet = 12845; S.earned = 88000; S.time = 1500;
   for (const id in UNLOCKS) if (id !== 'statue') S.unlocked[id] = true;
   for (const id in UPGRADES) S.upgrades[id] = 2;
-  S.pads.statue = 4000;
+  S.pads.statue = 2100;
   S.players = { p1: player('p1', 'Ana', 'rose', 0, -4, ['orange', 'juice', 'onsenEgg', 'melonIce', 'melon', 'egg']), p2: player('p2', 'Leo', 'cocoa', 1.2, 8, ['juice', 'juice']) };
   S.players.p2.emote = { k: 'heart', until: 1502 };
   S.helpers = [['h1', 'cashier', 0.8, 3], ['h2', 'picker', -3, -9], ['h3', 'waiter', 1, -3], ['h4', 'picker', 3, -9], ['h5', 'waiter', -1, 2]]
-    .map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, carry: role === 'cashier' ? [] : ['melon', 'melon'] }));
+    .map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: true, rest: false, carry: role === 'cashier' ? [] : ['melon', 'melon'] }));
+  Object.assign(S.helpers[4], { moving: false, rest: true, carry: [] });
   const kinds = ['rabbit', 'fox', 'panda', 'frog', 'bear', 'cat', 'duck'], items = ['orange', 'juice', 'onsenEgg', 'melonIce']; let n = 0;
   for (const id in STATIONS) {
     const s = STATIONS[id];

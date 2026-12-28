@@ -5,7 +5,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 307 tests, 0 skipped, about 60 s, more on a busy computer)
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 311 tests, 0 skipped, about 60 s, more on a busy computer)
 - Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
@@ -36,7 +36,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 - What is shown at one moment belongs together: events reach `World.events` with the state that includes them.
 - Drawing stays within about 120 draw calls and 150k triangles (`world.stats()`), without per-frame allocations.
 - After balance changes: one practice player finishes in 22-32 minutes, no purchase gap over 150 s, two players finish
-  about 30 % sooner, upgrades pay off.
+  30 to 40 % sooner, upgrades pay off, and the helpers alone earn well under half of what they and one busy player earn.
 - Look at screenshots after every visual change.
 - `data/` is somebody's real progress: don't change or delete it. Tests and trial servers use their own folder and port.
 - Give every test command a time limit, and stop only processes you started, by pid, after checking their folder.
