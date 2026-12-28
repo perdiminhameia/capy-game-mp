@@ -121,13 +121,16 @@ function load(place, saved) {
   return S;
 }
 
-export function createState(saved) {
-  // What belongs to the room, wherever it is. `_kept`: the progress of the places it is not in, untouched as it was saved.
+// begins: the place this room was made to begin in; it is open there from the start. Without anything saved the room is there.
+export function createState(saved, begins = HOME) {
+  const known = saved && typeof saved === 'object', open = [begins, ...(Array.isArray(own(saved, 'open')) ? saved.open : [])];
+  // What belongs to the room, wherever it is. `open`: places that need not be earned. `_kept`: the progress of the places it is not in, untouched as it was saved.
   const S = {
-    players: Object.create(null), doneIn: [], trip: null,
+    players: Object.create(null), doneIn: [], open: Object.keys(PLACES).filter(id => PLACES[id].after && open.includes(id)), trip: null,
     _left: Object.create(null), _run: Math.random().toString(36).slice(2, 10), _events: [], _guestId: 0, _padRotation: 0, _calm: 0, _kept: {},
     // Places of a later version, after going back to this one: kept as they are.
-    _unknown: Object.fromEntries(Object.entries(own(saved, 'places') ?? {}).filter(([id, part]) => /^[a-z]+$/.test(id) && !Object.hasOwn(PLACES, id) && part && typeof part === 'object')),
+    _unknown: Object.fromEntries(Object.entries(own(saved, 'places') ?? {}).filter(([id, part]) => isLater(id) && part && typeof part === 'object')),
+    _openLater: open.filter((id, i) => typeof id === 'string' && isLater(id) && open.indexOf(id) === i),
   };
   for (const id in PLACES) {
     const part = id === HOME ? saved : own(own(saved, 'places'), id);
@@ -135,12 +138,15 @@ export function createState(saved) {
     S._kept[id] = Object.fromEntries(PROGRESS.filter(key => Object.hasOwn(part, key)).map(key => [key, part[key]]));
     if (load(id, S._kept[id]).done) S.doneIn.push(id);
   }
-  const place = own(saved, 'place');
+  // The top of a save is always a whole spring, also when nobody has been there.
+  if (!known) S._kept[HOME] = progress(load(HOME));
+  const place = known ? own(saved, 'place') : begins;
   enter(S, mayEnter(S, place) ? place : HOME);
   return S;
 }
 
-const mayEnter = (S, id) => typeof id === 'string' && Object.hasOwn(PLACES, id) && (!PLACES[id].after || S.doneIn.includes(PLACES[id].after));
+const mayEnter = (S, id) => typeof id === 'string' && Object.hasOwn(PLACES, id) && (!PLACES[id].after || S.open.includes(id) || S.doneIn.includes(PLACES[id].after));
+const isLater = id => /^[a-z]+$/.test(id) && !Object.hasOwn(PLACES, id);
 
 // Makes S the state of another place. The object stays the same: the server holds on to it and to `_left`.
 function enter(S, id) {
@@ -860,7 +866,8 @@ const progress = S => ({
 // Spring's progress stays at the top, wherever the room is: saves without places are read, and read this, as ever.
 export function serialize(S) {
   const { [HOME]: home, ...places } = { ...S._unknown, ...S._kept, [S.place]: progress(S) };
-  return { ...home, ...(S.place !== HOME && { place: S.place }), ...(Object.keys(places).length && { places }) };
+  const open = [...S.open, ...S._openLater];
+  return { ...home, ...(open.length && { open }), ...(S.place !== HOME && { place: S.place }), ...(Object.keys(places).length && { places }) };
 }
 
 export function view(S) {

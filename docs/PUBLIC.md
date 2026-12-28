@@ -42,12 +42,12 @@ SIGTERM saves everything and exits, as at home.
 ## Rooms on disk and in memory
 - `<DATA_DIR>/rooms/<id>/room.json` and `save.json`, `save.bak.json`, built in `making/` and removed into `deleted/`, exactly as careful as at home. Where a room is and its progress in every place
   (`docs/SPEC.md`, Places) are in the same save files; it comes back where it was.
-- At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played, and the jobs and unconfirmed shells of up to 20 people who left, under their hashes); the state is loaded when somebody joins and let go after the last player left **and** it is safely
+- At most 5000 rooms. Memory holds only a small entry per room (id, name, madeAt, last played, the place it is in, and the jobs and unconfirmed shells of up to 20 people who left, under their hashes); the state is loaded when somebody joins and let go after the last player left **and** it is safely
   saved. A state that cannot be saved stays in memory and is tried again. A join while a room is being let go, two joins at once, a socket closing while its room loads: never two states of one room, never lost progress.
 - A room whose files cannot be read or are damaged beyond its backup: refuse joins (`err room`), log, touch nothing; it never stops the server or other rooms.
   Only when the folder `rooms/` itself cannot be read the server does not start: every phone would hear that its room is gone, and forget it.
 - Nobody played for 30 days: the room is removed (moved to `deleted/`). A room in which nobody ever played: after 1 day. Never a room with players, never one whose times cannot be read.
-  The times come from `save.json` and `save.bak.json`, the newest counts, and are read again right before a room is moved. When one of the files is there but
+  The times (and the place) come from `save.json` and `save.bak.json`, the newest counts, and are read again right before a room is moved. When one of the files is there but
   unusable, the room stays. After a day or more without play, the save that says "played now" (`playedAt`) is on disk before the first `welcome`, unless that takes over 2 s or fails.
   Checked at the start and every hour. What is in `deleted/` for 7 days is erased.
 
@@ -66,7 +66,7 @@ SIGTERM saves everything and exits, as at home.
 - `GET /admin` the page (`server/admin.html` + inline script allowed by CSP hash, or `/admin/admin.js`), Portuguese, works on a phone, refreshes every 5 s.
 - `GET /admin/api/status` → `{game: game.status(), usage: usage.read(), rooms: game.list()}`
 - `POST /admin/api/remove` `{ref}` → `game.remove(ref)`: 200 `{}` · 404 `{error:'room'}` · 500 `{error:'save'}`. JSON only, `Origin` must match `Host` and must be present.
-- `game` (made by the server core): `status()` → `{players, maxPlayers, rooms, maxRooms, activeRooms, sockets, startedAt}`; `list()` → `[{ref, name, players, madeAt, lastPlayedAt|null}]`, rooms with players first,
+- `game` (made by the server core): `status()` → `{players, maxPlayers, rooms, maxRooms, activeRooms, sockets, startedAt}`; `list()` → `[{ref, name, players, place, madeAt, lastPlayedAt|null}]` (`place`: where the room is now), rooms with players first,
   then the most recently played; `remove(ref)` → Promise of `{}` or `{error}`. `ref` is a short hash of the id, never the id: the owner cannot enter families' rooms with it.
 - `server/usage.js`: `createUsage({ dataDir, trafficLimitGB, game, alert, now, mono, fsp, readText })` → `{ read(), came(phone, address), close() }`; samples every 10 s.
   `read()` → `{cpu: 0..1 of one core used by this process (last minute), memory: {process, used, total} bytes, disk: {used, total} bytes, traffic: {month:'2027-01', bytes, limit}, warnings: [Portuguese text], history: [{at, players, cpu}] one per 5 min, 24 h, today: '2027-01-10', days: [{day, phones, addresses}] 60 days}`.

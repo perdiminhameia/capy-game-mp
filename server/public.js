@@ -10,7 +10,7 @@ import { PROTOCOL } from '../shared/config.js';
 import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import * as realSim from '../shared/sim.js';
 import { KEEP_PATH, handleKeep, createGameServer, answer, answerResult, readPost, refuse, refuseJoin, turnAway } from './app.js';
-import { sendJson } from './room.js';
+import { roomPlace, sendJson } from './room.js';
 import { readPatiently } from './files.js';
 import { LIMITS, clientAddress, createLimits } from './limits.js';
 import { createPublicRooms, withoutIds } from './public-rooms.js';
@@ -114,11 +114,12 @@ export async function createPublicServer(options) {
     }
     const privacyPage = (html) => ({ text: html.replaceAll('{{CONTACT}}', () => escapeHtml(contact)), headers: {} });
 
-    async function makeRoom(req, res, name, address) {
+    async function makeRoom(req, res, body, address) {
+      const { name } = body, place = roomPlace(body.place);
       let result = { error: 'bad' };
-      if (ROOM_NAMES.includes(name)) {
+      if (ROOM_NAMES.includes(name) && place !== null) {
         const { seconds, undo } = limits.newRoom(address);
-        result = seconds ? { error: 'wait', seconds } : await rooms.make(name);
+        result = seconds ? { error: 'wait', seconds } : await rooms.make(name, place);
         if (!seconds && result.error) undo();
       }
       await answerResult(req, res, 201, result);
@@ -141,7 +142,7 @@ export async function createPublicServer(options) {
       const body = await readPost(req, res);
       if (!body) return;
       if (!finding) {
-        await track(makeRoom(req, res, body.name, address));
+        await track(makeRoom(req, res, body, address));
         return;
       }
       const { ids } = body;

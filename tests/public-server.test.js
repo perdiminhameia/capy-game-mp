@@ -123,7 +123,7 @@ test('every answer has the security headers', async (t) => {
 test('making and finding rooms; nobody can list or delete them', async (t) => {
   const { port, dataDir } = await start(t);
   const id = await make(port, ROOM_NAMES[3]);
-  assert.deepEqual(await find(port, id), [{ id, name: ROOM_NAMES[3], players: 0, places: 4 }]);
+  assert.deepEqual(await find(port, id), [{ id, name: ROOM_NAMES[3], players: 0, places: 4, place: 'spring' }]);
   const other = await make(port);
   assert.deepEqual((await find(port, other, 'abcdefgh12345678', id)).map((room) => room.id), [other, id], 'in the order asked');
   const { madeAt, ...info } = await readJson(dataDir, 'rooms', id, 'room.json');
@@ -461,7 +461,7 @@ test('the admin page is asked first about every request, with the address, and g
   assert.equal(page.headers['content-security-policy'], 'own');
   assert.equal(page.headers['x-content-type-options'], 'nosniff');
   const [room] = page.json;
-  assert.deepEqual(room, { ref: refOf(id), name: ROOM, players: 1, madeAt: 1_800_000_000_000, lastPlayedAt: 1_800_000_000_000 });
+  assert.deepEqual(room, { ref: refOf(id), name: ROOM, players: 1, place: 'spring', madeAt: 1_800_000_000_000, lastPlayedAt: 1_800_000_000_000 });
   assert.deepEqual(asked, [['/api/rooms', 'loopback'], ['/admin', '2001:db8:0:0::/64']]);
   assert.equal(calls.admin.sha256, 'ab'.repeat(32));
   assert.equal(calls.admin.usage, usage);

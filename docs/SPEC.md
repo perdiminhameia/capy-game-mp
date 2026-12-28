@@ -17,6 +17,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Whoever makes a room chooses where it begins: spring (level 1, `PLACES[…].number`) or the beach (level 2), with nothing finished before. `room.json` then says
   `place: 'summer'` (left out: spring), and the new state `open: ['summer']`: the places open in this room without the one before being finished. `S.open` is in the view (always a
   list) and in the save (only when not empty). In such a room spring is open too, and begins at its beginning. In all other rooms the beach still has to be earned.
+  The first room at home begins in spring. No message of a phone says anything about `open`; `room.json` and the save each are enough to keep it open (an older version drops it
+  from the save). A `room.json` with a place this version doesn't know is still a room, taken as one that began in spring. The top of a save is a whole spring, also when nobody was there yet.
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
   (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
   `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still. Arriving is like
@@ -81,7 +83,7 @@ S = {
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   piles:   {[poolId]: coins},
   done: false,               // true once the place's `ending` is unlocked (`statue`, `castle`)
-  place, doneIn: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
+  place, doneIn: [placeId…], open: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
   movers:  {[stationId]: {x, z, ry, moving, here}}   // vendors and trucks (`here`: only trucks); only in places that have some
   shades:  {[poolId]: {x, mark, ok}}           // only in places that have some
 }
@@ -91,7 +93,7 @@ fields prefixed `_` (private to the simulation), never sent to clients.
 
 ## `shared/sim.js` (task SIM)
 ```
-createState(saved?) → S            // saved: result of serialize(); tolerates missing/unknown/invalid fields
+createState(saved?, begins = 'spring') → S   // saved: result of serialize(); tolerates missing/unknown/invalid fields; begins: where the room was made to begin
 addPlayer(S, {id, name, color, look}); removePlayer(S, id) // a leaver's carried items simply vanish, jobs and pay are there again when they return
 wear(S, id, look)                  // unknown clothes are left out
 gotShells(S, id, [n…])             // the phone has these payments
@@ -102,7 +104,7 @@ emote(S, id, k)                    // shows for 2.5 s
 startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
 stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; place and places if needed
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; open, place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
@@ -139,7 +141,7 @@ Up to `MAX_ROOMS` (5) rooms; each is a spring of its own (coins, progress, save)
 A room is open, or locked with a code of exactly 4 digits. Rooms stay until somebody deletes them.
 - The first room (id `first`, name `FIRST_ROOM_NAME`) always exists, is open, counts as one of the five and cannot be
   deleted. Its save stays at `data/save.json`, where it was before there were rooms.
-- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt}` and its own
+- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt, place?}` and its own
   `save.json` and `save.bak.json`, handled exactly like the first. The folder is built in `data/making/<id>/` and moved into
   place, never over another one, before the room exists for anybody; what a crash leaves in `data/making/` is removed at the
   next start. Ids are made by the server (8 characters a-z0-9). Folders whose `room.json` is missing or unusable are left

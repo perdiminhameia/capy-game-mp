@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { WebSocket } from '../vendor/ws/wrapper.mjs';
 import { MAX_PLAYERS } from '../shared/config.js';
-import { createRoom, isFiniteNumber, isSave } from './room.js';
+import { beginsAt, createRoom, isFiniteNumber, isSave, roomPlace } from './room.js';
 import { createRoomFolders } from './rooms.js';
 import { readPatiently } from './files.js';
 import { turnAway } from './app.js';
@@ -32,7 +32,7 @@ export async function createPublicRooms({
   const log = createLog(null);
   const folders = createRoomFolders({ dataDir, idLength: ID_LENGTH, now, fsp, log });
   // id -> {id, ref, name, madeAt, lastPlayedAt: ms | null (never) | undefined (cannot be read),
-  //   room: its state while in memory, onDiskAt: what lastPlayedAt would be after a crash, as far as known (set while in memory),
+  //   place: where it is, as last known on disk (while in memory its state knows better), room: its state while in memory, onDiskAt: what lastPlayedAt would be after a crash, as far as known (set while in memory),
   //   opening, marking, deletion: promises while under way}
   const rooms = new Map();
   const refs = new Map(); // ref -> the same entries
@@ -45,8 +45,8 @@ export async function createPublicRooms({
   let shuttingDown = false;
   const timers = [];
 
-  function add({ id, name, madeAt }, lastPlayedAt) {
-    const entry = { id, ref: refOf(id), name, madeAt, lastPlayedAt, room: null, onDiskAt: null, opening: null, marking: null, deletion: null };
+  function add({ id, name, madeAt, place: begins }, lastPlayedAt, place = null) {
+    const entry = { id, ref: refOf(id), name, madeAt, lastPlayedAt, place: place ?? roomPlace(begins), room: null, onDiskAt: null, opening: null, marking: null, deletion: null };
     rooms.set(id, entry);
     refs.set(entry.ref, entry);
   }
@@ -61,28 +61,30 @@ export async function createPublicRooms({
   // ---- The start -----------------------------------------------------------
   // Every room is saved as soon as somebody comes in, so its save files tell whether and when it was played: the newest time
   // counts. One file that is there but no use makes the answer unknown, whatever the other says.
+  // `place`: where the room is according to the one that would be loaded, null when none says.
   async function readLastPlayed(id) {
-    let newest = null;
+    let newest = null, place = null;
     try {
       for (const file of ['save.json', 'save.bak.json']) {
         const text = await readPatiently(() => fsp.readFile(path.join(folders.of(id), file), 'utf8'));
         if (text === null) continue;
         const save = JSON.parse(text);
-        if (!isSave(save)) return undefined;
+        if (!isSave(save)) return { at: undefined, place };
+        place ??= roomPlace(save.state.place) ?? roomPlace(); // as the simulation takes it
         const { savedAt, emptySince, playedAt } = save;
-        if (playedAt !== undefined && !isFiniteNumber(playedAt)) return undefined;
+        if (playedAt !== undefined && !isFiniteNumber(playedAt)) return { at: undefined, place };
         newest = Math.max(newest ?? -Infinity, isFiniteNumber(emptySince) ? emptySince : savedAt, isFiniteNumber(playedAt) ? playedAt : -Infinity);
       }
-      return newest;
+      return { at: newest, place };
     } catch {
-      return undefined;
+      return { at: undefined, place };
     }
   }
 
   // The same for a room we know: when saves that were there are gone, that is not "never played".
   async function readAgain({ id, lastPlayedAt }) {
-    const at = await readLastPlayed(id);
-    return at === null && isFiniteNumber(lastPlayedAt) ? undefined : at;
+    const { at, place } = await readLastPlayed(id);
+    return { at: at === null && isFiniteNumber(lastPlayedAt) ? undefined : at, place };
   }
 
   async function loadRooms() {
@@ -100,7 +102,10 @@ export async function createPublicRooms({
     await Promise.all(Array.from({ length: READERS }, async () => {
       for (const name of queue) {
         const { info, why } = await folders.readInfo(name);
-        if (info) add(info, await readLastPlayed(name));
+        if (info) {
+          const { at, place } = await readLastPlayed(name);
+          add(info, at, place);
+        }
         else log('rooms', `não mexi na pasta de sala ${refOf(name)}: ${why}`, { force: true });
       }
     }));
@@ -116,7 +121,7 @@ export async function createPublicRooms({
     try {
       const { info, why } = await folders.readInfo(entry.id);
       if (!info) throw new Error(why);
-      const at = await readAgain(entry);
+      const { at } = await readAgain(entry);
       if (at !== undefined) entry.lastPlayedAt = at;
       entry.onDiskAt = at;
       const played = at !== null;
@@ -136,8 +141,10 @@ export async function createPublicRooms({
   function settle(entry) {
     const { room } = entry;
     if (!room || shuttingDown || entry.deletion || room.playerCount) return;
-    if (room.saved) entry.room = null;
-    else void room.save().then((ok) => { if (ok) settle(entry); else unsaved.add(entry); });
+    if (room.saved) {
+      entry.place = room.place;
+      entry.room = null;
+    } else void room.save().then((ok) => { if (ok) settle(entry); else unsaved.add(entry); });
   }
   function retryUnsaved() {
     const again = [...unsaved];
@@ -224,13 +231,13 @@ export async function createPublicRooms({
   }
 
   // ---- Making ------------------------------------------------------------------
-  // The name is already checked. Resolves to {id} or {error}: 'max' or 'save'.
-  async function make(name) {
+  // name and place are already checked. Resolves to {id} or {error}: 'max' or 'save'.
+  async function make(name, place) {
     if (shuttingDown) return { error: 'save' };
     if (rooms.size + making >= maxRooms) return { error: 'max' };
     making += 1;
     try {
-      const info = await track(folders.write({ id: '', name, code: null, madeAt: now() }));
+      const info = await track(folders.write({ id: '', name, code: null, madeAt: now(), ...beginsAt(place) }));
       add(info, null);
       return { id: info.id };
     } catch (err) {
@@ -294,10 +301,11 @@ export async function createPublicRooms({
     const before = entry.lastPlayedAt;
     if (isInUse(entry) || !(before === undefined || isForgotten(entry, before))) return;
     const { info } = await folders.readInfo(entry.id); // without madeAt a time is missing too
-    const at = info ? await readAgain(entry) : undefined;
+    const { at, place } = info ? await readAgain(entry) : {};
     if (shuttingDown || isInUse(entry) || rooms.get(entry.id) !== entry) return;
     if (at === undefined || entry.lastPlayedAt !== before) return; // unequal: somebody came and has left again
     entry.lastPlayedAt = at;
+    entry.place = place ?? entry.place;
     if (isForgotten(info, at)) await startMoving(entry);
   }
   const isInUse = (entry) => Boolean(entry.room || entry.opening || entry.deletion);
@@ -325,16 +333,17 @@ export async function createPublicRooms({
   }
 
   // ---- Looking up ------------------------------------------------------------------
+  const placeNow = ({ room, place }) => room?.place ?? place;
   // Those of the ids that are rooms.
-  const find = (ids) => [...new Set(ids)].flatMap((id) => rooms.get(id) ?? []).map(({ id, name, room }) => (
-    { id, name, players: room?.playerCount ?? 0, places: MAX_PLAYERS }));
+  const find = (ids) => [...new Set(ids)].flatMap((id) => rooms.get(id) ?? []).map((entry) => (
+    { id: entry.id, name: entry.name, players: entry.room?.playerCount ?? 0, places: MAX_PLAYERS, place: placeNow(entry) }));
 
   // For the owner: never an id.
   function list() {
     return [...rooms.values()]
-      .map(({ ref, name, madeAt, lastPlayedAt, room }) => {
-        const players = room?.playerCount ?? 0;
-        return { ref, name, players, madeAt, lastPlayedAt: players ? now() : lastPlayedAt ?? null };
+      .map((entry) => {
+        const { ref, name, madeAt, lastPlayedAt, room } = entry, players = room?.playerCount ?? 0;
+        return { ref, name, players, place: placeNow(entry), madeAt, lastPlayedAt: players ? now() : lastPlayedAt ?? null };
       })
       .sort((a, b) => (b.players > 0) - (a.players > 0) || (b.lastPlayedAt ?? -1) - (a.lastPlayedAt ?? -1) || b.madeAt - a.madeAt);
   }

@@ -282,7 +282,7 @@ test('without a valid hash there is no admin page', async (t) => {
 test('the confirmation survives refreshes, names the room, and closes when the room is gone', async (t) => {
   const { launch } = await import('../scripts/pw.mjs');
   const here = path.dirname(new URL(import.meta.url).pathname);
-  const roomA = { ref: 'ref-a', name: 'Spring do Sol', players: 2, madeAt: 1, lastPlayedAt: Date.now() };
+  const roomA = { ref: 'ref-a', name: 'Spring do Sol', players: 2, place: 'summer', madeAt: 1, lastPlayedAt: Date.now() };
   const roomB = { ref: 'ref-b', name: 'Spring da Lua', players: 0, madeAt: 1, lastPlayedAt: null };
   const roomC = { ref: 'ref-c', name: 'Spring da Praia', players: 1, madeAt: 1, lastPlayedAt: null };
   let rooms = [roomA, roomB, roomC];
@@ -351,7 +351,7 @@ test('the confirmation survives refreshes, names the room, and closes when the r
   roomA.players = 5;
   await waitCalls(calls + 1);
   assert.match(await confirmVisible(), /Remover "Spring do Sol" mesmo/);
-  assert.match(await page.evaluate(() => document.querySelector('#rooms li.room .room-meta')?.textContent ?? ''), /5 jogadores/);
+  assert.match(await page.evaluate(() => document.querySelector('#rooms li.room .room-meta')?.textContent ?? ''), /^Verão · 5 jogadores · /);
 
   // Opening another room's confirmation closes the first one, right away.
   await page.locator('#rooms li.room[data-ref="ref-b"] .remove').click();

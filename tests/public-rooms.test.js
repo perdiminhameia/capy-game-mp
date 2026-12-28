@@ -818,7 +818,7 @@ test('requests about rooms only tell what they should', async (t) => {
   const { port, game } = await start(t);
   const id = await make(port);
   await enter(port, 'player-one', id);
-  assert.deepEqual(await find(port, OTHER, id, id, '', 'first', '../rooms', 'constructor'), [{ id, name: ROOM, players: 1, places: 4 }]);
+  assert.deepEqual(await find(port, OTHER, id, id, '', 'first', '../rooms', 'constructor'), [{ id, name: ROOM, players: 1, places: 4, place: 'spring' }]);
   assert.equal((await request(port, 'GET', '/api/rooms')).status, 404);
   assert.ok(!JSON.stringify([game.list(), game.status()]).includes(id));
 });

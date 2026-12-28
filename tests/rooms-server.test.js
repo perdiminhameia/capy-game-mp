@@ -157,7 +157,7 @@ test('an old save is the first room, stays where it was, and no rooms leave no t
   const { srv, port } = await start(t, { dataDir });
   assert.deepEqual((await request(port, 'GET', LIST)).json, {
     max: MAX_ROOMS,
-    rooms: [{ id: 'first', name: FIRST_ROOM_NAME, locked: false, players: 0, places: MAX_PLAYERS, first: true }],
+    rooms: [{ id: 'first', name: FIRST_ROOM_NAME, locked: false, players: 0, places: MAX_PLAYERS, first: true, place: 'spring' }],
   });
   const c = await join(port, 'player-one');
   assert.equal(c.msg.S.wallet, 777);

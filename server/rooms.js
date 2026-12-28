@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { MAX_ROOMS, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.js';
-import { createRoom, isPlainObject, isFiniteNumber } from './room.js';
+import { beginsAt, createRoom, isPlainObject, isFiniteNumber, roomPlace } from './room.js';
 import { readPatiently, fsyncDir } from './files.js';
 
 const FIRST = 'first';
@@ -76,7 +76,8 @@ export function createRoomFolders({ dataDir, idLength, now, fsp, log }) {
     }
     if (!isPlainObject(info) || info.version !== 1 || info.id !== id || !isFiniteNumber(info.madeAt)) return unusable;
     if (typeof info.name !== 'string' || roomName(info.name) !== info.name || !isRoomCode(info.code)) return unusable;
-    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt } };
+    // A place this version doesn't know (or nonsense) is no reason to lose a room: it is taken as one that began in spring.
+    return { info: { id, name: info.name, code: info.code, madeAt: info.madeAt, ...beginsAt(roomPlace(info.place)) } };
   }
 
   async function clearMaking() {
@@ -231,13 +232,13 @@ export async function createRooms({ dataDir, sim, now, mono, fsp, createLog }) {
     return work;
   }
 
-  // name and code are already checked. Returns {id} or {error}: 'max' or 'save'.
-  async function make(name, code) {
+  // name, code and place are already checked. Returns {id} or {error}: 'max' or 'save'.
+  async function make(name, code, place) {
     if (shuttingDown) return { error: 'save' };
     if (rooms.size + making >= MAX_ROOMS) return { error: 'max' };
     making += 1;
     try {
-      const room = await track(writeRoom({ id: '', name, code, madeAt: now() }));
+      const room = await track(writeRoom({ id: '', name, code, madeAt: now(), ...beginsAt(place) }));
       rooms.set(room.id, room);
       return { id: room.id };
     } catch (err) {
