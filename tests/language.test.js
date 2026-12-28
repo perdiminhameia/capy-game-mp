@@ -43,7 +43,7 @@ test('the page is Portuguese, also for screen readers', async () => {
 });
 
 test('messages in the client code are Portuguese', async () => {
-  for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js', 'client/public-rooms.js', 'client/privacidade.js', 'client/wardrobe.js', 'client/closet.js', 'client/keep.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
+  for (const file of ['client/main.js', 'client/hud.js', 'client/rooms.js', 'client/net.js', 'client/public-rooms.js', 'client/privacidade.js', 'client/wardrobe.js', 'client/closet.js', 'client/keep.js', 'client/world/sprites.js']) assert.deepEqual(english(sentences(await read(file))), [], file);
   assert.ok(sentences(await read('client/rooms.js')).length > 25);
 });
 

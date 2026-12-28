@@ -131,7 +131,15 @@ test('whatever is broken in places costs only the beach, never spring', () => {
     assert.deepEqual({}.summer, undefined);
   }
   const { places } = serialize(createState({ ...json(FINISHED), places: { winter: BEACH, summer: BEACH } }));
-  assert.deepEqual(places, { summer: BEACH });
+  assert.deepEqual(places, { winter: BEACH, summer: BEACH });
+});
+
+test('places of a later version stay in the save, and nothing private is in the view', () => {
+  const autumn = { wallet: 9, later: [1] }, S = createState(json({ ...atBeach(), place: 'autumn', places: { summer: BEACH, autumn, winter: 5 } })); add(S);
+  assert.equal(S.place, 'spring');
+  assert.deepEqual(serialize(S).places, { summer: BEACH, autumn });
+  travel(S, 'summer'); assert.deepEqual(serialize(S).places.autumn, autumn);
+  assert.deepEqual(Object.keys(view(S)).filter((key) => key.startsWith('_')), []); assert.ok(!JSON.stringify(view(S)).includes('"later"'));
 });
 
 test('a save that says beach without a finished spring opens in spring and loses nothing', () => {

@@ -18,7 +18,7 @@ export const SUMMER_STATIONS = {
   freezer: { type: 'machine', model: 'freezer', from: 'coco', need: 1, to: 'picole', time: 3.2, maxIn: 10, maxOut: 8, x: -3.4, z: 3.6, solid: { w: 1.8, d: 1.4 }, reach: 1.2, unlock: 'freezer' },
   tideA:   { type: 'pool', model: 'tide', x: -5.6, z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -3.7, z: -5.1 } },
   tideB:   { type: 'pool', model: 'tide', x: 1.4,  z: -7.6,  solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: 3.2, z: -5.1 }, unlock: 'tideB' },
-  tideC:   { type: 'pool', model: 'tide', x: -2.6, z: -13.9, solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -0.8, z: -11.3 }, unlock: 'tideC' },
+  tideC:   { type: 'pool', model: 'tide', x: -2.6, z: -12.9, solid: { w: 4.8, d: 3.4 }, reach: 1.3, seats, pile: { x: -0.8, z: -10.2 }, unlock: 'tideC' },
   // the sea on both sides of the pier (x 4.2 to 7.0): only collision boxes, drawn with the scenery
   seaLeft:  { type: 'sea', x: -2.6, z: -17.6, solid: { w: 13.6, d: 4.0 }, reach: 0 },
   seaRight: { type: 'sea', x: 8.2,  z: -17.6, solid: { w: 2.4,  d: 4.0 }, reach: 0 },
@@ -32,7 +32,7 @@ export const SUMMER_UNLOCKS = {
   freezer:  { name: 'Picolé de coco',       cost: 300,  pad: { x: -3.4, z: 3.6 },  after: ['vendor'] },
   palm3:    { name: 'Coqueiro',             cost: 480,  pad: { x: -7.2, z: 4.8 },  after: ['freezer'] },
   arara:    { name: 'Arara caixa',          cost: 560,  pad: { x: 2.6,  z: 9.4 },  after: ['freezer'], helper: 'cashier' },
-  tideC:    { name: 'Terceira piscina',     cost: 850,  pad: { x: -2.6, z: -13.9 }, after: ['freezer'] },
+  tideC:    { name: 'Terceira piscina',     cost: 850,  pad: { x: -2.6, z: -12.9 }, after: ['freezer'] },
   mico:     { name: 'Mico ajudante',        cost: 1250, pad: { x: -2.6, z: 9.4 },  after: ['tideC'], helper: 'picker' },
   caramelo: { name: 'Caramelo garçom',      cost: 1900, pad: { x: 5.0,  z: 9.4 },  after: ['mico'], helper: 'waiter' },
 };
@@ -50,7 +50,7 @@ export const SUMMER_UPGRADES = {
 export const SUMMER = {
   name: 'Verão', level: 'Médio', about: 'Uma praia com água de coco, biscoito e picolé',
   after: 'spring',                            // the place that must be finished first
-  world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: -1.5, z: -2.5 },
+  world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: -3, z: -2.9 },
   stations: SUMMER_STATIONS, unlocks: SUMMER_UNLOCKS, upgrades: SUMMER_UPGRADES,
   menu: ['aguaCoco', 'biscoito', 'picole'],   // what guests order, once its station is open; later ones more often
   first: 'aguaCoco',                          // the first guest's order

@@ -251,9 +251,8 @@ export class HUD {
     const progress = this.progress, serveAt = this.starter ? 3 : 2;
     if (!this.guideInitialized) {
       this.guideInitialized = true;
-      this.guideInBuiltPlace = Object.values(S.unlocked).some(Boolean);
       // Keep the old rule for returning garden phones, not for people who learned to play at the beach.
-      if (this.place === 'spring' && this.guideInBuiltPlace && !this.visitedSummer) this.finishGuide();
+      if (this.place === 'spring' && !this.visitedSummer && Object.values(S.unlocked).some(Boolean)) this.finishGuide();
     }
     if (!this.guideDone) {
       if (progress.step === 0 && moved) progress.step = 1;
@@ -264,7 +263,8 @@ export class HUD {
       if (progress.step === serveAt + 2) {
         const pad = this.config.unlocks[this.firstPad]?.pad;
         const near = pad && Math.hypot(player.x - pad.x, player.z - pad.z) < 2;
-        if ((S.unlocked[this.firstPad] && (!this.guideInBuiltPlace || near)) || (this.starter && S.pads[this.firstPad] > 0 && near)) this.finishGuide();
+        // Bought already, perhaps by the others long ago: there is no square left to point at.
+        if (S.unlocked[this.firstPad] || (this.starter && S.pads[this.firstPad] > 0 && near)) this.finishGuide();
       }
     }
     const beach = this.place === 'spring' && !this.beachSeen && canTravel(S, 'summer') && $('celebration').hidden;

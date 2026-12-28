@@ -145,6 +145,19 @@ test('events are told with a state of the place where they happened, also to a s
   }
 });
 
+test('what somebody did in the last moment before the journey is not told with the new place', async () => {
+  const dataDir = await tempDir(), got = [];
+  await fs.writeFile(path.join(dataDir, 'save.json'), JSON.stringify(envelope(FINISHED)));
+  let S; const sim = { ...realSim, createState: (saved) => (S = realSim.createState(saved)),
+    step: (state, dt) => { if (state.trip?.left === 0) realSim.emote(state, 'ana', 'heart'); return realSim.step(state, dt); } };
+  const room = await createRoom({ info: { id: ID, name: 'Sala', code: null }, dataDir, sim, now: Date.now, mono: () => performance.now(), fsp: fs, log: () => {} });
+  room.join({ readyState: 1, bufferedAmount: 0, send: (text) => got.push(JSON.parse(text)), close() {} }, { id: 'ana', name: 'Ana', color: COLORS[0] });
+  realSim.startTrip(S, 'ana', 'summer'); S.trip.left = 0.1;
+  await until(() => got.some((m) => m.S.place === 'summer'), 'arrival');
+  await room.shutdown();
+  assert.equal(got.find((m) => m.S.place === 'summer').ev[0].e, 'arrive');
+});
+
 test('the public server lets a room at the beach go and loads it there again, also after a restart', async (t) => {
   const sim = quickSim(), dataDir = await tempDir();
   await writeRoom(dataDir, ID, { save: envelope(FINISHED), backup: envelope(FINISHED, Date.now() - 1000) });

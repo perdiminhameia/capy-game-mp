@@ -152,6 +152,8 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
         try {
           S = sim.createState(res.envelope.state);
           envelope = res.envelope;
+          const { places } = envelope.state;
+          if (places !== undefined && !(isPlainObject(places) && Object.values(places).every(isPlainObject))) log('load', `uma parte de ${path.basename(file)} está estragada: o progresso de outra estação se perdeu`, { force: true });
           if (file === bakPath) log('load', 'usando a cópia de segurança (save.bak.json)', { force: true });
           break;
         } catch (err) {
@@ -391,7 +393,9 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
           evs = [];
         }
         // Whoever was too slow for that hears nothing of the place that was left.
-        if (evs.some((ev) => ev?.e === 'arrive')) {
+        const arrival = evs.findIndex((ev) => ev?.e === 'arrive');
+        if (arrival >= 0) {
+          evs = evs.slice(arrival); // messages may have come in after the last snapshot there
           pendingEvents.length = 0;
           for (const entry of players.values()) entry.pending = [];
         }

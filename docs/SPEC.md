@@ -17,14 +17,16 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
   (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
   `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still. Arriving is like
-  loading a save: new guests, full trees. The trip goes on when who asked for it leaves the room or somebody is idle; with nobody left in the room it is off.
+  loading a save: new guests, full trees. Somebody who always says no keeps the room where it is: people who play
+  together agree. Right after an arrival anybody may ask for the way back. The trip goes on when who asked for it leaves the room or somebody is idle; with nobody left in the room it is off.
 - Each place has its own clock: `S.time` jumps at the arrival, also backwards. A snapshot never mixes places: what happened before the journey is told with the last
   state of the old place, and whoever is too slow for that never hears of it.
 - `S.place` is the id of the place (missing: spring), `S.doneIn` the ids of the places finished in this room, `S.trip` null or `{to, by: pid, left}`
   (seconds left). `move`, `buy` and `drop` name the place they are meant for (`in`, missing: spring); others are ignored: they were on their way during the journey.
 - Saves: the fields of `serialize()` stay spring's, wherever the room is, so old versions and tools read them as ever; `place` says where the room is and
   `places: {summer: {…the same fields…}}` holds the others. Old saves have neither. Something unusable in `places` is only that place's loss, never spring's.
-  A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others.
+  A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others;
+  from now on places a version doesn't know stay in the save as they are.
 - Coins earned while nobody played are those of the place the room is in.
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to a

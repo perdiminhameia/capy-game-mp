@@ -109,6 +109,8 @@ export function createState(saved) {
   const S = {
     players: Object.create(null), doneIn: [], trip: null,
     _left: Object.create(null), _run: Math.random().toString(36).slice(2, 10), _events: [], _guestId: 0, _padRotation: 0, _calm: 0, _kept: {},
+    // Places of a later version, after going back to this one: kept as they are.
+    _unknown: Object.fromEntries(Object.entries(own(saved, 'places') ?? {}).filter(([id, part]) => /^[a-z]+$/.test(id) && !Object.hasOwn(PLACES, id) && part && typeof part === 'object')),
   };
   for (const id in PLACES) {
     const part = id === HOME ? saved : own(own(saved, 'places'), id);
@@ -750,7 +752,7 @@ const progress = S => ({
 
 // Spring's progress stays at the top, wherever the room is: saves without places are read, and read this, as ever.
 export function serialize(S) {
-  const { [HOME]: home, ...places } = { ...S._kept, [S.place]: progress(S) };
+  const { [HOME]: home, ...places } = { ...S._unknown, ...S._kept, [S.place]: progress(S) };
   return { ...home, ...(S.place !== HOME && { place: S.place }), ...(Object.keys(places).length && { places }) };
 }
 

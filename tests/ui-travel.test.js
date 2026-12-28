@@ -237,6 +237,20 @@ test('the beach teaches its own loop, announces vendor and ice pops once, and us
   assert.equal(await stored(p, 'guideDone'), null);
 }, { welcomeState: freshBeach }));
 
+test('at a beach that is built already the guide ends with the coins: there is no square left to stand on', () => using(async (c, p) => {
+  await c.join();
+  await until(async () => (await view(p)).view.place === 'summer' && !await show(p, '#arrival'), 'join at beach');
+  const guide = async (words) => until(async () => (await read(p, '#guideText')).includes(words), words);
+  await pointer(p, 'pointerdown', 180, 350); await pointer(p, 'pointermove', 220, 350);
+  await guide('Pegue cocos'); await pointer(p, 'pointerup', 220, 350);
+  me(c).carry = ['aguaCoco']; c.snap(); await guide('a quem está na água');
+  c.snap([{ e: 'serve', pid: 'somebody', item: 'aguaCoco' }]); await wait(300); await guide('a quem está na água');
+  c.snap([{ e: 'serve', pid: me(c).id, item: 'aguaCoco' }]); await guide('Pegue as moedas');
+  c.snap([{ e: 'collect', pid: me(c).id, amount: 8 }]);
+  await until(async () => await stored(p, 'guideDone:summer') === '1', 'guide over');
+  assert.doesNotMatch(await read(p, '#guideText'), /quadrado/);
+}, { welcomeState: () => { const S = freshBeach(); S.unlocked.palm2 = true; return S; } }));
+
 test('the trip and arrival chime, waves replace the springs, and the vendor only calls nearby, rarely, and unmuted', () => using(async (c, p) => {
   await p.evaluate(async () => {
     const { Audio } = await import('/audio.js');
