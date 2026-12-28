@@ -52,6 +52,8 @@ function softBox(hw, hh, hd, r) {
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) tri(id(0, x, y, z), id(1, y, z, x), id(2, z, x, y));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
+// A sharp box, 12 triangles: for small parts whose edges nobody sees.
+export const box = (w, h, d) => memo(`x${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
 export const cyl = (rt, rb, h, seg = 10, open = false) => memo(`c${rt},${rb},${h},${seg},${open},${fine}`, () => new THREE.CylinderGeometry(rt, rb, h, seg * fine, 1, open));
 export const disc = (r, seg = 10) => memo(`d${r},${seg}`, () => new THREE.CircleGeometry(r, seg));
 export const torus = (r, t, seg = 14, tube = 5, arc = Math.PI * 2) => memo(`t${r},${t},${seg},${tube},${arc},${fine}`, () => new THREE.TorusGeometry(r, t, tube * fine, seg * fine, arc));
@@ -71,7 +73,9 @@ const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _q = new THREE.Quatern
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Color();
 
 export class Builder {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.tint = []; this.rig = []; this.idx = []; this.stack = null; }
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.tint = []; this.rig = []; this.idx = []; this.stack = null; this.casting = 0; }
+  // What is added from here on casts no shadow: details that lie on the rest, so the shadow pass need not draw them.
+  details() { this.casting = this.idx.length; return this; }
   // Parts added inside `fn` are placed relative to this transform.
   group(p, r, s, fn) {
     const keep = this.stack;
@@ -116,8 +120,15 @@ export class Builder {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.tint, 1));
     if (rig) g.setAttribute('aRig', new THREE.Float32BufferAttribute(this.rig, 4));
-    g.setIndex(this.idx); return g;
+    g.setIndex(this.idx); g.userData.casting = this.casting; return g;
   }
+}
+// Keeps a mesh's details out of the shadow pass; `before` and `after` run with it.
+export function shadowParts(mesh, before, after) {
+  const g = mesh.geometry, part = g.userData.casting;
+  if (!part && !before) return;
+  mesh.onBeforeShadow = () => { if (before) before(); if (part) g.drawRange.count = part; };
+  mesh.onAfterShadow = () => { if (after) after(); if (part) g.drawRange.count = Infinity; };
 }
 
 // All copies of one model, rewritten every frame: begin(), push()…, end(). One draw call (plus one for the shadow).
@@ -138,7 +149,7 @@ export class Batch {
     this.m = mesh.instanceMatrix.array; this.c = mesh.instanceColor.array;
     this.max = max; this.n = 0; mesh.count = 0; mesh.visible = false; scene.add(mesh);
     // `casters` limits the shadow pass to the copies pushed first
-    this.casters = -1; mesh.onBeforeShadow = () => { if (this.casters >= 0) mesh.count = Math.min(this.casters, this.n); }; mesh.onAfterShadow = () => { mesh.count = this.n; };
+    this.casters = -1; shadowParts(mesh, () => { if (this.casters >= 0) mesh.count = Math.min(this.casters, this.n); }, () => { mesh.count = this.n; });
   }
   begin() { this.n = 0; }
   push(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) {

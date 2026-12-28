@@ -36,6 +36,12 @@ const SHOTS = {
   beach: ['view=beach&run=0'], 'beach-north': ['view=beach&run=0&x=5.6&z=-18'], 'beach-south': ['view=beach&run=0&x=0&z=11'],
   'beach-west': ['view=beach&run=0&x=-8&z=1'], 'beach-east': ['view=beach&run=0&x=8&z=-2'], 'beach-early': ['view=beach-early&run=0&x=-5&z=1'],
   landscape: ['view=beach&run=0&x=-2&z=-6', { landscape: true }],
+  // the second half of the beach
+  'late-kitchen': ['view=beach-late&run=0&x=2&z=2'], 'late-castle': ['view=beach-late&run=0&x=-2&z=10'], 'late-truck': ['view=beach-late&run=0&x=6&z=12.1', { honk: true }], 'late-right': ['view=beach-late&run=0&x=8&z=4'],
+  'truck-away': ['view=beach-away&run=0&x=6&z=12'], 'truck-driving': ['view=beach-away&x=3&z=11', { steps: 100 }], 'shade-ok': ['view=beach-late&run=0&x=5&z=-9.3'], 'shade-bad': ['view=beach-sun&run=0'], 'shade-b': ['view=beach-sun&run=0&x=6&z=-12'],
+  pier: ['view=beach-late&run=0&x=5.6&z=-18.7'], half: ['view=beach-half&run=0'], 'half-south': ['view=beach-half&run=0&x=2&z=9'], building: ['view=beach-late&run=0&x=-1&z=8', { build: 1.3 }],
+  ending: ['view=beach-late&run=0&x=-1&z=8', { done: 5.2 }], 'ending-sea': ['view=beach-late&run=0&x=4&z=-16', { done: 8 }],
+  'truck-landscape': ['view=beach-late&run=0&x=5&z=11', { landscape: true }],
 };
 async function main(args) {
   if (args[0] === '--serve') { const s = await serve(+args[1] || 8099, '0.0.0.0'); console.log('gallery on', s.url); return; }
@@ -45,7 +51,11 @@ async function main(args) {
     for (const name of names) {
       const [query, o = {}] = SHOTS[name], { page, errors } = await openWorld(browser, s.url, query, o);
       if (o.landscape) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForFunction(() => world.w === 844); }
-      const stats = await page.evaluate(({ steps = 24, effects }) => { for (let i = 0; i < steps; i++) step(1 / 30); if (effects) { const e = sample(); world.events([e.unlock, e.collect, e.serve, e.pay, e.emote, e.pick], V); for (let i = 0; i < 7; i++) step(1 / 30); } return world.stats(); }, o);
+      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done }) => { for (let i = 0; i < steps; i++) step(1 / 30);
+        if (honk) { world.events([sample().honk], V); for (let i = 0; i < 9; i++) step(1 / 30); }
+        if (build) { delete V.unlocked.castle; step(1 / 30); V.unlocked.castle = true; for (let i = 0; i < build * 30; i++) step(1 / 30); }
+        if (done) { world.events([sample().done], V); for (let i = 0; i < done * 30; i++) step(1 / 30); }
+        if (effects) { const e = sample(); world.events([e.unlock, e.collect, e.serve, e.pay, e.emote, e.pick], V); for (let i = 0; i < 7; i++) step(1 / 30); } return world.stats(); }, o);
       const file = `${out}world-${name}${engine === 'webkit' ? '' : '-' + engine}.png`; await page.screenshot({ path: file });
       console.log(name.padEnd(14), JSON.stringify(stats), errors.length ? 'ERRORS ' + errors.slice(0, 4).join(' | ').slice(0, 1500) : 'ok'); bad += errors.length; await page.close();
     }

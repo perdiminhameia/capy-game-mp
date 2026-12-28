@@ -1,6 +1,7 @@
 // Pooled effects: things that fly in arcs, and little sprites (sparkles, hearts, confetti, puffs).
 const hex = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 const PARTY = [0xff6f86, 0xffc42e, 0x6bbf59, 0x5ab8e8, 0xb58be0, 0xff9a2e].map(hex);
+const SAND = [0xe8c88a, 0xd9b06c, 0xf4dca6].map(hex), SMOKE = [0xa49b98, 0xc4bcb6, 0x8d8486].map(hex), FLOUR = [hex(0xfffdf2)], OIL = [0xfff0a0, 0xffd860, 0xfffbe0].map(hex), EMBER = [0xffb03a, 0xff6a1f].map(hex), NOTES = [0x8a3fa8, 0xe5463c, 0x1f8a8f].map(hex);
 const GOLD = [0xfff0a8, 0xffd84a, 0xffffff].map(hex), SOFT = [hex(0xffffff)], DROP = [hex(0xd9fbff)], PINK = [0xff9dbb, 0xffc4d4, 0xff7fa6].map(hex), LAMPS = [0x46f0d8, 0xff5fa2, 0xffe14d].map(hex), NONE = [null];
 // sprite, colours, count, spread, up speed, gravity, life, size, spin, start radius
 const KINDS = {
@@ -12,6 +13,13 @@ const KINDS = {
   splash: ['puff', DROP, 9, 1.7, 2.6, -9, 0.6, 0.2, 0, 0.35],
   confetti: ['paper', PARTY, 26, 3.2, 6.5, -6, 2.0, 0.22, 9, 0.4],
   coin: ['spark', GOLD, 5, 0.9, 1.6, -2, 0.5, 0.24, 3, 0.2],
+  // the beach: the parasol scraping, the truck's notes and fumes, the kitchen at work
+  sand: ['puff', SAND, 6, 0.9, 1.1, -2, 0.7, 0.42, 0.5, 0.2],
+  note: ['note', NOTES, 4, 1.1, 1.3, 0, 1.4, 0.44, 0.5, 0.4],
+  smoke: ['puff', SMOKE, 1, 0.15, 0.85, 0.35, 1.5, 0.36, 0.5, 0.08],
+  bubbles: ['puff', OIL, 1, 0.05, 0.35, 0, 0.45, 0.13, 0, 0.26],
+  flour: ['puff', FLOUR, 2, 0.5, 0.6, -1.5, 0.55, 0.26, 0.5, 0.1],
+  ember: ['spark', EMBER, 1, 0.2, 0.9, 0, 0.55, 0.17, 2, 0.35],
   // what special shoes leave behind (shared/wardrobe.js), one step at a time
   drops: ['puff', DROP, 4, 0.8, 1.7, -8, 0.5, 0.17, 0, 0.16],
   lights: ['spark', LAMPS, 2, 0.25, 0.5, 0, 0.55, 0.36, 2, 0.16],
