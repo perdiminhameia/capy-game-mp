@@ -187,6 +187,7 @@ test('invitation survives privacy page; invalid invitation does not', async () =
     await t.page.goto(new URL(`/?room=${first.id}`, t.page.url()).href);
     await t.page.waitForFunction(() => document.querySelector('.privacy-link').getAttribute('href').includes('room=')); // the page's script ran
     await t.page.locator('.privacy-link').click();
+    await t.page.waitForLoadState('load'); // the page's own script gives the way back its room
     assert.match(await t.page.locator('#backToGame').getAttribute('href'), new RegExp(first.id));
     await t.page.locator('#backToGame').click();
     assert.equal(new URL(t.page.url()).searchParams.get('room'), first.id);
@@ -454,6 +455,72 @@ test('the menu fits every phone, upright and sideways: nothing cut, the main but
       await p.waitForFunction(() => document.querySelector('#roomMessage').textContent.includes('procurar'));
       await fits(`${width}x${height}, no connection`);
       await p.unroute('**/api/rooms/find');
+    }
+  } finally { await t.close(); }
+});
+
+// Open rooms (docs/PUBLIC.md): with friends or with everybody, the new room begins where was chosen.
+const openRooms = [
+  { key: 'k1', name: 'Spring dos Beija-flores', players: 1, places: 4, place: 'summer' },
+  { key: 'k2', name: 'Spring do Lago Azul', players: 4, places: 4, place: 'spring' }, // the longest tag
+  { key: 'k3', name: 'Spring das Cerejeiras', players: 2, places: 4 },
+];
+
+test('open rooms: both ways of making a room take the season, and both buttons say it', async () => {
+  for (const [button, label, place] of [['#play', 'Jogar com amigos', 'summer'], ['#playOpen', 'Jogar com todos', 'summer'], ['#playOpen', 'Jogar com todos', 'spring']]) {
+    const t = await setup({ publicMode: true, openRooms: [] });
+    try {
+      const p = t.page, title = place === 'summer' ? 'Nível 2 · Verão' : 'Nível 1 · Primavera';
+      if (place === 'summer') await p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' }).click();
+      assert.equal((await p.locator(button).textContent()).trim(), label);
+      for (const id of ['#play', '#playOpen']) assert.equal(await p.locator(id).getAttribute('data-place-label'), title);
+      await p.locator(button).click();
+      await p.waitForFunction(() => localStorage.getItem('room'));
+      const body = JSON.parse(t.httpLog.find(x => x.url === '/api/rooms').body);
+      assert.equal(body.place, place === 'summer' ? 'summer' : undefined);
+      assert.match(body.id, /^[a-f0-9]{32}$/);
+    } finally { await t.close(); }
+  }
+});
+
+test('open rooms: the list shows each season, and the screen with the choice fits small phones', async () => {
+  const t = await setup({ publicMode: true, openRooms });
+  try {
+    const p = t.page, root = new URL('/', p.url()).href;
+    await p.waitForSelector('.open-room-row');
+    const tags = await p.locator('.open-room-row').evaluateAll(rows => rows.map(r => r.querySelector('.place-tag')?.textContent ?? null));
+    assert.deepEqual(tags, ['Nível 2 · Verão', 'Nível 1 · Primavera', null]);
+    assert.equal(await p.getByRole('button', { name: 'Entrar em Spring dos Beija-flores, 1 de 4, Nível 2 · Verão' }).count(), 1);
+    assert.equal(await p.getByRole('button', { name: 'Spring do Lago Azul, cheia, Nível 1 · Primavera' }).isDisabled(), true);
+    assert.equal(await p.getByRole('button', { name: 'Entrar em Spring das Cerejeiras, 2 de 4', exact: true }).count(), 1);
+    await t.page.evaluate(() => localStorage.setItem('kept', '1'));
+    for (const [width, height] of [[320, 480], [320, 568], [320, 640], [375, 553], [375, 667], [390, 844], [568, 320], [667, 375]]) {
+      await p.setViewportSize({ width, height });
+      await p.goto(root);
+      await p.waitForSelector('.open-room-row');
+      await p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' }).click();
+      const bad = await p.evaluate(() => {
+        const start = document.querySelector('#start'), out = [];
+        if (start.scrollWidth > start.clientWidth) out.push('scrolls sideways');
+        for (const e of document.querySelectorAll('.open-room-row, #publicSeasonChoice, #play, #playOpen, #playOpenHint')) {
+          const b = e.getBoundingClientRect();
+          if (e !== document.querySelector('.open-room-row') && e.matches('.open-room-row')) continue; // the list scrolls
+          if (b.top < 0 || b.bottom > innerHeight) out.push(`out of sight: ${e.id || e.className} ${Math.round(b.bottom)}`);
+        }
+        for (const e of document.querySelectorAll('.open-room-under')) if (e.getBoundingClientRect().height > 24) out.push(`two lines: ${e.textContent}`);
+        for (const e of document.querySelectorAll('.season, .open-room-row')) if (e.getBoundingClientRect().height < 44) out.push(`small: ${e.textContent}`);
+        for (const e of document.querySelectorAll('.season-words')) {
+          const b = e.getBoundingClientRect(), c = e.parentElement.getBoundingClientRect();
+          if (b.left < c.left + 2 || b.right > c.right - 2) out.push(`out of its card: ${e.textContent}`);
+        }
+        for (const e of document.querySelectorAll('.open-room-row .place-tag, .open-room-enter')) {
+          const b = e.getBoundingClientRect(), c = e.closest('.open-room-row').getBoundingClientRect();
+          if (b.left < c.left || b.right > c.right) out.push(`out of its row: ${e.textContent}`);
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], `${width}x${height}`);
+      await p.screenshot({ path: `tests/out/public-open-${width}x${height}.png` });
     }
   } finally { await t.close(); }
 });

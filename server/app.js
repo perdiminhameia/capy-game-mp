@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from '../vendor/ws/wrapper.mjs';
 import { PROTOCOL, COLORS, MAX_ROOMS, MAX_PLAYERS } from '../shared/config.js';
-import { isPlainObject, isFiniteNumber, sendJson } from './room.js';
+import { isPlainObject, isFiniteNumber, roomPlace, sendJson } from './room.js';
 import { createRooms, isRoomCode, roomName } from './rooms.js';
 
 const PING_INTERVAL_MS = 5_000;
@@ -21,7 +21,7 @@ const LOG_LABELS = {
 const MAX_BODY_BYTES = 1024;
 const BODY_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 1_000;
-const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+export const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
 const DELETE_PATH_RE = /^\/api\/rooms\/([^/]*)\/delete$/;
 const API_STATUS = { bad: 400, origin: 403, first: 403, code: 403, room: 404, max: 409, busy: 409, wait: 429, save: 500 };
@@ -168,7 +168,7 @@ export function refuseJoin(socket, refusal) {
 //   request(req, res, track) -> Promise<boolean>: asked first about every request; true: answered. track: close() waits for it
 //   paths: {asked: file}, pages: {file: (text) -> {text, headers}}: files under other names, or changed on their way
 //   refuseSocket(req) -> null | {status, body}, connected(socket, req), mayTalk(socket) -> boolean,
-//   join(socket, {id, name, color, look, room}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
+//   join(socket, {id, name, color, look, room, open, known}) -> Promise, playerNames, wsOptions, rawAnswer(status, body) -> string }
 // At home there is none.
 export async function createGameServer(options = {}) {
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -353,11 +353,11 @@ export async function createGameServer(options = {}) {
 
   // Makes a room (id null) or deletes one.
   async function changeRooms(req, res, body, id) {
-    const name = roomName(body.name);
+    const name = roomName(body.name), place = roomPlace(body.place);
     let result = { error: 'bad' };
     if (id !== null) {
       if (isRoomCode(body.code ?? null)) result = await rooms.remove(id, addressOf(req), body.code);
-    } else if (name !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code);
+    } else if (name !== null && place !== null && isRoomCode(body.code)) result = await rooms.make(name, body.code, place);
     await answerResult(req, res, id !== null ? 200 : 201, result);
   }
 
@@ -376,7 +376,7 @@ export async function createGameServer(options = {}) {
         max: MAX_ROOMS,
         rooms: rooms.list().map((room) => ({
           id: room.id, name: room.name, locked: room.code !== null,
-          players: room.playerCount, places: MAX_PLAYERS, first: room.id === 'first',
+          players: room.playerCount, places: MAX_PLAYERS, first: room.id === 'first', place: room.place,
         })),
       });
       return true;
@@ -510,8 +510,9 @@ export async function createGameServer(options = {}) {
       return;
     }
     if (site) {
-      if (!site.playerNames.includes(msg.name) || typeof msg.room !== 'string') sendErr(socket, 'bad');
-      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, look: msg.look, room: msg.room }).catch(() => socket.terminate());
+      const { room, open, known } = msg; // a room's id, or what the list of open rooms calls it and the ids this phone knows
+      if (!site.playerNames.includes(msg.name) || (typeof room === 'string') === (typeof open === 'string')) sendErr(socket, 'bad');
+      else site.join(socket, { id: msg.id, name: msg.name, color: msg.color, look: msg.look, room, open, known }).catch(() => socket.terminate());
       return;
     }
 

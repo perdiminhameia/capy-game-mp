@@ -58,6 +58,7 @@ install -d -o root -g root -m 700 /var/backups/capybara
 install -d -m 755 /opt/capybara /opt/capybara/releases
 
 touch /etc/capybara.env && chmod 600 /etc/capybara.env
+OPEN=$(sed -n 's/^OPEN_ROOMS=//p' /etc/capybara.env)
 ALERT=$(sed -n 's/^ALERT_URL=//p' /etc/capybara.env)
 cat > /etc/capybara.env <<X
 DATA_DIR=/var/lib/capybara
@@ -68,6 +69,7 @@ PORT=8377
 HOST=127.0.0.1
 MAX_ONLINE=100
 TRAFFIC_LIMIT_GB=2000
+OPEN_ROOMS=${OPEN:-off}
 ${ALERT:+ALERT_URL=$ALERT}
 X
 

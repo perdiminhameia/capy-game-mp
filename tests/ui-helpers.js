@@ -19,7 +19,7 @@ export class World {
   screenOf(x, y, z) { return { x: innerWidth / 2 + x * 17, y: innerHeight / 2 + z * 13, visible: true }; }
 }`;
 
-export async function setup({ publicMode = false, stubWorld = false, welcomeState, sharedRoom = false, browserName = 'webkit', viewport = { width: 375, height: 667 }, storageFails = false } = {}) {
+export async function setup({ publicMode = false, openRooms = null, stubWorld = false, welcomeState, sharedRoom = false, browserName = 'webkit', viewport = { width: 375, height: 667 }, storageFails = false } = {}) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   const defaultRooms = () => ([
     { id: 'first', name: 'Spring Principal', locked: false, players: 0, places: 4, first: true },
@@ -50,6 +50,7 @@ export async function setup({ publicMode = false, stubWorld = false, welcomeStat
       if (path === '/api/rooms' && req.method === 'GET') {
         return sendJson(res, 200, { max: MAX_ROOMS, rooms: roomsData.map(({ id, name, locked, players, places, first, place }) => ({ id, name, locked, players, places, first: !!first, place })) });
       }
+      if (path === '/api/rooms/open' && openRooms) return sendJson(res, 200, { rooms: openRooms });
       if (path === '/api/rooms/find' && req.method === 'POST' && publicMode) {
         const raw = await readBody(req);
         httpLog.push({ method: 'POST', url: path, body: raw });
@@ -107,7 +108,7 @@ export async function setup({ publicMode = false, stubWorld = false, welcomeStat
       const file = path === '/privacidade' ? 'client/privacidade.html' : path === '/' ? 'client/index.html' : path.startsWith('/shared/') ? path.slice(1) : 'client' + path;
       const data = await readFile(join(process.cwd(), file));
       res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
-      res.end(publicMode && path === '/' ? data.toString().replace('<html lang="pt-BR">', '<html lang="pt-BR" data-mode="public">') : data);
+      res.end(publicMode && path === '/' ? data.toString().replace('<html lang="pt-BR">', `<html lang="pt-BR" data-mode="public"${openRooms ? ' data-open-rooms="on"' : ''}>`) : data);
     } catch { res.writeHead(404); res.end(); }
   });
   const wss = new WebSocketServer({ server, path: '/ws' });

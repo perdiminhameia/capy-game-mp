@@ -17,6 +17,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Whoever makes a room chooses where it begins: spring (level 1, `PLACES[…].number`) or the beach (level 2), with nothing finished before. `room.json` then says
   `place: 'summer'` (left out: spring), and the new state `open: ['summer']`: the places open in this room without the one before being finished. `S.open` is in the view (always a
   list) and in the save (only when not empty). In such a room spring is open too, and begins at its beginning. In all other rooms the beach still has to be earned.
+  The first room at home begins in spring. No message of a phone says anything about `open`; `room.json` and the save each are enough to keep it open (an older version drops it
+  from the save). A `room.json` with a place this version doesn't know is still a room, taken as one that began in spring. The top of a save is a whole spring, also when nobody was there yet.
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
   (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
   `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still. Arriving is like
@@ -42,11 +44,13 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - A `net` is a source that grows `boost` times as fast while a player who plays (`PLAYING`) stands still within its reach. `soil` helps it like everything that grows.
 - Shade: pools with `shade` (beach chairs) have `S.shades[id]` `{x, mark, ok}`: where the parasol and the mark stand along the chairs (metres from the centre). The mark moves
   slowly to and fro (`SHADE`, by the clock of the place, each chairs' at another moment). Whoever stands still behind the chairs (on the side of the sea) within `SHADE.reach` of the parasol's foot (centre x + `x`, back edge) pushes it towards the mark; two push
-  twice as fast. While it is not `ok` (farther than `SHADE.near` from the mark), the guests there lose their mood `SHADE.unhappy` times as fast, so they tip less; nobody leaves. Never looked after, that costs 10 to 20 % of the
-  income of the chairs. A helper `shader` goes where the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
+  twice as fast. While it is `ok` (not farther than `SHADE.near` from the mark), guests served there add `tip` times the price to their tip, however long they waited: it is the same `pay` event with a bigger `tip`.
+  In the sun they are like guests in a pool: nothing gets worse, nobody leaves. The second chairs, nearer to the sea, give more, as they are farther to walk to. A helper `shader` goes where
+  the parasol is farthest off, once it is no longer `ok`, pushes it all the way, and rests like the others.
 - Trucks, nets and parasols are not in saves: arriving and loading begin with a full truck on its way, a full net and parasols on their marks, like the full trees. Nothing somebody has paid
   or worked for gets lost with them, only a few pieces that come back within seconds; machines, which hold the players' work, are kept as ever.
-- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income (`tests/places-balance.test.js`).
+- Balance of the beach: one practice player finishes in 35 to 40 minutes, two at least 25 % sooner, and every new dish raises the income. Looking after the shade
+  earns one person alone clearly more than the time it takes, and the second chairs raise the income of one by 8 % or more (`tests/places-balance.test.js`, `tests/places-shade.test.js`).
 - The beach's ending: golden hour and fireworks for about 20 s; the camera looks up to the sea for the first 8 s, walking brings it back.
 - `ending` unlocked: `done`, as in spring; `prize` is the hat that comes with it, kept for each place like spring's. `fetches` lists what pickers bring to machines.
 - `menu` lists what guests order, `many` how many of it, `first` the first guest's order; `guests` and `helpers` name what they look like;
@@ -79,7 +83,7 @@ S = {
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   piles:   {[poolId]: coins},
   done: false,               // true once the place's `ending` is unlocked (`statue`, `castle`)
-  place, doneIn: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
+  place, doneIn: [placeId…], open: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
   movers:  {[stationId]: {x, z, ry, moving, here}}   // vendors and trucks (`here`: only trucks); only in places that have some
   shades:  {[poolId]: {x, mark, ok}}           // only in places that have some
 }
@@ -89,7 +93,7 @@ fields prefixed `_` (private to the simulation), never sent to clients.
 
 ## `shared/sim.js` (task SIM)
 ```
-createState(saved?) → S            // saved: result of serialize(); tolerates missing/unknown/invalid fields
+createState(saved?, begins = 'spring') → S   // saved: result of serialize(); tolerates missing/unknown/invalid fields; begins: where the room was made to begin
 addPlayer(S, {id, name, color, look}); removePlayer(S, id) // a leaver's carried items simply vanish, jobs and pay are there again when they return
 wear(S, id, look)                  // unknown clothes are left out
 gotShells(S, id, [n…])             // the phone has these payments
@@ -100,7 +104,7 @@ emote(S, id, k)                    // shows for 2.5 s
 startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
 stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; place and places if needed
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; open, place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
@@ -137,7 +141,7 @@ Up to `MAX_ROOMS` (5) rooms; each is a spring of its own (coins, progress, save)
 A room is open, or locked with a code of exactly 4 digits. Rooms stay until somebody deletes them.
 - The first room (id `first`, name `FIRST_ROOM_NAME`) always exists, is open, counts as one of the five and cannot be
   deleted. Its save stays at `data/save.json`, where it was before there were rooms.
-- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt}` and its own
+- Every other room lives in `data/rooms/<id>/`: `room.json` `{version: 1, id, name, code: null | '1234', madeAt, place?}` and its own
   `save.json` and `save.bak.json`, handled exactly like the first. The folder is built in `data/making/<id>/` and moved into
   place, never over another one, before the room exists for anybody; what a crash leaves in `data/making/` is removed at the
   next start. Ids are made by the server (8 characters a-z0-9). Folders whose `room.json` is missing or unusable are left

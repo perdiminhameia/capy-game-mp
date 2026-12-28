@@ -190,7 +190,7 @@ function resize() {
 window.addEventListener("resize", resize);
 let resumeAtLatest = false;
 document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeAtLatest = true; });
-const rooms = new (publicMode ? PublicRooms : Rooms)({ onEnter: ({ id, code }) => startGame({ room: id, code }) });
+const rooms = new (publicMode ? PublicRooms : Rooms)({ onEnter: ({ id, code, open, unlock }) => startGame({ room: id, code, open, unlock }), playerId, send: (m) => net?.send(m) });
 $("join").onsubmit = (e) => {
   e.preventDefault();
   rooms.enterFromForm();
@@ -216,9 +216,27 @@ function returnToStart(err) {
   for (const id of ["game", "sheet", "roomSheet", "celebration"]) $(id).hidden = true;
   $("start").hidden = false;
   rooms.showJoinError(err);
-  if (!publicMode || err.code === "room") rooms.fetchRooms(publicMode);
+  if (!publicMode || err.code === "room" || err.code === "locked") rooms.fetchRooms(publicMode);
 }
-function startGame({ room = null, code = null } = {}) {
+// Who this phone is for the server: a secret of its own, never shown to anybody.
+function playerId() {
+  let id = localStorage.getItem("id");
+  if (!id) {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    id = Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("id", id);
+  }
+  return id;
+}
+function openRoomSheet() {
+  if (!currentRoom || !latest) return;
+  if (finishedIn(latest, "spring")) hud.sawBeach();
+  rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players), onLeave: () => location.reload() });
+  showTravel();
+}
+// open: the key of a room in the list of open ones, instead of its id; unlock: open a new room to everybody as soon as we are in.
+function startGame({ room = null, code = null, open = null, unlock = false } = {}) {
   if (net) return; // already on the way in: a double tap opens one connection
   attemptedRoom = room || null;
   attemptedCode = code || null;
@@ -230,13 +248,7 @@ function startGame({ room = null, code = null } = {}) {
   audio.unlock();
   localStorage.setItem("name", name);
   localStorage.setItem("color", color);
-  let id = localStorage.getItem("id");
-  if (!id) {
-    const a = new Uint8Array(16);
-    crypto.getRandomValues(a);
-    id = Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem("id", id);
-  }
+  const id = playerId();
   keepSafe();
   // Keep the renderer when changing rooms or places.
   if (!worldBuilt) {
@@ -253,12 +265,7 @@ function startGame({ room = null, code = null } = {}) {
     hudBuilt = true;
     hud.showShells(closet.shells);
     hud.onParty = () => wardrobe.close();
-    $("room").onclick = () => {
-      if (!currentRoom || !latest) return;
-      if (finishedIn(latest, "spring")) hud.sawBeach();
-      rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players), onLeave: () => location.reload() });
-      showTravel();
-    };
+    $("room").onclick = openRoomSheet;
   }
   resize();
   $("error").hidden = true;
@@ -266,6 +273,7 @@ function startGame({ room = null, code = null } = {}) {
   $("game").hidden = false;
   const join = { id, name, color, look: { ...closet.look } };
   if (room) join.room = room;
+  if (open) Object.assign(join, { open, known: rooms.read().map((r) => r.id) }); // a room we were invited to is ours in the list too
   if (code) join.code = code;
   net = new Net(join, (m) => {
     if (m.t === "err") {
@@ -274,6 +282,7 @@ function startGame({ room = null, code = null } = {}) {
       if (m.code === "crowded") returnToStart({ code: "crowded", room });
       if (m.code === "full") returnToStart({ code: "full", room });
       if (m.code === "room") returnToStart({ code: "room", room });
+      if (m.code === "locked") returnToStart({ code: "locked", room });
       if (m.code === "code") returnToStart({ code: "code", room });
       if (m.code === "wait") returnToStart({ code: "wait", seconds: m.seconds, room });
       if (m.code === "version") error("O jogo foi atualizado", "Recarregue para jogar a versão nova.");
@@ -289,7 +298,14 @@ function startGame({ room = null, code = null } = {}) {
       tripAsker = null;
       if (m.room) {
         currentRoom = m.room;
-        if (publicMode) rooms.remember(m.room);
+        if (publicMode && !m.room.visitor) {
+          rooms.remember(m.room);
+          net.join.room = m.room.id; // inside by right: also after the room is locked
+          delete net.join.open;
+          delete net.join.known;
+        }
+        if (unlock && m.room.owner) net.send({ t: "open", on: true });
+        unlock = false;
         currentLan = m.lan ?? null;
         try { localStorage.setItem("room", JSON.stringify({ id: m.room.id, code: m.room.code ?? null })); } catch {}
       } else if (!currentRoom) {
@@ -299,9 +315,16 @@ function startGame({ room = null, code = null } = {}) {
       const place = placeId(m.S), arrived = place !== worldPlace;
       resetScene(m.S, arrived ? [{ e: "arrive", place }] : []);
       input.enabled = $("arrival").hidden;
+      $("room").classList.toggle("open", !!currentRoom.open);
       if (m.away) hud.toast(`Enquanto você descansava: +${m.away} moedas`);
       receive(m.S);
       showTravel();
+    }
+    if (m.t === "room" && currentRoom) {
+      currentRoom = { ...currentRoom, open: m.open === true };
+      $("room").classList.toggle("open", currentRoom.open);
+      hud.toast(currentRoom.open ? "A sala está aberta para todos" : "A sala está trancada");
+      if (!$("roomSheet").hidden) openRoomSheet();
     }
     if (m.t === "snap" && pid && connected) {
       const before = latest, place = placeId(m.S), events = m.ev || [];

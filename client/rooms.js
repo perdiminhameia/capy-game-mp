@@ -36,10 +36,10 @@ export function placeTag(id) {
   tag.append(seasonTitle(id));
   return tag;
 }
-// Under the words of the main button; drawn by the style sheet, so that the button's own text stays what it does.
-export function labelPlay(id) {
-  if (knownPlace(id)) $('play').dataset.placeLabel = seasonTitle(id);
-  else delete $('play').dataset.placeLabel;
+// Under the words of a button that enters; drawn by the style sheet, so that the button's own text stays what it does.
+export function labelPlay(id, button = $('play')) {
+  if (knownPlace(id)) button.dataset.placeLabel = seasonTitle(id);
+  else delete button.dataset.placeLabel;
 }
 
 // Where a new room begins: one card for each of the PLACES, a radio group for screen readers. Spring is chosen at first.
@@ -585,8 +585,10 @@ export class Rooms {
       list.append(item);
     }
     body.append(list);
-    const link = inviteLink(room || {}, lan);
-    if (!link) {
+    const link = room?.visitor ? null : inviteLink(room || {}, lan);
+    if (room?.visitor) {
+      body.append(el('p', null, 'Você está de visita. Só quem mora na sala pode convidar.'));
+    } else if (!link) {
       body.append(el('p', null, 'O convite só funciona neste computador.'));
     } else {
       const whatsapp = document.createElement('a');

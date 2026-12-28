@@ -21,6 +21,11 @@ export function isFiniteNumber(v) {
 export function isSave(v) {
   return isPlainObject(v) && v.version === 1 && isFiniteNumber(v.savedAt) && isPlainObject(v.state);
 }
+const HOME = 'spring';
+// Which of the PLACES `v` names, or null; nothing said: spring.
+export const roomPlace = (v = HOME) => (typeof v === 'string' && Object.hasOwn(PLACES, v) ? v : null);
+// How room.json says it: spring is not mentioned.
+export const beginsAt = (place) => (place && place !== HOME ? { place } : {});
 export function sendJson(socket, obj) {
   try {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(obj));
@@ -28,7 +33,7 @@ export function sendJson(socket, obj) {
 }
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// info: {id, name, code, madeAt}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
+// info: {id, name, code, madeAt, place: where it begins, left out: spring}; dataDir: this room's own folder; fresh: a room just being made, nothing to load yet;
 // left: what the simulation remembers of people who left, where it outlives this state;
 // mustLoad: without a save or backup that can be used, fail and touch nothing instead of starting anew.
 export async function createRoom({ info, dataDir, fresh = false, mustLoad = false, left = null, sim, now, mono, fsp, log }) {
@@ -150,7 +155,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
       if (res.status === 'missing') continue;
       if (res.status === 'ok') {
         try {
-          S = sim.createState(res.envelope.state);
+          S = sim.createState(res.envelope.state, info.place);
           envelope = res.envelope;
           const { places } = envelope.state;
           if (places !== undefined && !(isPlainObject(places) && Object.values(places).every(isPlainObject))) log('load', `uma parte de ${path.basename(file)} está estragada: o progresso de outra estação se perdeu`, { force: true });
@@ -179,7 +184,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
 
     if (!S) {
       log('load', 'nenhum progresso salvo; começando um jogo novo', { force: true });
-      S = sim.createState();
+      S = sim.createState(undefined, info.place);
     }
     if (envelope) {
       // A null/invalid/missing emptySince means "unknown": fall back to
@@ -543,9 +548,9 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   // A message of a player inside. Returns false when it is malformed.
   function message(pid, msg) {
     if (PLACED.has(msg.t)) {
-      const { in: meantFor = 'spring' } = msg;
+      const { in: meantFor = HOME } = msg;
       if (typeof meantFor !== 'string') return false;
-      if (meantFor !== (S.place ?? 'spring')) return true; // sent before the phone knew that the room had moved on
+      if (meantFor !== (S.place ?? HOME)) return true; // sent before the phone knew that the room had moved on
     }
     switch (msg.t) {
       case 'move': {
@@ -618,7 +623,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   }
   function unseal() { sealed = false; }
 
-  if (fresh) S = sim.createState();
+  if (fresh) S = sim.createState(undefined, info.place);
   else await load();
 
   if (left) S._left = left;
@@ -626,6 +631,7 @@ export async function createRoom({ info, dataDir, fresh = false, mustLoad = fals
   return {
     ...info,
     dataDir,
+    get place() { return roomPlace(S.place) ?? HOME; }, // where it is now
     get playerCount() { return players.size; },
     get saved() { return !dirty && !saveInFlight; },
     join, leave, replace, message, save, markPlayed, shutdown, seal, unseal,

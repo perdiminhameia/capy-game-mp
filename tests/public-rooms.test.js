@@ -707,7 +707,7 @@ test('shutdown waits for a room being made and for one being loaded', async (t) 
     }),
   });
   const made = rooms.make(ROOM);
-  const joined = rooms.join(ID, { readyState: 1, close() {} }, { id: 'player-one', name: 'x', color: 'mint' });
+  const joined = rooms.join({ room: ID }, { readyState: 1, close() {} }, { id: 'player-one', name: 'x', color: 'mint' });
   await until(() => held.length === 2, 'both under way');
   let done = null;
   const ending = rooms.shutdown().then((ok) => { done = ok; });
@@ -818,7 +818,7 @@ test('requests about rooms only tell what they should', async (t) => {
   const { port, game } = await start(t);
   const id = await make(port);
   await enter(port, 'player-one', id);
-  assert.deepEqual(await find(port, OTHER, id, id, '', 'first', '../rooms', 'constructor'), [{ id, name: ROOM, players: 1, places: 4 }]);
+  assert.deepEqual(await find(port, OTHER, id, id, '', 'first', '../rooms', 'constructor'), [{ id, name: ROOM, players: 1, places: 4, place: 'spring' }]);
   assert.equal((await request(port, 'GET', '/api/rooms')).status, 404);
   assert.ok(!JSON.stringify([game.list(), game.status()]).includes(id));
 });

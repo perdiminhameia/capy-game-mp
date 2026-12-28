@@ -61,7 +61,7 @@ export class Net {
         this.probeTimer = null;
       }
       if (message.t === 'welcome') { this.delay = 250; this.onStatus(false); }
-      if (message.t === 'err' && (message.code === 'crowded' || message.code === 'full' || message.code === 'version' || message.code === 'room' || message.code === 'code' || message.code === 'wait')) this.stopped = true;
+      if (message.t === 'err' && (message.code === 'crowded' || message.code === 'full' || message.code === 'version' || message.code === 'room' || message.code === 'locked' || message.code === 'code' || message.code === 'wait')) this.stopped = true;
       this.onMessage(message);
     };
     ws.onclose = e => {

@@ -949,7 +949,7 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 #start.overlay { align-items: flex-start; overflow-x: hidden; }
 #start .card { margin: auto 0; max-height: none; overflow: visible; }
 #start .scenery { position: fixed; }
-.primary.play-button[data-place-label]::after { content: attr(data-place-label); display: block; font-size: 12px; font-weight: 700; }
+[data-place-label]::after { content: attr(data-place-label); display: block; font-size: 12px; font-weight: 700; }
 #publicRooms .list-title { margin: 14px 0 7px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: #9a7a5d; }
 #publicRooms .secondary { font-size: 14px; margin-top: 2px; }
 .public-room-row .room-row { min-height: 52px; font-size: 15px; }
@@ -1000,4 +1000,70 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 }
 @media (max-height: 500px) and (min-width: 540px) and (max-width: 640px) {
   html[data-mode="public"] #colors { max-width: 160px; justify-content: center; column-gap: 10px; }
+}
+
+/* ---- Open rooms ---- */
+#start [hidden] { display: none !important; }
+.play-hint { margin: 4px 0 8px; font-size: 13px; line-height: 1.35; }
+#playOpen { min-height: 48px; margin-top: 6px; }
+/* Always as high as two rooms: a room that comes or goes must not move the buttons below from under a finger. */
+#openRoomList { display: grid; gap: 8px; align-content: start; height: 114px; overflow-y: auto; touch-action: pan-y; }
+.open-room-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: 14px; background: #fffefa; border: 2px solid #efdfc8; color: #594132; text-align: left; font-size: 14px; }
+.open-room-about { display: grid; flex: 1; min-width: 0; gap: 3px; justify-items: start; }
+.open-room-about b { overflow-wrap: anywhere; line-height: 1.2; }
+.open-room-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; } /* one line, see the narrow rules below */
+.open-room-count { white-space: nowrap; font-size: 12px; }
+.open-room-enter { padding: 8px 12px; border-radius: 10px; background: #d77e36; color: white; font-weight: 800; }
+.open-room-row:disabled .open-room-enter { background: #e6d2b5; color: #6d5540; }
+.open-state { margin-bottom: 12px; padding: 12px 14px; border-radius: 16px; background: #f3e4c8; color: #594132; }
+.open-state p { margin: 4px 0 0; }
+.open-state .secondary { margin-top: 10px; background: #fffaf0; min-height: 48px; }
+#room.open::after { content: ''; position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: #6bbf59; border: 2px solid #fff9ec; }
+/* Both buttons and the warning have to be seen without scrolling, also on small phones. */
+@media (max-height: 740px) {
+  html[data-open-rooms="on"] #start .hero, html[data-open-rooms="on"] #start .eyebrow, html[data-open-rooms="on"] #start .intro { display: none; }
+}
+@media (max-height: 660px) {
+  html[data-open-rooms="on"] #openRoomList { height: 54px; }
+  html[data-open-rooms="on"] #start h1 { font-size: 24px; }
+  html[data-open-rooms="on"] #start h1 br { display: none; }
+  html[data-open-rooms="on"] #start .play-hint { margin: 2px 0 4px; font-size: 12px; }
+}
+@media (max-height: 540px) {
+  html[data-open-rooms="on"] #start h1 { display: none; }
+  html[data-open-rooms="on"] #start label { margin: 3px 0 1px; }
+  html[data-open-rooms="on"] #start .card { padding-top: 6px; }
+  html[data-open-rooms="on"] #playHint { display: none; }
+  html[data-open-rooms="on"] #playOpen { min-height: 44px; margin-top: 10px; }
+}
+/* Open rooms and the choice of the season on one small screen: the cards shrink, their title goes where there is no room for it. */
+html[data-open-rooms="on"] #start .play-hint#playHint { margin-top: 8px; }
+@media (max-width: 340px), (max-height: 500px) and (min-width: 540px) {
+  .open-room-row { gap: 6px; padding-left: 9px; font-size: 13px; }
+  .open-room-enter { padding: 8px 9px; }
+  /* The longest tag and the count share one line, or the row grows past the list on a short phone. */
+  .open-room-under { gap: 5px; }
+  .open-room-under .place-tag { padding: 2px 6px; }
+  .open-room-under .mark { display: none; }
+  .open-room-count { font-size: 11px; }
+}
+@media (max-height: 660px) {
+  html[data-open-rooms="on"] .season { min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
+  html[data-open-rooms="on"] .season-level { display: none; }
+  html[data-open-rooms="on"] .season-name { font-size: 13px; }
+}
+@media (max-height: 540px) {
+  html[data-open-rooms="on"] #publicSeasonTitle { display: none; }
+  html[data-open-rooms="on"] #publicSeason { margin-top: 8px; }
+}
+@media (max-height: 500px) and (min-width: 540px) {
+  html[data-open-rooms="on"] #start h1 { display: block; }
+}
+@media (max-height: 500px) and (min-width: 540px) and (max-width: 640px) {
+  html[data-open-rooms="on"] #start .card { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); }
+}
+@media (max-height: 340px) and (min-width: 540px) {
+  html[data-open-rooms="on"] .season { flex-direction: row; gap: 5px; }
+  html[data-open-rooms="on"] .season-words { align-items: flex-start; text-align: left; }
+  html[data-open-rooms="on"] .season .scene { width: 36px; height: 25px; }
 }
