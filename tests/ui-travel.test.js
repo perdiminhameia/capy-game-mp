@@ -52,8 +52,8 @@ test('seasons: a locked card, a completed card and a one-time hint for a returni
   await c.join();
   await p.locator('#room').click();
   assert.equal(await p.locator('#roomSheet [role=dialog]').getAttribute('aria-labelledby'), 'roomSheetTitle');
-  assert.match(await read(p, '#places'), /Primavera · Fácil.*Vocês estão aqui.*Verão · Médio.*Terminem a Primavera para abrir/s);
-  assert.match(await read(p, '.seasons-later'), /Outono · DifícilEm breve\s*Inverno · Master ChefEm breve/);
+  assert.match(await read(p, '#places'), /Nível 1 · PrimaveraFácil.*Vocês estão aqui.*Nível 2 · VerãoMédio.*Terminem a Primavera para abrir/s);
+  assert.match(await read(p, '.seasons-later'), /Nível 3 · OutonoDifícil · Em breve\s*Nível 4 · InvernoMaster Chef · Em breve/);
   assert.equal(await button(p, 'summer').count(), 0);
   await p.setViewportSize({ width: 320, height: 568 });
   await shot(p, '01-locked-320');
@@ -351,3 +351,55 @@ test('visiting a public room at the beach works with denied storage; beach pay n
   await p.reload();
   await until(async () => JSON.parse(await stored(p, 'closet'))?.helpedIn?.includes(`summer:${room.id}`), 'restored through the copy');
 }, { publicMode: true, storageFails: true, welcomeState: freshBeach, browserName: 'chromium' }));
+
+// A room that was begun at the beach (`open`): spring was never finished there.
+function begunAtBeach() {
+  const S = { ...beach(), open: ['summer'], done: false, doneIn: [], trip: null };
+  delete S.unlocked.castle;
+  return S;
+}
+
+test('in a room begun at the beach spring is open, the way back too, and nobody is told that the beach opened', () => using(async (c, p) => {
+  await c.join();
+  await until(async () => (await view(p))?.view?.place === 'summer' && !await show(p, '#arrival'), 'join at beach');
+  assert.equal(await read(p, '#arrivalTitle'), 'Verão · Médio');
+  await p.locator('#room').click();
+  assert.equal(await p.locator('[aria-current=location] h4').textContent(), 'Nível 2 · VerãoMédio');
+  assert.equal(await button(p, 'spring').isEnabled(), true);
+  assert.equal(await p.locator('[aria-label=Concluída]').count(), 0);
+  await p.locator('#roomClose').click();
+  // At spring, in the same room: the beach stays open although spring was never finished.
+  land(c, () => ({ ...S0(), open: ['summer'] }), [{ e: 'arrive', place: 'spring' }]);
+  await until(async () => (await view(p)).view?.place === 'spring' && !await show(p, '#arrival'), 'at spring');
+  c.snap(); await wait(300);
+  assert.notEqual(await read(p, '#guideText'), 'A praia abriu!');
+  await p.locator('#room').click();
+  assert.equal(await button(p, 'summer').isEnabled(), true);
+  assert.equal(await p.locator('[data-place=spring] [aria-label=Concluída]').count(), 0);
+  await shot(p, '13-spring-of-a-beach-room');
+  await button(p, 'summer').click();
+  await until(() => count(c, 'travel') === 1, 'back to the beach is asked');
+}, { welcomeState: begunAtBeach }));
+
+test('a phone that only looks at the seasons of a beach room still hears later that a beach opened', () => using(async (c, p) => {
+  await c.join();
+  await p.locator('#room').click();
+  assert.equal(await button(p, 'summer').isEnabled(), true);
+  assert.equal(await stored(p, 'beachSeen'), null);
+  await p.locator('#roomClose').click();
+  Object.assign(c.state, { unlocked: { statue: true }, doneIn: ['spring'], done: true });
+  c.snap();
+  await until(async () => await read(p, '#guideText') === 'A praia abriu!', 'spring really finished');
+}, { welcomeState: () => ({ ...S0(), open: ['summer'] }) }));
+
+test('the celebration at the beach leads to spring also where it was never played', () => using(async (c, p) => {
+  await c.join();
+  await until(async () => (await view(p))?.view?.place === 'summer' && !await show(p, '#arrival'), 'beach welcome');
+  c.state.unlocked.castle = true;
+  c.snap([{ e: 'done' }]);
+  await until(() => show(p, '#goSpring'), 'celebration');
+  assert.equal(await read(p, '#goSpring'), 'Ir para a Primavera');
+  await p.locator('#goSpring').click();
+  await until(() => count(c, 'travel') === 1, 'asked');
+  assert.deepEqual(c.messages.find(m => m.t === 'travel'), { t: 'travel', to: 'spring' });
+}, { welcomeState: begunAtBeach }));

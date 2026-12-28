@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './ui-helpers.js';
+import { early } from './fixtures.js';
 import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 import { mkdir } from 'node:fs/promises';
 
@@ -19,6 +20,7 @@ test('public first visit, one tap, names, room sheet and screenshots', async () 
     await t.page.waitForFunction(() => localStorage.getItem('room'));
     const post = t.httpLog.find(x => x.url === '/api/rooms');
     assert.ok(ROOM_NAMES.includes(JSON.parse(post.body).name));
+    assert.equal(JSON.parse(post.body).place, undefined, 'spring is left out');
     assert.ok(PLAYER_NAMES.includes(t.messages.find(m => m.t === 'join').name));
     await t.page.locator('#room').click();
     await t.page.screenshot({ path: 'tests/out/public-sheet.png', fullPage: true });
@@ -183,6 +185,7 @@ test('invitation survives privacy page; invalid invitation does not', async () =
   try {
     t.setRooms([first]);
     await t.page.goto(new URL(`/?room=${first.id}`, t.page.url()).href);
+    await t.page.waitForFunction(() => document.querySelector('.privacy-link').getAttribute('href').includes('room=')); // the page's script ran
     await t.page.locator('.privacy-link').click();
     assert.match(await t.page.locator('#backToGame').getAttribute('href'), new RegExp(first.id));
     await t.page.locator('#backToGame').click();
@@ -270,7 +273,7 @@ test('public screens fit and are photographed on both phone sizes', async () => 
       assert.ok(geometry.play.top >= geometry.card.top && geometry.play.bottom <= geometry.card.bottom, JSON.stringify(geometry));
       assert.ok(geometry.colors.every(c => c.width >= 44 && c.height >= 44));
       assert.ok((await t.page.locator('.privacy-link').boundingBox()).height >= 44);
-      assert.deepEqual([...new Set(geometry.colors.map(c => Math.round(c.y)))].map(y => geometry.colors.filter(c => Math.round(c.y) === y).length), [3, 3]);
+      assert.deepEqual([...new Set(geometry.colors.map(c => Math.round(c.y)))].map(y => geometry.colors.filter(c => Math.round(c.y) === y).length), [6]);
     };
     for (const [size, width, height] of [['320', 320, 568], ['375', 375, 667]]) {
       await t.page.setViewportSize({ width, height });
@@ -312,5 +315,145 @@ test('remembering a new room merges with another tab and the last room is entere
     await t.page.waitForFunction(id => JSON.parse(localStorage.getItem('room') || 'null')?.id === id, first.id);
     assert.equal(t.messages.find(m => m.t === 'join').room, first.id);
     assert.deepEqual(await t.page.evaluate(() => JSON.parse(localStorage.getItem('myRooms')).map(r => r.id)), [first.id, second.id]);
+  } finally { await t.close(); }
+});
+
+const tagsOf = page => page.locator('.public-room-row').evaluateAll(rows => rows.map(r => r.querySelector('.place-tag')?.textContent ?? null));
+const remembered = page => page.evaluate(() => JSON.parse(localStorage.getItem('myRooms')));
+// What this phone remembers, without the safety copy bringing back older rooms.
+async function keep(page, rooms) {
+  await page.evaluate(list => { localStorage.clear(); localStorage.setItem('kept', '1'); localStorage.setItem('myRooms', JSON.stringify(list)); }, rooms);
+}
+
+test('a first visit may begin at the beach: the choice, the words that follow it and what is sent', async () => {
+  const t = await setup({ publicMode: true });
+  try {
+    await mkdir('tests/out', { recursive: true });
+    const p = t.page, summer = p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' });
+    assert.equal(await p.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 2);
+    assert.equal(await p.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await p.locator('.season svg.scene').count(), 2);
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma fonte termal.');
+    await summer.click();
+    assert.equal(await summer.getAttribute('aria-checked'), 'true');
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma praia.');
+    assert.equal((await p.locator('#play').textContent()).trim(), 'Começar na praia');
+    const [a, b] = await p.locator('.season').evaluateAll(cards => cards.map(c => c.getBoundingClientRect().width));
+    assert.ok(Math.abs(a - b) < 1, 'the chosen card keeps its size');
+    await p.screenshot({ path: 'tests/out/public-first-summer.png' });
+    await p.locator('#play').click();
+    await p.waitForFunction(() => window.localStorage.getItem('room'));
+    assert.deepEqual(Object.keys(JSON.parse(t.httpLog.find(x => x.url === '/api/rooms').body)).sort(), ['name', 'place']);
+    assert.equal(JSON.parse(t.httpLog.find(x => x.url === '/api/rooms').body).place, 'summer');
+    assert.equal((await remembered(p))[0].place, 'summer');
+  } finally { await t.close(); }
+});
+
+test('remembered rooms say where they are before and after the lookup, also old and odd entries', async () => {
+  const t = await setup({ publicMode: true });
+  try {
+    const p = t.page;
+    const rooms = [
+      { id: 'abcdefghijklmnop', name: 'Spring da Brisa', place: 'summer' }, { id: 'abcdefghijklmn12', name: 'Spring da Brisa', place: 'spring' },
+      { id: 'abcdefghijklmn34', name: 'Spring do Abraço' }, { id: 'abcdefghijklmn56', name: 'Spring do Luar', place: 'autumn' }, { id: 'abcdefghijklmn78', name: 'Spring do Lago Azul', place: ['summer'] },
+    ];
+    await p.route('**/api/rooms/find', () => {});
+    await keep(p, rooms);
+    await p.reload();
+    await p.waitForSelector('.public-room-row');
+    assert.deepEqual(await tagsOf(p), ['Nível 2 · Verão', 'Nível 1 · Primavera', null, null, null]);
+    assert.equal(await p.locator('#play').getAttribute('data-place-label'), 'Nível 2 · Verão');
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma praia.');
+    assert.equal(await p.locator('#publicSeason').isVisible(), false, 'nothing to choose: the button continues');
+    await p.screenshot({ path: 'tests/out/public-remembered.png' });
+    // The lookup knows better; a room it says nothing about keeps what was known, a place nobody knows is let go.
+    const found = (id, place) => ({ ...rooms.find(r => r.id === id), place, players: 0, places: 4 });
+    t.setRooms([found(rooms[0].id, undefined), found(rooms[1].id, 'summer'), found(rooms[2].id, 'spring'), found(rooms[3].id, 'autumn'), found(rooms[4].id, 'summer')]);
+    await p.unroute('**/api/rooms/find'); // lets the hanging request through, so the server must know the rooms by now
+    await p.reload();
+    await p.waitForFunction(() => document.querySelectorAll('.place-tag').length === 4);
+    assert.deepEqual(await tagsOf(p), ['Nível 2 · Verão', 'Nível 2 · Verão', 'Nível 1 · Primavera', null, 'Nível 2 · Verão']);
+    assert.deepEqual((await remembered(p)).map(r => r.place), ['summer', 'summer', 'spring', undefined, 'summer']);
+    t.setRooms([found(rooms[0].id, 'winter')]);
+    await p.reload();
+    await p.waitForFunction(() => document.querySelectorAll('.public-room-row').length === 1 && !document.querySelector('.place-tag'));
+    assert.equal(await p.locator('#play').getAttribute('data-place-label'), null);
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma fonte termal.');
+  } finally { await t.close(); }
+});
+
+test('an invitation to a beach says so, a new room from there is spring again, and a journey is remembered', async () => {
+  const t = await setup({ publicMode: true, stubWorld: true });
+  try {
+    const p = t.page;
+    t.setRooms([{ ...first, place: 'summer' }]);
+    await p.goto(new URL(`/?room=${first.id}`, p.url()).href);
+    await p.waitForFunction(() => document.querySelector('#play').dataset.placeLabel === 'Nível 2 · Verão');
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma praia.');
+    await p.getByRole('button', { name: 'Começar outra sala' }).click();
+    assert.equal(await p.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await p.locator('#play').getAttribute('data-place-label'), null);
+    assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma fonte termal.');
+    await p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' }).click();
+    await p.getByRole('button', { name: 'Voltar' }).click();
+    await p.getByRole('button', { name: 'Começar outra sala' }).click();
+    assert.equal(await p.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
+    await p.getByRole('button', { name: 'Voltar' }).click();
+    await p.locator('#play').click();
+    await p.waitForFunction(() => window.worldTrace?.view?.place === 'summer');
+    assert.equal((await remembered(p))[0].place, 'summer');
+    t.state = { ...early(), place: 'spring', open: ['summer'], players: t.state.players };
+    t.snap([{ e: 'arrive', place: 'spring' }]);
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('myRooms'))[0].place === 'spring');
+  } finally { await t.close(); }
+});
+
+test('the menu fits every phone, upright and sideways: nothing cut, the main button in sight, the end in reach', async () => {
+  const t = await setup({ publicMode: true });
+  try {
+    const p = t.page, root = new URL('/', p.url()).href;
+    const rooms = ['Spring das Borboletas', 'Spring dos Beija-flores', 'Spring das Cerejeiras', 'Spring da Brisa', 'Spring da Brisa', 'Spring do Arco-íris', 'Spring do Abraço', 'Spring do Lago Azul']
+      .map((name, i) => ({ id: `abcdefghijklmn0${i}`, name, place: i % 2 ? 'summer' : 'spring', players: 0, places: 4 }));
+    t.setRooms(rooms);
+    const fits = async (what) => {
+      const bad = await p.evaluate(() => {
+        const start = document.querySelector('#start'), card = document.querySelector('#join').getBoundingClientRect(), play = document.querySelector('#play').getBoundingClientRect(), out = [];
+        if (start.scrollWidth > start.clientWidth) out.push('scrolls sideways');
+        if (play.top < 0 || play.bottom > innerHeight) out.push('the main button is out of sight');
+        for (const e of document.querySelectorAll('#join button, #join .room-name, #join .season-words, #join .place-tag, .privacy-link')) {
+          const b = e.getBoundingClientRect();
+          if (!b.width) continue;
+          // (A chosen season card has its tick over the corner: its words are looked at instead.)
+          if (b.left < card.left || b.right > card.right || b.bottom > card.bottom || !e.matches('.season') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(e.textContent || e.className);
+          if (e.matches('.season-words')) { const c = e.parentElement.getBoundingClientRect(); if (b.left < c.left + 2 || b.right > c.right - 2) out.push(`out of its card: ${e.textContent}`); }
+          if (e.matches('button') && b.height < 44) out.push(`small: ${e.textContent || e.className}`);
+        }
+        start.scrollTop = start.scrollHeight;
+        const last = document.querySelector('.privacy-link').getBoundingClientRect();
+        if (last.bottom > innerHeight) out.push('the end is out of reach');
+        start.scrollTop = 0;
+        return out;
+      });
+      assert.deepEqual(bad, [], what);
+    };
+    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [568, 320], [667, 375]]) {
+      await p.setViewportSize({ width, height });
+      for (const n of [0, 1, 3, 8]) {
+        await p.goto(root); await keep(p, rooms.slice(0, n)); await p.reload();
+        await p.waitForFunction(n => document.querySelectorAll('.public-room-row').length === n && document.querySelector('#publicLookup').hidden, n);
+        await fits(`${width}x${height}, ${n} rooms`);
+        await p.screenshot({ path: `tests/out/public-menu-${width}x${height}-${n}.png` });
+      }
+      await p.getByRole('button', { name: 'Começar outra sala' }).click();
+      await fits(`${width}x${height}, another room`);
+      await p.goto(`${root}?room=${rooms[1].id}`);
+      await p.waitForFunction(() => document.querySelector('#inviteText').textContent.includes('Beija'));
+      await fits(`${width}x${height}, invitation`);
+      await p.route('**/api/rooms/find', route => route.abort());
+      await p.reload();
+      await p.waitForFunction(() => document.querySelector('#roomMessage').textContent.includes('procurar'));
+      await fits(`${width}x${height}, no connection`);
+      await p.unroute('**/api/rooms/find');
+    }
   } finally { await t.close(); }
 });

@@ -439,6 +439,9 @@ small {
   .primary {
     margin-top: 10px;
   }
+  h1 br {
+    display: none;
+  }
   .sun,
   small {
     display: none;
@@ -768,33 +771,22 @@ html[data-mode="public"] .public-only { display: block; }
 html[data-mode="public"] .home-only, html[data-mode="public"] #roomsSection, html[data-mode="public"] #codePrompt, html[data-mode="public"] #newRoomPanel, html[data-mode="public"] #deleteConfirm { display: none !important; }
 .privacy-link { padding: 14px 0; text-align: center; color: #62432f; }
 #madeUpName { font-weight: bold; }
-.public-room-row { display: flex; gap: 8px; margin: 8px 0; }
-.public-room-row button { min-height: 44px; }
-.public-room-row button:first-child { flex: 1; }
+.public-room-row { margin: 0 0 8px; }
 html.privacy-page body { display: block; overflow: auto; background: #f5ead4; color: #493529; }
 body > main { max-width: 620px; margin: auto; padding: 28px 24px 60px; line-height: 1.6; }
 body > main h1 { font-size: 1.8rem; }
 body > main h2 { font-size: 1.25rem; margin-top: 1.5em; }
 body > main a { color: #62432f; display: inline-block; padding: 14px 0; }
-.public-room-row button:first-child { width: auto; min-width: 0; flex: 1 1 auto; }
-.public-room-row button:last-child { width: 48px; flex: 0 0 48px; }
 html[data-mode="public"] .color { width: 44px; height: 44px; }
 html.privacy-page { height: auto; min-height: 100%; overflow: auto; touch-action: pan-y; }
 html.privacy-page body { height: auto; min-height: 100vh; touch-action: pan-y; user-select: text; -webkit-user-select: text; }
 body > main p { color: #624d3e; font-size: 16px; }
-html[data-mode="public"] #colors { flex-wrap: wrap; justify-content: center; gap: 5px; }
 html[data-mode="public"] .color { flex: 0 0 44px; }
-@media (max-width: 340px) {
-  html[data-mode="public"] #start .card { padding: 14px; }
-  html[data-mode="public"] #start .hero { width: 64px; }
-  html[data-mode="public"] #start label { margin-top: 10px; }
-  html[data-mode="public"] #start .intro { margin: 6px 0; }
-}
 
 html[data-mode="public"] .public-name-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; text-align: left; }
-html[data-mode="public"] .public-name-line b { font-size: 14px; }
-html[data-mode="public"] .public-name-line button { width: auto; flex: 0 0 auto; padding: 0 12px; min-height: 44px; margin: 0; }
-html[data-mode="public"] #colors { display: grid; grid-template-columns: repeat(3, 44px); justify-content: center; gap: 3px 18px; }
+html[data-mode="public"] .public-name-line b { font-size: 15px; }
+html[data-mode="public"] .public-name-line button { width: auto; flex: 0 0 auto; padding: 0 12px; min-height: 44px; margin: 0; font-size: 13px; border-radius: 13px; }
+html[data-mode="public"] #colors { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1px; max-width: 304px; margin: 0 auto; }
 html[data-mode="public"] #start label { margin: 8px 0 3px; }
 html[data-mode="public"] #start .hero { width: 60px; height: auto; }
 html[data-mode="public"] #start .card { padding: 12px 18px; }
@@ -952,3 +944,60 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 }
 @keyframes arrival-hold { to { opacity: 1; } }
 #guide.beach-guide { top: max(105px, calc(env(safe-area-inset-top) + 95px)); }
+
+/* ---- The start screen: the whole of it scrolls, so that nothing ends in the middle of the card. ---- */
+#start.overlay { align-items: flex-start; overflow-x: hidden; }
+#start .card { margin: auto 0; max-height: none; overflow: visible; }
+#start .scenery { position: fixed; }
+.primary.play-button[data-place-label]::after { content: attr(data-place-label); display: block; font-size: 12px; font-weight: 700; }
+#publicRooms .list-title { margin: 14px 0 7px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: #9a7a5d; }
+#publicRooms .secondary { font-size: 14px; margin-top: 2px; }
+.public-room-row .room-row { min-height: 52px; font-size: 15px; }
+.public-room-row .room-name { flex-basis: 100%; }
+/* Where a new room begins: two cards, one chosen. */
+.season-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.season { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 7px 4px 6px; border-radius: 16px; background: #fffefa; border: 2px solid #e9d4b9; line-height: 1.15; }
+.season[aria-checked=true] { border-color: #d77e36; background: #fff0d6; box-shadow: 0 0 0 1px #d77e36; }
+.season[aria-checked=true]::after { content: '✓'; position: absolute; top: -6px; right: -4px; width: 21px; height: 21px; border-radius: 50%; background: #d77e36; color: white; border: 2px solid #fff9ec; font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; }
+.season:focus-visible { outline: 3px solid #8a5a34; outline-offset: 2px; }
+.season .scene { display: block; width: 64px; height: 44px; flex: none; }
+.season-words { display: flex; flex-direction: column; align-items: center; }
+.season-number { font-size: 11px; font-weight: 800; color: #8a6a4e; }
+.season-name { font-size: 15px; }
+.season-level { font-size: 11px; color: #865629; }
+.season:disabled { opacity: .6; }
+#newRoomAbout { margin: 7px 0 0; }
+.place-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 5px; border-radius: 9px; background: #f6e6c9; color: #6b4a2e; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.place-tag[data-place=summer] { background: #d9eeec; color: #2f5f62; }
+.place-tag .mark { width: 14px; height: 14px; }
+.place-level { display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 8px; background: #f3e4c8; color: #7a5a3c; font-size: 11px; vertical-align: 2px; }
+/* A short phone: less air, and the season cards lie down, so that the main button is in sight at once. */
+@media (max-height: 720px) {
+  .season { flex-direction: row; gap: 7px; padding: 5px 4px; }
+  .season .scene { width: 44px; height: 31px; }
+  .season-words { align-items: flex-start; text-align: left; }
+  .season-name { font-size: 14px; }
+  .primary.play-button { margin-top: 12px; }
+}
+@media (max-width: 340px) {
+  #start.overlay { padding-left: 10px; padding-right: 10px; }
+  #start .card { padding-left: 11px; padding-right: 11px; }
+  html[data-mode="public"] #start .card { padding: 10px 11px; }
+  html[data-mode="public"] #start .hero { width: 52px; }
+  .season { gap: 5px; }
+  .season .scene { width: 36px; height: 25px; }
+}
+/* A sideways phone: who plays at the left, where to at the right, so that the main button is in sight. */
+@media (max-height: 500px) and (min-width: 540px) {
+  #start .card { width: min(100%, 680px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  html[data-mode="public"] #start .card { padding: 10px 14px; }
+  .start-who { position: sticky; top: 0; }
+  .start-where { min-width: 0; }
+  #colors { gap: 2px; }
+  #codePrompt, #newRoomPanel, #deleteConfirm { border-top: 0; margin-top: 0; }
+  .season { flex-direction: column; gap: 4px; }
+  .season-words { align-items: center; text-align: center; }
+}
+@media (max-height: 500px) and (min-width: 540px) and (max-width: 640px) {
+  html[data-mode="public"] #colors { max-width: 160px; justify-content: center; column-gap: 10px; }
+}

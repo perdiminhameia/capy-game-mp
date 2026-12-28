@@ -77,7 +77,7 @@ test('the ending of the beach: its own words and hat below the fireworks, once, 
   assert.equal(await read(p, '#celebrationPrize'), 'Vocês ganharam o Castelinho de areia! Está no guarda-roupa.');
   assert.equal(await p.locator('#celebrationPrize img').getAttribute('src'), '/art/clothes/sandcastle.png');
   assert.equal(await show(p, '#keep'), true);
-  assert.equal(await read(p, '#goSpring'), 'Voltar à Primavera');
+  assert.equal(await read(p, '#goSpring'), 'Ir para a Primavera');
   assert.equal(await show(p, '#goBeach'), false);
   assert.equal(await p.locator('#celebration [role=dialog]').getAttribute('aria-describedby'), 'celebrationText celebrationPrize');
   assert.equal(await stored(p, 'celebratedPlace:summer:first'), '1');

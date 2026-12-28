@@ -29,6 +29,7 @@
 </div>
 </div>
 <form id="join" class="card">
+<div class="start-who">
 <img class="hero" src="/art/capybara.png" alt="" width="150" height="160">
 <p class="eyebrow">UM CANTINHO PARA RELAXAR</p>
 <h1>Capybara<br>
@@ -41,11 +42,13 @@
 <label>ESCOLHA SUA CAPIVARA</label>
 <div id="colors">
 </div>
-<p id="roomMessage" aria-live="polite">
-</p>
+</div>
+<div class="start-where">
+<p id="roomMessage" aria-live="polite"></p>
 <p id="publicLookup" class="public-only" hidden aria-live="polite">Só um instante…</p>
 <p id="inviteText" hidden>
 </p>
+<div id="publicSeason" class="public-only"><label id="publicSeasonTitle">ONDE COMEÇAR?</label><div id="publicSeasonChoice" class="season-row" role="radiogroup" aria-labelledby="publicSeasonTitle"></div></div>
 <button id="play" class="primary play-button" type="submit">Jogar
 </button>
 <div id="publicRoomName" class="public-only"><label>NOME DA NOVA SALA</label><div class="public-name-line"><b id="madeUpRoomName"></b><button id="anotherRoomName" class="secondary" type="button">Trocar nome</button></div></div>
@@ -63,14 +66,16 @@
 </p>
 <label for="roomCode">CÓDIGO DA SALA</label>
 <input id="roomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
-<p id="codeMessage" aria-live="polite">
-</p>
+<p id="codeMessage" aria-live="polite"></p>
 <button id="codeEnter" class="primary" type="button">Entrar
 </button>
 <button id="codeCancel" class="secondary" type="button">Cancelar
 </button>
 </div>
 <div id="newRoomPanel" hidden>
+<label id="newRoomSeasonTitle">ONDE COMEÇAR?</label>
+<div id="newRoomSeason" class="season-row" role="radiogroup" aria-labelledby="newRoomSeasonTitle"></div>
+<p id="newRoomAbout" aria-live="polite"></p>
 <label for="newRoomName">NOME DA NOVA SALA</label>
 <input id="newRoomName" maxlength="24" autocomplete="off" placeholder="Nome da sala">
 <div class="kind-row" role="radiogroup" aria-label="Tipo de sala">
@@ -83,8 +88,7 @@
 <label for="newRoomCode">CÓDIGO DA SALA</label>
 <input id="newRoomCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
 </div>
-<p id="newRoomMessage" aria-live="polite">
-</p>
+<p id="newRoomMessage" aria-live="polite"></p>
 <button id="createRoom" class="primary" type="button">Criar sala
 </button>
 <button id="newRoomCancel" class="secondary" type="button">Cancelar
@@ -97,12 +101,12 @@
 <label for="deleteCode">CÓDIGO DA SALA</label>
 <input id="deleteCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 números">
 </div>
-<p id="deleteMessage" aria-live="polite">
-</p>
+<p id="deleteMessage" aria-live="polite"></p>
 <button id="deleteConfirmBtn" class="danger" type="button">Apagar sala
 </button>
 <button id="deleteCancel" class="secondary" type="button">Cancelar
 </button>
+</div>
 </div>
 </form>
 </div>
@@ -194,8 +198,8 @@
 <h3 id="seasonsTitle">Estações</h3>
 <div id="places"></div>
 <div class="seasons-later">
-<p><b>Outono · Difícil</b><span>Em breve</span></p>
-<p><b>Inverno · Master Chef</b><span>Em breve</span></p>
+<p><b>Nível 3 · Outono</b><span>Difícil · Em breve</span></p>
+<p><b>Nível 4 · Inverno</b><span>Master Chef · Em breve</span></p>
 </div>
 </section>
 <div id="roomSheetBody"></div>
@@ -217,7 +221,7 @@
 <div class="celebration-actions">
 <button id="keep" class="secondary" type="button">Continuar jogando</button>
 <button id="goBeach" class="primary" type="button" hidden>Ir para a praia</button>
-<button id="goSpring" class="primary" type="button" hidden>Voltar à Primavera</button>
+<button id="goSpring" class="primary" type="button" hidden>Ir para a Primavera</button>
 </div>
 </div>
 </div>

@@ -6,7 +6,7 @@ import { ITEMS, PLACES, FIRST_ROOM_NAME, ROOM_NAME_MAX } from '../shared/config.
 import { CLOTHES } from '../shared/wardrobe.js';
 
 const read = (file) => readFile(new URL('../' + file, import.meta.url), 'utf8');
-const ENGLISH = /\b(the|is|are|was|your|you|to|of|and|with|this|that|it|its|again|please|wait|try|enter|play|keep|make|new|delete|cancel|close|open|locked|full|leave|copy|copied|invite|reload|loading|unlocked|upgraded|upgrades?|throw|away|items|orange|juice|egg|tree|pool|hens?|monkey|waiter|cashier|picker|more|golden|bigger|faster|carry|everyone|everything|helpers?|joined|left|here|couldn't|didn't|can't|isn't|coins?|name|rooms?|guest|drag|pick|bring|collect|stand|server|save|file|start(ed|ing)?|stopped|running|failed|could|not|easy|medium|hard|summer|autumn|winter|season[s]?|countdown|travel|arrive|stay|beach|vendor|freezer|soon)\b/i;
+const ENGLISH = /\b(the|is|are|was|your|you|to|of|and|with|this|that|it|its|again|please|wait|try|enter|play|keep|make|new|delete|cancel|close|open|locked|full|leave|copy|copied|invite|reload|loading|unlocked|upgraded|upgrades?|throw|away|items|orange|juice|egg|tree|pool|hens?|monkey|waiter|cashier|picker|more|golden|bigger|faster|carry|everyone|everything|helpers?|joined|left|here|couldn't|didn't|can't|isn't|coins?|name|rooms?|guest|drag|pick|bring|collect|stand|server|save|file|start(ed|ing)?|stopped|running|failed|could|not|easy|medium|hard|summer|autumn|winter|season[s]?|level|choose|countdown|travel|arrive|stay|beach|vendor|freezer|soon)\b/i;
 const NAMES = /Capybara Springs|Master Chef|\bSprings?\b/g;
 const english = (texts) => texts.map((t) => t.replace(NAMES, '').replace(/[\w.]+\.json/g, '').trim()).filter((t) => ENGLISH.test(t));
 
