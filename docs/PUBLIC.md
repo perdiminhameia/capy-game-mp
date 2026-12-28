@@ -24,8 +24,8 @@ SIGTERM saves everything and exits, as at home.
 - `GET /healthz` → 200 `ok`.
 - `/` is `client/index.html` with `<html lang="pt-BR">` replaced by `<html lang="pt-BR" data-mode="public">`; `/privacidade` is `client/privacidade.html` with every
   `{{CONTACT}}` replaced by the HTML-escaped contact.
-- `POST /api/rooms` `{name}` → 201 `{id}` · 400 `{error:'bad'}` · 409 `{error:'max'}` · 429 `{error:'wait', seconds}` · 500 `{error:'save'}`
-- `POST /api/rooms/find` `{ids: [1 to 8 ids]}` → 200 `{rooms: [{id, name, players, places}]}`: those that exist, in the order asked. For rooms a phone remembers and invitations.
+- `POST /api/rooms` `{name, place?}` → 201 `{id}` · 400 `{error:'bad'}` · 409 `{error:'max'}` · 429 `{error:'wait', seconds}` · 500 `{error:'save'}`
+- `POST /api/rooms/find` `{ids: [1 to 8 ids]}` → 200 `{rooms: [{id, name, players, places, place}]}`: those that exist, in the order asked. For rooms a phone remembers and invitations.
 - `/api/keep` as at home, with `Secure` on the cookie.
 - `GET /api/rooms` and `/api/rooms/<id>/delete` → 404. Players cannot delete rooms.
 - Same checks for POSTs as at home (JSON, 1 KB, Origin). Any request over the limit: 429 `{error:'wait', seconds}`.

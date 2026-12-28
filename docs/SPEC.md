@@ -14,6 +14,9 @@ celebration, then endless play). Target: about 30 minutes for one attentive play
 A room is in one of the `PLACES` (`shared/config.js`): spring, the garden above, and summer, the beach (`shared/summer.js`). Each is a game of
 its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs, payments and shells belong to the room and travel along.
 - A place opens for a room when the one named by its `after` was finished there (its `ending` is unlocked). Everybody in the room may play there.
+- Whoever makes a room chooses where it begins: spring (level 1, `PLACES[…].number`) or the beach (level 2), with nothing finished before. `room.json` then says
+  `place: 'summer'` (left out: spring), and the new state `open: ['summer']`: the places open in this room without the one before being finished. `S.open` is in the view (always a
+  list) and in the save (only when not empty). In such a room spring is open too, and begins at its beginning. In all other rooms the beach still has to be earned.
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
   (`stay`); after that nobody can ask again for 5 s. When the time is up the whole room is there: `S` is now that place's state, everybody stands at its
   `spawn` with empty hands and the event `arrive` comes. The place that was left is kept exactly as saves keep it, and stands still. Arriving is like
@@ -175,8 +178,8 @@ two hats that are prizes: a beach hat for spring, a little sandcastle for the be
   fetched and joined with what is there before anything is written over it: shells add up, id, name and color are those of the copy. It does not help on another phone or after clearing the browser.
 
 ## HTTP API (JSON; everything else on HTTP is the client's files)
-`GET /api/rooms` → 200 `{max, rooms: [{id, name, locked, players, places, first}]}` the first room first, then by `madeAt`; never the codes
-`POST /api/rooms` `{name, code: null | '1234'}` → 201 `{id}` · 409 `{error:'max'}`
+`GET /api/rooms` → 200 `{max, rooms: [{id, name, locked, players, places, first, place}]}` (`places`: seats; `place`: which of the PLACES it is in now) the first room first, then by `madeAt`; never the codes
+`POST /api/rooms` `{name, code: null | '1234', place?}` (one of the PLACES, left out: spring; anything else: 400) → 201 `{id}` · 409 `{error:'max'}`
 `POST /api/rooms/<id>/delete` `{code?}` → 200 `{}` · 404 `{error:'room'}` · 403 `{error:'code'}` · 429 `{error:'wait', seconds}` · 409 `{error:'busy'}` somebody
 is inside · 403 `{error:'first'}`
 `GET /api/keep` → 200 `{data: string | null}` the phone's own cookie · `POST /api/keep` `{data}` (1 to 900 characters A-Z a-z 0-9 _ -) → 200 `{}` with the cookie `keep`
