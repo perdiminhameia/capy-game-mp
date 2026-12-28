@@ -50,7 +50,7 @@ export const SUMMER_UPGRADES = {
 export const SUMMER = {
   name: 'Verão', level: 'Médio', about: 'Uma praia com água de coco, biscoito e picolé',
   after: 'spring',                            // the place that must be finished first
-  world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: 0, z: -1.8 },
+  world: { minX: -9, maxX: 9, minZ: -19.2, maxZ: 12.6 }, gate: { x: 0, z: 15.1 }, spawn: { x: -1.5, z: -2.5 },
   stations: SUMMER_STATIONS, unlocks: SUMMER_UNLOCKS, upgrades: SUMMER_UPGRADES,
   menu: ['aguaCoco', 'biscoito', 'picole'],   // what guests order, once its station is open; later ones more often
   first: 'aguaCoco',                          // the first guest's order
