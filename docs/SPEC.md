@@ -33,6 +33,14 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
   A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others;
   from now on places a version doesn't know stay in the save as they are (so their ids are only letters a-z).
 - Coins earned while nobody played are those of the place the room is in.
+- Layouts: a place in `LAYOUTS` (the beach) stands differently from room to room. It has lists of parts (the beach: pools, chairs and breading table; trees, kitchen and the vendor's pad),
+  and `S.layouts` `{summer: '3.7'}` names one of each by number for this room (12 x 16 of them, `shared/summer-layouts.js`; 0 is as in `shared/summer.js`). A room gets it by chance when it is
+  made (`newLayouts()`, given to `createState` by the server only when there is no save) and keeps it for good: it is in the view and in the save (`layouts`). A save without it, from before
+  there were any, or with one that this version doesn't know, stands as ever; an unknown one stays in the save. Always ask `placeOf(S)` where things are, never `PLACES`: for the same layout it
+  is always the same object, which `sim.js` and `World` go by. Sea, pier, net, truck, vendor's way, gate, start, castle, compost, helpers' pads and the order of the unlocks are the same everywhere.
+  The numbers mean the same for ever: parts are only added, at the end. `tests/places-layouts.test.js` checks every combination: gaps of 1 m or more between everything, free marks, coins and
+  pads, counters out of reach of each other, nothing to read behind a palm, everybody finds the way. Changing solids or reaches at the beach means running it, and balance with `--layout`.
+  Another season gets layouts by its own entry in `LAYOUTS`; rooms from before that entry have none for it (`createState` is where one could be given to a room that was never there).
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to
   who stops beside it, as everything does (see Rules). A place without vendors has no `S.movers`.
@@ -90,6 +98,7 @@ S = {
   place, doneIn: [placeId…], open: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
   movers:  {[stationId]: {x, z, ry, moving, here}}   // vendors and trucks (`here`: only trucks); only in places that have some
   shades:  {[poolId]: {x, mark, ok}}           // only in places that have some
+  layouts: {[placeId]: '3.7'}                  // how the places stand in this room; empty in rooms from before layouts
 }
 ```
 `ry`: heading in radians, 0 faces +z (towards the camera), `Math.atan2(dx, dz)`. Ids are strings. `S` may carry extra
@@ -97,7 +106,7 @@ fields prefixed `_` (private to the simulation), never sent to clients.
 
 ## `shared/sim.js` (task SIM)
 ```
-createState(saved?, begins = 'spring') → S   // saved: result of serialize(); tolerates missing/unknown/invalid fields; begins: where the room was made to begin
+createState(saved?, begins = 'spring', layouts = {}) → S   // layouts: for a new room, see Layouts; saved: result of serialize(); tolerates missing/unknown/invalid fields; begins: where the room was made to begin
 addPlayer(S, {id, name, color, look}); removePlayer(S, id) // a leaver's carried items simply vanish, jobs and pay are there again when they return
 wear(S, id, look)                  // unknown clothes are left out
 gotShells(S, id, [n…])             // the phone has these payments
@@ -108,7 +117,7 @@ emote(S, id, k)                    // shows for 2.5 s
 startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
 stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; open, place and places if needed
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; open, layouts, place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
@@ -212,8 +221,8 @@ The simulation steps at 24 Hz and pauses while nobody is connected.
 ## `client/world.js` (task 3D)
 ```
 class World {
-  constructor(canvas, place = 'spring') // creates the renderer; throws if WebGL2 is missing
-  setPlace(place)                     // another of the PLACES: rebuilds everything drawn, keeps the renderer; then reset()
+  constructor(canvas, place = 'spring', layouts) // creates the renderer; throws if WebGL2 is missing; layouts: S.layouts
+  setPlace(place, layouts)            // another of the PLACES, or the same in another layout: rebuilds everything drawn, keeps the renderer; then reset()
   setLocal(pid)                       // whom the camera follows
   resize(cssWidth, cssHeight, dpr)
   render(V, dt)                       // V: a view of S, already interpolated, the local player already predicted

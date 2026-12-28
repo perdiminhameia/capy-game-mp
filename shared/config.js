@@ -5,7 +5,7 @@ import { SUMMER_LAYOUTS } from './summer-layouts.js';
 
 export { SHADE };
 
-export const PROTOCOL = 7;                    // raise it when pages opened before an update must reload
+export const PROTOCOL = 8;                    // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;

@@ -10,7 +10,7 @@ import { launch } from '../scripts/pw.mjs';
 const worldSource = `
 export class World {
   constructor(_, place) { this.place = place; window.worldTrace = { built: place, changes: [], resets: [], events: [] }; }
-  setPlace(place) { this.place = place; worldTrace.changes.push(place); }
+  setPlace(place, layouts) { this.place = place; worldTrace.changes.push(place); worldTrace.layouts = layouts; }
   setLocal() {}
   resize() {}
   reset() { worldTrace.resets.push(this.place); }

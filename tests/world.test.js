@@ -206,6 +206,25 @@ test('both early and busy beaches stay within the budget, including shadows and 
   for (const [view, s] of Object.entries(worst)) assert.ok(s.calls <= 120 && s.triangles <= 150000, view + ' ' + JSON.stringify(s)); await page.close();
 });
 
+test('another room of the same season can stand differently: everything is drawn where it is there, and the old one is let go', async () => {
+  const { page, errors } = await open('webkit', 'view=beach&run=0&layout=3.2');
+  const r = await page.evaluate(async () => {
+    const { beach } = await import('/tests/fixtures.js'), { placeOf } = await import('/shared/config.js'), renderer = world.renderer, out = { counts: [], wrong: [] };
+    const drawn = () => {
+      const { stations, unlocks } = placeOf(V), B = world.batches, has = (batch, x, z) => { for (let i = 0; i < batch.n; i++) if (Math.abs(batch.m[i * 16 + 12] - x) < 0.01 && Math.abs(batch.m[i * 16 + 14] - z) < 0.01) return true; return false; };
+      for (const id of ['opener', 'grill', 'chairsA', 'tideB', 'palm3', 'breading']) { const s = stations[id]; V.players.p1.x = s.x; V.players.p1.z = s.z + 2; world.reset(); step(1 / 30); if (!has(B[s.model], s.x, s.z)) out.wrong.push([V.layouts?.summer, id]); }
+      if (world.cfg !== placeOf(V) || world.cfg.unlocks !== unlocks) out.wrong.push('cfg');
+    };
+    drawn();
+    for (const layout of ['1.1', '0.0', undefined, '5.4', '1.1']) {
+      const old = world.land; V = beach(layout); world.setPlace('summer', V.layouts); drawn(); if (old.parent) out.wrong.push('kept'); if (world.renderer !== renderer) out.wrong.push('renderer');
+      out.counts.push([renderer.info.memory.geometries, renderer.info.memory.textures]); const land = world.land; world.setPlace('summer', V.layouts); if (world.land !== land) out.wrong.push('built twice');
+    }
+    return out;
+  });
+  assert.deepEqual(errors, []); assert.deepEqual(r.wrong, []); assert.deepEqual(r.counts[4], r.counts[0], 'nothing piles up'); await page.close();
+});
+
 test('20 journeys keep one renderer and release the old place’s geometries and textures', async () => {
   const { page, errors } = await open('webkit', 'view=late&run=0');
   const r = await page.evaluate(() => {

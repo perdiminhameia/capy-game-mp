@@ -3,7 +3,7 @@
 import { World } from '/world.js';
 import { early, late, beach } from '/tests/fixtures.js';
 import { CLOTHES, cleanLook } from '/shared/wardrobe.js';
-import { STATIONS, UNLOCKS, GUEST_KINDS, COLORS, EMOTES, PLACES } from '/shared/config.js';
+import { STATIONS, UNLOCKS, GUEST_KINDS, COLORS, EMOTES, PLACES, placeOf } from '/shared/config.js';
 
 export function middle() {
   const S = late(), keep = ['tree2', 'poolB', 'juicer', 'tree3', 'otter', 'poolC']; S.wallet = 540; S.unlocked = Object.fromEntries(keep.map((k) => [k, true])); S.pads = { eggs: 330 };
@@ -31,8 +31,9 @@ export function dressed() {
   const S = late(), looks = [{ hat: 'crown', shirt: 'kimono', shoes: 'petals' }, { hat: 'ducks', shirt: 'float', shoes: 'bunny' }, { hat: 'pineapple', shirt: 'hawaii', shoes: 'lights' }, { hat: 'frog', shirt: 'bee', shoes: 'boots' }];
   S.players = Object.fromEntries(looks.map((look, i) => { const id = 'p' + (i + 1); return [id, { id, name: ['Ana', 'Leo', 'Bia', 'Rui'][i], color: COLORS[i], x: [0, 1.4, -1.2, 0.3][i], z: [-4, -3, -2.6, 0.2][i], ry: 0.2 - i * 0.1, moving: false, carry: i === 1 ? ['juice', 'juice', 'egg'] : [], emote: null, look }]; })); return S;
 }
+const beachHere = () => beach(new URLSearchParams(location.search).get('layout') || undefined);   // &layout=3.7
 export function beachEarly() {
-  const S = beach(), c = PLACES.summer; S.wallet = 32; S.earned = 32; S.time = 5;
+  const S = beachHere(), c = PLACES.summer; S.wallet = 32; S.earned = 32; S.time = 5;
   S.unlocked = {}; S.pads = { palm2: 14 }; S.movers = {}; S.helpers = [];
   for (const field of ['sources', 'machines', 'piles']) for (const id in S[field]) if (c.stations[id].unlock) delete S[field][id];
   S.guests = S.guests.filter((g) => !c.stations[g.pool].unlock).slice(0, 1); S.players.p1.carry = ['coco', 'aguaCoco']; delete S.players.p2;
@@ -40,7 +41,7 @@ export function beachEarly() {
 }
 // The whole beach at work: fifteen guests, five helpers, everything built and finished.
 export function beachLate() {
-  const S = beach(); S.done = true;
+  const S = beachHere(); S.done = true;
   S.helpers = [['h1', 'cashier', 2, -3], ['h2', 'picker', -5.4, 1], ['h3', 'waiter', 0.4, -5], ['h4', 'shader', 6.3, -9.1], ['h5', 'waiter', 4.4, 2.6]].map(([id, role, x, z]) => ({ id, role, x, z, ry: 1, moving: id !== 'h4', rest: false, carry: id === 'h2' ? ['coco', 'coco'] : id === 'h3' ? ['acai', 'camarao', 'queijoCoalho'] : id === 'h5' ? ['aguaCoco'] : [] }));
   S.players.p1.carry = ['tigela', 'queijo', 'camaraoCru', 'camarao']; S.players.p2.carry = ['acai', 'queijoCoalho']; Object.assign(S.players.p2, { x: -5.2, z: 8.6 });
   S.shades.chairsB = { x: -0.6, mark: -0.4, ok: true }; S.movers.truck.ry = -Math.PI / 2;
@@ -48,7 +49,7 @@ export function beachLate() {
 }
 // Only the first half built: up to the second waiter's pad.
 export function beachHalf() {
-  const S = beach(), c = PLACES.summer, built = ['palm2', 'tideB', 'vendor', 'freezer', 'palm3', 'arara', 'tideC', 'mico'], open = (id) => !c.stations[id].unlock || built.includes(c.stations[id].unlock);
+  const S = beachHere(), c = PLACES.summer, built = ['palm2', 'tideB', 'vendor', 'freezer', 'palm3', 'arara', 'tideC', 'mico'], open = (id) => !c.stations[id].unlock || built.includes(c.stations[id].unlock);
   S.wallet = 610; S.unlocked = Object.fromEntries(built.map((k) => [k, true])); S.pads = { acai: 600 }; S.shades = {}; delete S.movers.truck;
   for (const field of ['sources', 'machines', 'piles']) for (const id in S[field]) if (!open(id)) delete S[field][id];
   S.guests = S.guests.filter((g) => open(g.pool)); S.guests.forEach((g, i) => { if (g.want) g.want.item = ['aguaCoco', 'biscoito', 'picole'][i % 3]; });
@@ -67,14 +68,14 @@ export function beachAway() {
   return S;
 }
 const castleView = (paid, done = false) => { const S = beachHalf(); S.pads.castle = paid; S.done = done; if (done) S.unlocked.castle = true; S.players.p1.carry = []; delete S.players.p2; S.guests = []; S.helpers = []; return S; };
-const views = { 'castle-0': () => castleView(0), 'castle-1400': () => castleView(1400), 'castle-walls': () => castleView(1500), 'castle-towers': () => castleView(5400), 'castle-flags': () => castleView(15500), 'castle-done': () => castleView(31500, true), early, middle, late, kinds, clothes, dressed, beach, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
+const views = { 'castle-0': () => castleView(0), 'castle-1400': () => castleView(1400), 'castle-walls': () => castleView(1500), 'castle-towers': () => castleView(5400), 'castle-flags': () => castleView(15500), 'castle-done': () => castleView(31500, true), early, middle, late, kinds, clothes, dressed, beach: beachHere, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
 if (q.get('bare')) document.body.className = 'bare';
-let V = (views[q.get('view')] || late)(), run = q.get('run') !== '0', t = 0; const world = new World(canvas, V.place); world.setLocal('p1');
+let V = (views[q.get('view')] || late)(), run = q.get('run') !== '0', t = 0; const world = new World(canvas, V.place, V.layouts); world.setLocal('p1');
 const place = () => { const p = V.players.p1; if (q.has('x')) p.x = +q.get('x'); if (q.has('z')) p.z = +q.get('z'); }; place();
 const fit = () => world.resize(innerWidth, innerHeight, devicePixelRatio); addEventListener('resize', fit); fit();
 
 export const sample = () => {
-  const p = V.players.p1, g = V.guests[0], at = { x: p.x, z: p.z }, summer = V.place === 'summer', cfg = summer ? PLACES.summer : PLACES.spring;
+  const p = V.players.p1, g = V.guests[0], at = { x: p.x, z: p.z }, summer = V.place === 'summer', cfg = placeOf(V);
   const src = summer ? 'palm1' : 'tree1', to = summer ? 'opener' : 'juicer', pool = summer ? 'tideA' : 'poolA';
   const raw = cfg.stations[src].item, dish = cfg.stations[to].to, unlock = summer ? 'freezer' : to, pour = summer ? 'palm2' : cfg.ending;
   return {
@@ -87,7 +88,7 @@ export const sample = () => {
     trip: { e: 'trip', pid: 'p1', to: summer ? 'spring' : 'summer', ...at }, stay: { e: 'stay', pid: 'p1', ...at }, arrive: { e: 'arrive', place: V.place ?? 'spring', ...cfg.spawn },
   };
 };
-const show = (v) => { V = v; world.setPlace(V.place ?? 'spring'); world.reset(); };
+const show = (v) => { V = v; world.setPlace(V.place ?? 'spring', V.layouts); world.reset(); };
 const travel = () => show(V.place === 'summer' ? late() : beach());
 const mixPath = (path, phase) => path[0][0] + (path[1][0] - path[0][0]) * (0.5 + phase * 0.5);
 const step = (dt) => {

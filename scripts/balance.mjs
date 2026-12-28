@@ -86,7 +86,11 @@ function goals(S, id) {
   if (s.type === 'vendor') return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, z]) => point(m.x + x, m.z + z)).filter(free);
   const x = s.solid.w / 2 + s.reach - 0.1, z = s.solid.d / 2 + s.reach - 0.1;
   const around = [point(s.x - x, s.z), point(s.x + x, s.z), point(s.x, s.z - z), point(s.x, s.z + z)];
-  return ['truck', 'net'].includes(s.type) ? around.filter(free) : around;
+  const there = around.filter(free);
+  if (there.length || ['truck', 'net'].includes(s.type)) return there;
+  // Something stands on all four sides a step away: right at the edge there is always room.
+  const dx = s.solid.w / 2 + 0.5, dz = s.solid.d / 2 + 0.5;
+  return [-1, -0.5, 0, 0.5, 1].flatMap(k => [point(s.x - dx, s.z + k * dz), point(s.x + dx, s.z + k * dz), point(s.x + k * dx, s.z - dz), point(s.x + k * dx, s.z + dz)]).filter(free);
 }
 const markOf = (S, id) => { const s = guide(S).at[id]; return point(s.x + S.shades[id].mark, s.z - s.solid.d / 2 - SHADE.back); };
 

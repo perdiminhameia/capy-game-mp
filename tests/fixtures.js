@@ -1,5 +1,5 @@
 // Example views of S for building and testing the client without a server. Browser and Node.
-import { PLACES, STATIONS, UNLOCKS, UPGRADES } from '../shared/config.js';
+import { STATIONS, UNLOCKS, UPGRADES, placeOf } from '../shared/config.js';
 const player = (id, name, color, x, z, carry = []) => ({ id, name, color, x, z, ry: 0, moving: false, carry, emote: null });
 const base = () => ({ time: 5, wallet: 12, earned: 12, unlocked: {}, pads: {}, upgrades: {}, players: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, done: false });
 export function early() {
@@ -30,9 +30,9 @@ export function late() {
   S.guests.push({ id: 'gw', kind: 'frog', pool: 'poolA', seat: 1, x: 0, z: 9, ry: Math.PI, st: 'walk', want: null, mood: 1 });
   return S;
 }
-// The beach with everything built that there is so far.
-export function beach() {
-  const S = { ...base(), place: 'summer', doneIn: ['spring'], trip: null, movers: {}, shades: {} }, { stations, unlocks, guests, menu } = PLACES.summer;
+// The beach with everything built that there is so far. layout: how it stands, one of LAYOUTS.
+export function beach(layout) {
+  const S = { ...base(), place: 'summer', ...(layout && { layouts: { summer: layout } }), doneIn: ['spring'], trip: null, movers: {}, shades: {} }, { stations, unlocks, guests, menu } = placeOf(S);
   S.wallet = 940; S.earned = 4200; S.time = 900;
   for (const id in unlocks) S.unlocked[id] = true;
   S.players = { p1: player('p1', 'Ana', 'rose', 0, -2, ['coco', 'aguaCoco', 'picole', 'biscoito']), p2: player('p2', 'Leo', 'cocoa', -5, 6, ['coco', 'coco']) };
