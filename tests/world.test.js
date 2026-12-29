@@ -384,8 +384,8 @@ test('shadows may be drawn less often: the frames between cost less, and the pic
     const run = (n) => { const calls = []; for (let i = 0; i < n; i++) { step(1 / 60); calls.push(world.stats().calls); } return calls; };
     run(12); const every = run(6), a = picture();
     world.shadowEvery = 3; const third = run(9), b = picture(); let apart = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 40) apart++;
-    world.reset(); const fresh = run(1); world.shadowEvery = 1; return { every, third, fresh, apart: apart / a.length };
+    world.reset(); const fresh = run(1); let turned = 0; for (let i = 0; i < 3; i++) { world.resize(844, 390, 1); run(1); world.resize(390, 844, 1); turned += run(1)[0] / 3; run(2); } world.shadowEvery = 1; return { every, third, fresh, turned, apart: apart / a.length };
   });
   assert.deepEqual(errors, []); const full = Math.min(...r.every);
-  assert.equal(r.third.filter((n) => n < full - 5).length, 6, JSON.stringify(r)); assert.ok(r.fresh[0] >= full - 5, 'a new view has its shadows at once'); assert.ok(r.apart < 0.02, String(r.apart)); await page.close();
+  assert.equal(r.third.filter((n) => n < full - 5).length, 6, JSON.stringify(r)); assert.ok(r.fresh[0] >= full - 5, 'a new view has its shadows at once'); assert.ok(r.turned >= full - 5, `a new size as well: ${r.turned}`); assert.ok(r.apart < 0.02, String(r.apart)); await page.close();
 });

@@ -192,6 +192,7 @@ function resize() {
   const { dpr, shadows } = LEVELS[quality.level];
   world.shadowEvery = shadows;
   world.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, dpr));
+  quality.redraw();
 }
 window.addEventListener("resize", resize);
 let resumeAtLatest = false;
