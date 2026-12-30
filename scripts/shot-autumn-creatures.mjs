@@ -83,7 +83,7 @@ async function paint() {
     for (let col = 0; col < 5; col++) {
       const game = col === 2 || col === 3, moving = col === 3, accessory = col === 4 && top && !pushing;
       const stacked = !rig && col >= 3, pitch = col >= 2 ? PITCH : col ? 0.38 : 0.05;
-      let y = moving && id === 'macaw' ? 0.44 : moving && rig ? 0.064 : 0;
+      let y = moving && ['macaw', 'gralha'].includes(id) ? 0.44 : moving && rig ? 0.064 : 0;
       if (accessory && !carrying) y = -0.025; // expose the head/towel contact instead of hiding it behind pool water
       const heading = [0, -0.68, 0, -0.54, -0.54][col], yCenter = rig ? 0.72 : stacked ? 0.45 : 0.24;
       setCamera(pitch, yCenter, game ? Math.max(9.6 / (390 / 844), 12.5) : rig ? 2.04 : (stacked ? 1.20 : 0.84), game);
@@ -91,7 +91,7 @@ async function paint() {
       model.begin();
       model.push(0, y, 0, heading, moving && rig ? 0.05 : 0, moving && rig ? 0.085 : 0);
       if (id === 'capy') model.color(caramel);
-      if (rig) model.anim(phase, moving ? 1 : 0, (accessory && carrying && id !== 'macaw') || (pushing && col === 4) ? 1 : 0, accessory && !carrying ? -0.36 : -0.06, accessory && !carrying ? 1 : 0);
+      if (rig) model.anim(phase, moving ? 1 : 0, (accessory && carrying && !['macaw', 'gralha'].includes(id)) || (pushing && col === 4) ? 1 : 0, accessory && !carrying ? -0.36 : -0.06, accessory && !carrying ? 1 : 0);
       if (stacked) for (let level = 1; level < 3; level++) model.push(level * 0.017, level * 0.3, -level * 0.015, heading);
       model.end();
       for (const b of support) b.begin();

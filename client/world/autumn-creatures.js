@@ -1,5 +1,5 @@
 // Autumn animals face +z, with feet on the ground and the head pivot at (0, .85, 0).
-import { Builder, blob, cyl, disc, torus, BONE as B } from './kit.js';
+import { Builder, blob, cyl, disc, rbox, torus, BONE as B } from './kit.js';
 import { H, INK } from './animals.js';
 
 const LOW = { w: 6, h: 4 }, ROUND = { w: 12, h: 7 }, PATCH = { w: 10, h: 6 };
@@ -72,10 +72,15 @@ const MODELS = {
     b.add(blob(.09, .09, .34, PATCH), fur, tail([.12, .25, -.53], [.28, 0, -.10], [0, .30, -.22]));
     b.add(blob(.31, .29, .28, ROUND), fur, H({ p: [0, 1.06, 0] }));
     b.pair(tuft(.08, .09, .045), fur, ear([.27, 1.24, -.05], [0, 0, -.3], [.23, 1.18, 0]));
-    b.pair(cyl(.01, .075, .22, 5), quill, H({ p: [.23, 1.36, -.11], r: [-.25, 0, -.5] }));
-    b.add(cyl(.01, .08, .22, 5), quill, H({ p: [0, 1.40, -.12], r: [-.25, 0, 0] }));
-    b.pair(cyl(.01, .075, .22, 5), quill, { p: [.27, .72, -.20], r: [-.65, 0, -.6] });
+    // Short tapered spines in three rows; pale tips share the same low-poly cone.
+    for (const [y, z] of [[1.37, -.17], [1.23, -.27], [.78, -.29]]) {
+      for (const x of [-.25, -.15, -.05, .05, .15, .25]) {
+        const o = y > 1 ? H({ p: [x, y, z], r: [-.35, 0, -x] }) : { p: [x, y, z], r: [-.8, 0, -x] };
+        b.add(cyl(0, .047, .15, 3), (px, py) => py > y + .005 ? 0xf6e6ce : quill, o);
+      }
+    }
     b.details(); face(b);
+    b.add(blob(.20, .22, .04, LOW), 0xc6a28c, { p: [0, .48, .27] });
     b.add(blob(.16, .12, .11, PATCH), 0xe6b2a2, H({ p: [0, 1.0, .29] }));
     b.add(blob(.055, .045, .035, LOW), 0x80504e, H({ p: [0, 1.045, .39] }));
   },
@@ -98,6 +103,67 @@ const MODELS = {
     face(b, .14, 1.14, .30); b.add(cyl(0, .065, .14, 5), 0xd2a060, H({ p: [0, 1.01, .32], r: [Math.PI, 0, 0] }));
     b.pair(blob(.04, .08, .025, LOW), 0xcd5148, H({ p: [.105, .99, .29] }));
   },
+  gralha(b) {
+    const blue = 0x0876c3, black = 0x20232d;
+    torso(b, blue, .31, .37, .28); feet(b, 0x514b4a);
+    b.pair(blob(.14, .26, .13, PATCH), blue, { p: [.37, .54, -.12], r: [0, 0, .58], b: B.wingL, v: [.24, .71, -.10] });
+    b.add(blob(.12, .30, .07, PATCH), blue, tail([0, .32, -.38], [-.8, 0, 0], [0, .4, -.22]));
+    b.add(blob(.27, .25, .25, ROUND), black, H({ p: [0, 1.07, 0] }));
+    b.pair(tuft(.05, .07, .03), black, ear([.23, 1.19, -.10], [0, 0, -.2], [.21, 1.15, -.08]));
+    b.add(cyl(0, .09, .27, 5), black, H({ p: [0, 1.38, .10], r: [-.28, 0, 0] }));
+    b.details(); b.add(blob(.20, .22, .04, PATCH), black, { p: [0, .65, .25] });
+    b.pair(blob(.07, .075, .025, LOW), 0xf1ead9, H({ p: [.15, 1.13, .235] }));
+    face(b, .15, 1.13, .27, .04);
+    b.add(cyl(0, .09, .23, 5), 0x171c23, H({ p: [0, 1.01, .30], r: [Math.PI / 2, 0, 0] }));
+  },
+  cutia(b) {
+    const fur = 0xa45130, dark = 0x55352a;
+    torso(b, fur, .27, .35, .24); feet(b, dark);
+    b.pair(blob(.065, .20, .07, LOW), dark, { p: [.17, .25, 0], b: B.legL, v: [.17, .42, 0] });
+    arms(b, fur);
+    b.add(blob(.28, .26, .27, ROUND), fur, H({ p: [0, 1.07, 0] }));
+    b.pair(tuft(.075, .08, .04), fur, ear([.25, 1.24, -.05], [0, 0, -.2], [.21, 1.19, -.03]));
+    b.add(blob(.11, .095, .25, PATCH), fur, H({ p: [0, .99, .29] }));
+    b.details(); face(b, .15, 1.14, .26);
+    b.add(blob(.045, .035, .03, LOW), dark, H({ p: [0, 1.02, .53] }));
+    b.add(torus(.21, .035, 10, 3), 0x43865a, { p: [0, .79, 0], r: [Math.PI / 2, 0, 0] });
+    b.add(cyl(0, .08, .16, 5), 0x43865a, { p: [0, .70, .24], r: [Math.PI, 0, 0] });
+  },
+  gamba(b) {
+    const fur = 0x8d8a87, pale = 0xf0e8dc, black = 0x51464a;
+    torso(b, fur, .32, .37, .28); feet(b, black); arms(b, fur);
+    b.add(blob(.055, .06, .37, PATCH), 0xdca29c, tail([.25, .20, -.52], [.22, 0, -.13], [0, .29, -.22]));
+    b.add(blob(.31, .27, .27, ROUND), pale, H({ p: [0, 1.07, 0] }));
+    b.pair(tuft(.11, .12, .045), pale, ear([.28, 1.27, -.04], [0, 0, -.25], [.24, 1.20, 0]));
+    b.details();
+    b.pair(tuft(.075, .085, .025), black, ear([.28, 1.27, .002], [0, 0, -.25], [.24, 1.20, 0]));
+    b.pair(blob(.09, .15, .035, LOW), black, H({ p: [.15, 1.12, .235], r: [0, 0, -.2] }));
+    face(b, .15, 1.14, .27); b.add(blob(.13, .09, .14, PATCH), pale, H({ p: [0, .98, .25] }));
+    b.add(blob(.05, .035, .03, LOW), 0xd38587, H({ p: [0, 1.01, .38] }));
+    b.add(rbox(.38, .33, .045, .04), 0xb94740, { p: [0, .45, .27] });
+  },
+  burrinho(b) {
+    const fur = 0x9a8778, cream = 0xe9d6b7, mane = 0x5c4c48;
+    torso(b, fur, .32, .37, .28); feet(b, mane); arms(b, fur); smallTail(b, mane);
+    b.add(blob(.30, .29, .28, ROUND), fur, H({ p: [0, 1.07, 0] }));
+    b.pair(tuft(.09, .25, .07), fur, ear([.24, 1.47, -.02], [0, 0, -.16], [.21, 1.25, 0]));
+    b.add(blob(.095, .22, .08, LOW), mane, H({ p: [0, 1.30, -.19] }));
+    b.add(cyl(.30, .33, .045, 10), 0xd8b778, H({ p: [0, 1.31, -.03] }));
+    b.add(cyl(.20, .22, .11, 10), 0xe6c885, H({ p: [0, 1.37, -.03] }));
+    b.details(); face(b);
+    b.add(blob(.19, .22, .04, PATCH), cream, { p: [0, .48, .27] });
+    b.add(blob(.16, .11, .10, PATCH), cream, H({ p: [0, .98, .27] }));
+    b.add(blob(.05, .035, .025, LOW), mane, H({ p: [0, 1.03, .36] }));
+    b.add(torus(.21, .035, 10, 3), 0xb94a3e, { p: [0, .79, 0], r: [Math.PI / 2, 0, 0] });
+    b.add(cyl(0, .085, .16, 5), 0xb94a3e, { p: [0, .70, .24], r: [Math.PI, 0, 0] });
+  },
 };
-export const AUTUMN_CREATURES = Object.fromEntries(Object.entries(MODELS).map(([id, make]) => [id, () => { const b = new Builder(); make(b); return b.build({ ao: .25, y0: 0, y1: .6, rig: true }); }]));
-export const AUTUMN_TOP = { sheep: 1.39, owl: 1.36, deer: 1.34, squirrel: 1.34, porcupine: 1.35, guineafowl: 1.35 };
+export const AUTUMN_CREATURES = Object.fromEntries(Object.entries(MODELS).map(([id, make]) => [id, () => { const b = new Builder(); make(b);
+  if (['sheep', 'owl', 'deer', 'squirrel', 'porcupine', 'guineafowl'].includes(id)) {
+    for (let i = 0; i < b.rig.length; i += 4) if ([B.head, B.ear, B.eye, B.joy].includes(b.rig[i])) {
+      const j = i / 4 * 3; b.pos[j] *= 1.12; b.pos[j + 1] = 1.06 + (b.pos[j + 1] - 1.06) * 1.1; b.pos[j + 2] *= 1.1;
+      if (b.rig[i] !== B.head) { b.rig[i + 1] *= 1.12; b.rig[i + 2] = 1.06 + (b.rig[i + 2] - 1.06) * 1.1; b.rig[i + 3] *= 1.1; }
+    }
+  }
+  return b.build({ ao: .25, y0: 0, y1: .6, rig: true }); }]));
+export const AUTUMN_TOP = { sheep: 1.43, owl: 1.40, deer: 1.38, squirrel: 1.38, porcupine: 1.39, guineafowl: 1.39, gralha: 1.55, cutia: 1.35, gamba: 1.36, burrinho: 1.73 };
