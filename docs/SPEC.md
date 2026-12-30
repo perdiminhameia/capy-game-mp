@@ -17,6 +17,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Whoever makes a room chooses where it begins: spring (level 1, `PLACES[…].number`) or the beach (level 2), with nothing finished before. `room.json` then says
   `place: 'summer'` (left out: spring), and the new state `open: ['summer']`: the places open in this room without the one before being finished. `S.open` is in the view (always a
   list) and in the save (only when not empty). In such a room spring is open too, and begins at its beginning. In all other rooms the beach still has to be earned.
+  A room may begin in autumn (level 3) as well: `place: 'autumn'` and `open: ['summer', 'autumn']`. Where a place is open like this, so are all before it: the list names each of them but spring,
+  which always is, in the order of `PLACES`; one that names only autumn is completed when it is read. In all other rooms autumn opens when the beach is finished.
   The first room at home begins in spring. No message of a phone says anything about `open`; `room.json` and the save each are enough to keep it open (an older version drops it
   from the save). A `room.json` with a place this version doesn't know is still a room, taken as one that began in spring. The top of a save is a whole spring, also when nobody was there yet.
 - Somebody chooses another open place (`travel`): `S.trip` is set and everybody sees who asked and how long it takes (`TRIP_SECONDS`). Anybody may stop it
@@ -31,7 +33,13 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Saves: the fields of `serialize()` stay spring's, wherever the room is, so old versions and tools read them as ever; `place` says where the room is and
   `places: {summer: {…the same fields…}}` holds the others. Old saves have neither. Something unusable in `places` is only that place's loss, never spring's.
   A trip that has not arrived is not saved; the arrival is, at once. A version without places reads the spring, but its next save forgets the others;
-  from now on places a version doesn't know stay in the save as they are (so their ids are only letters a-z).
+  from now on places a version doesn't know stay in the save as they are (so their ids are only letters a-z). A version without autumn therefore keeps all of it, and its name in `open`;
+  only `place` it forgets: a room that stood in autumn is in spring then, also after the way back to a newer version.
+- Benches and ovens (autumn, rules in `docs/AUTUMN.md`) hold the players' work and are kept like machines, in saves and over journeys: `benches` and `ovens` are fields of a place's progress only
+  where the place has such stations, so nothing new is in the saves of spring and the beach. What makes no sense is left out alone: unknown pizzas, parts that `for` doesn't need
+  (with `for` null: that not all pizzas share), a part twice, more than an oven takes, stations that are not open. A bench with every part of its pizza has the raw pizza. The guests are new after loading, so a bench may turn to another pizza as ever; no part is lost by that.
+- Groups (autumn): at a pool with `group: true` 2 or 3 guests share one order. All have `group`, the id of the first; who has arrived sits (`sit`, `want` null) until all have, then the first alone is `wait` and has the `want`.
+  Guests are never in saves.
 - Coins earned while nobody played are those of the place the room is in.
 - Layouts: a place in `LAYOUTS` (the beach) stands differently from room to room. It has lists of parts (the beach: pools, chairs and breading table; trees, kitchen and the vendor's pad),
   and `S.layouts` `{summer: '3.7'}` names one of each by number for this room (10 x 14 of them, `shared/summer-layouts.js`; 0 is as in `shared/summer.js`). A room gets it by chance when it is
@@ -90,9 +98,12 @@ S = {
              look: {hat, shirt, shoes}, jobs, pay: [{n, amount, open, place}]}},   // look: ids of shared/wardrobe.js or null; jobs: 0 to 3 useful
              // jobs since the last payment; pay: payments the phone has not confirmed yet (n: its own name for ever; open: number of the thing opened in its place, 0 after the ending)
   helpers: [{id, role: 'cashier'|'picker'|'waiter'|'shader', x, z, ry, moving, carry: [itemId…], rest}],   // rest: having a break
-  guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood}], // mood 1→0
+  guests:  [{id, kind, pool, seat, x, z, ry, st: 'walk'|'sit'|'wait'|'happy'|'leave', want: null|{item, qty, got}, mood, group}], // mood 1→0
+             // group: only at tables: the id of the group's first guest, who alone orders; the others stay in 'sit' until they are happy together
   sources: {[stationId]: {n, p}},          // n ready, p 0..1 progress of the next one
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
+  benches: {[stationId]: {for, has: [part…], out}},  // for: the pizza being built or null, out: the raw pizza that is ready or null; only in places that have some
+  ovens:   {[stationId]: {in: [raw…], out: [pizza…], p}},   // baked one after the other, p of the first; only in places that have some
   piles:   {[poolId]: coins},
   done: false,               // true once the place's `ending` is unlocked (`statue`, `castle`)
   place, doneIn: [placeId…], open: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
@@ -117,7 +128,7 @@ emote(S, id, k)                    // shows for 2.5 s
 startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
 stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done; open, layouts, place and places if needed
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done, benches and ovens where there are some; open, layouts, place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
