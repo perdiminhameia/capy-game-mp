@@ -331,7 +331,7 @@ test('a first visit may begin at the beach: the choice, the words that follow it
   try {
     await mkdir('tests/out', { recursive: true });
     const p = t.page, summer = p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' });
-    assert.equal(await p.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 2);
+    assert.equal(await p.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 3);
     assert.equal(await p.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
     assert.equal(await p.locator('.season svg.scene').count(), 2);
     assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma fonte termal.');
@@ -356,7 +356,7 @@ test('remembered rooms say where they are before and after the lookup, also old 
     const p = t.page;
     const rooms = [
       { id: 'abcdefghijklmnop', name: 'Spring da Brisa', place: 'summer' }, { id: 'abcdefghijklmn12', name: 'Spring da Brisa', place: 'spring' },
-      { id: 'abcdefghijklmn34', name: 'Spring do Abraço' }, { id: 'abcdefghijklmn56', name: 'Spring do Luar', place: 'autumn' }, { id: 'abcdefghijklmn78', name: 'Spring do Lago Azul', place: ['summer'] },
+      { id: 'abcdefghijklmn34', name: 'Spring do Abraço' }, { id: 'abcdefghijklmn56', name: 'Spring do Luar', place: 'winter' }, { id: 'abcdefghijklmn78', name: 'Spring do Lago Azul', place: ['summer'] },
     ];
     await p.route('**/api/rooms/find', () => {});
     await keep(p, rooms);
@@ -369,7 +369,7 @@ test('remembered rooms say where they are before and after the lookup, also old 
     await p.screenshot({ path: 'tests/out/public-remembered.png' });
     // The lookup knows better; a room it says nothing about keeps what was known, a place nobody knows is let go.
     const found = (id, place) => ({ ...rooms.find(r => r.id === id), place, players: 0, places: 4 });
-    t.setRooms([found(rooms[0].id, undefined), found(rooms[1].id, 'summer'), found(rooms[2].id, 'spring'), found(rooms[3].id, 'autumn'), found(rooms[4].id, 'summer')]);
+    t.setRooms([found(rooms[0].id, undefined), found(rooms[1].id, 'summer'), found(rooms[2].id, 'spring'), found(rooms[3].id, 'winter'), found(rooms[4].id, 'summer')]);
     await p.unroute('**/api/rooms/find'); // lets the hanging request through, so the server must know the rooms by now
     await p.reload();
     await p.waitForFunction(() => document.querySelectorAll('.place-tag').length === 4);

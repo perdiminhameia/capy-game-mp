@@ -46,7 +46,8 @@ test('the catalogue: something free and four things to buy for every part, one d
     assert.deepEqual(of.map((c) => c.price).filter((p) => p > 0 && p < 3000), [150, 400, 600, 800], slot);
   }
   assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].price >= 3000), [DREAM]);
-  const prizes = Object.values(PLACES).map((place) => place.prize);
+  assert.deepEqual(Object.keys(PLACES).filter((id) => !PLACES[id].prize), ['autumn']);
+  const prizes = Object.values(PLACES).map((place) => place.prize).filter(Boolean);
   assert.equal(prizes[0], PRIZE); assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].prize), prizes, 'one for every place');
   for (const id of prizes) assert.equal(CLOTHES[id].price, undefined, 'not for sale');
   for (const id in CLOTHES) assert.ok((await fs.stat(new URL(`../client/art/clothes/${id}.png`, import.meta.url))).size > 2000, id);

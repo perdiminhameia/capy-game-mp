@@ -41,8 +41,8 @@ test('in a room that began in spring nothing changes: no beach before the statue
   for (const S of [createState(), createState(undefined, 'spring'), createState({}), ...[...useless, 'summer', { 0: 'summer', length: 1 }, ['spring', null, 7, {}, 'Summer', '', '__proto__', ['summer']]].map((open) => createState(json({ open: open ?? null, place: 'summer', places: { summer: { wallet: 5 } } })))]) {
     add(S); assert.deepEqual([S.place, view(S).open, startTrip(S, 'p1', 'summer')], ['spring', [], false]); assert.equal('open' in serialize(S), false);
   }
-  const later = json({ unlocked: SPRING_DONE, open: ['autumn', 'summer', 'autumn'], places: { autumn: { wallet: 3 } } }), S = createState(later);
-  assert.deepEqual(view(S).open, ['summer']); assert.deepEqual(serialize(S).open, ['summer', 'autumn'], 'what a later version opened stays open for it');
+  const later = json({ unlocked: SPRING_DONE, open: ['winter', 'summer', 'winter'], places: { winter: { wallet: 3 } } }), S = createState(later);
+  assert.deepEqual(view(S).open, ['summer']); assert.deepEqual(serialize(S).open, ['summer', 'winter'], 'what a later version opened stays open for it');
 });
 
 // ---- At home ----------------------------------------------------------------------
@@ -103,7 +103,7 @@ test('home: only the names of places are places, and no message opens the beach 
 
 test('home: a room whose room.json names a place of a later version, or nonsense, is still a room', async (t) => {
   const dataDir = await tempDir();
-  for (const [i, place] of ['autumn', 7, null, ['summer']].entries()) { const id = `strange${i}`, dir = path.join(dataDir, 'rooms', id); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, 'room.json'), JSON.stringify({ version: 1, id, name: id, code: null, madeAt: i, place })); }
+  for (const [i, place] of ['winter', 7, null, ['summer']].entries()) { const id = `strange${i}`, dir = path.join(dataDir, 'rooms', id); await fs.mkdir(dir, { recursive: true }); await fs.writeFile(path.join(dir, 'room.json'), JSON.stringify({ version: 1, id, name: id, code: null, madeAt: i, place })); }
   const { port } = await home(t, dataDir); assert.deepEqual(Object.values(await places(port)), Array(5).fill('spring'));
 });
 
