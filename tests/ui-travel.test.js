@@ -53,7 +53,8 @@ test('seasons: a locked card, a completed card and a one-time hint for a returni
   await p.locator('#room').click();
   assert.equal(await p.locator('#roomSheet [role=dialog]').getAttribute('aria-labelledby'), 'roomSheetTitle');
   assert.match(await read(p, '#places'), /Nível 1 · PrimaveraFácil.*Vocês estão aqui.*Nível 2 · VerãoMédio.*Terminem a Primavera para abrir/s);
-  assert.match(await read(p, '.seasons-later'), /Nível 3 · OutonoDifícil · Em breve\s*Nível 4 · InvernoMaster Chef · Em breve/);
+  assert.match(await read(p, '#places'), /Nível 3 · OutonoDifícil.*Terminem o Verão para abrir/s);
+  assert.match(await read(p, '.seasons-later'), /Nível 4 · InvernoMaster Chef · Em breve/);
   assert.equal(await button(p, 'summer').count(), 0);
   await p.setViewportSize({ width: 320, height: 568 });
   await shot(p, '01-locked-320');
@@ -322,7 +323,11 @@ test("the ending of another place celebrates without taking the spring key or gi
   c.snap([{ e: 'done' }]);
   await until(() => show(p, '#celebration'), 'a separate celebration');
   assert.equal(await p.locator('#celebrationPrize img').getAttribute('src'), '/art/clothes/sandcastle.png');
-  assert.equal(await show(p, '#goBeach'), false);
+  assert.equal(await show(p, '#goBeach'), true);
+  assert.equal(await read(p, '#goBeach'), 'Ir para a fazenda');
+  await p.locator('#goBeach').click();
+  await until(() => count(c, 'travel') === 1, 'farm requested');
+  assert.deepEqual(c.messages.find(m => m.t === 'travel'), { t: 'travel', to: 'autumn' });
   assert.equal(await stored(p, 'celebrated'), null);
   assert.equal(await stored(p, 'celebratedPlace:summer:first'), '1');
   await p.reload();

@@ -150,7 +150,7 @@ let pendingConfirm = null;
 
 function roomMetaText(room) {
   const players = isNumber(room.players) ? room.players : 0;
-  const place = { spring: 'Primavera · ', summer: 'Verão · ' }[room.place] ?? '';
+  const place = { spring: 'Primavera · ', summer: 'Verão · ', autumn: 'Outono · ' }[room.place] ?? '';
   return `${place}${players} ${players === 1 ? 'jogador' : 'jogadores'} · ${lastPlayedText(room.lastPlayedAt)}`;
 }
 

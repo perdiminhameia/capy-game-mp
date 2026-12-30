@@ -45,14 +45,14 @@ export class Audio {
   }
   startAmbience() {
     if (this.noise) return;
-    const c = this.ctx, beach = this.place === 'summer';
+    const c = this.ctx, beach = this.place === 'summer', farm = this.place === 'autumn';
     this.effects = c.createGain();
     this.effects.connect(c.destination);
-    const buffer = c.createBuffer(1, c.sampleRate * (beach ? 13 : 3), c.sampleRate);
+    const buffer = c.createBuffer(1, c.sampleRate * (beach || farm ? 13 : 3), c.sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) {
       const t = 2 * Math.PI * i / samples.length;
-      const swell = beach ? 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * t + 0.6 * Math.sin(t))) ** 2 : 1;
+      const swell = beach || farm ? 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(2 * t + 0.6 * Math.sin(t))) ** 2 : 1;
       samples[i] = (Math.random() * 2 - 1) * swell;
     }
     const noise = this.noise = c.createBufferSource();
@@ -60,12 +60,13 @@ export class Audio {
     noise.loop = true;
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = beach ? 630 : 320;
+    filter.frequency.value = beach ? 630 : farm ? 1100 : 320;
     const gain = c.createGain();
-    gain.gain.value = beach ? 0.022 : 0.004;
+    gain.gain.value = beach ? 0.022 : farm ? 0.006 : 0.004;
     noise.connect(filter).connect(gain).connect(c.destination);
     noise.start();
-    if (!beach) this.springs = setInterval(() => {
+    if (farm) this.springs = setInterval(() => this.tone(196, 0.32, 0.004, 0, 'triangle'), 12000);
+    else if (!beach) this.springs = setInterval(() => {
       const notes = [220, 247, 294, 330, 370];
       this.tone(notes[Math.floor(Math.random() * notes.length)], 0.65, 0.006);
     }, 3500);
@@ -144,6 +145,8 @@ export class Audio {
     for (const delay of [0, 0.13]) this.hiss(0.1, 0.03, { type: 'lowpass', from: 900, to: 300, delay });
     [523, 659, 784].forEach((note, i) => this.tone(note, 0.22, 0.03, 0.26 + i * 0.09));
   }
+  wood() { this.tone(220, 0.12, 0.018, 0, 'triangle'); }
+  bell() { this.tone(1047, 0.45, 0.014); this.tone(2094, 0.25, 0.004); }
   sizzle() { this.hiss(0.9, 0.012, { from: 3800, crackle: true, attack: 0.08 }); }
   // Soft rockets while the sky is lit: a whoosh going up and a little sparkle.
   fireworks() {
@@ -156,7 +159,8 @@ export class Audio {
   }
   // What has a sound of its own.
   special(event) {
-    const sound = event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
+    const station = this.place === 'autumn' ? placeOf({ place: this.place }).stations[event.at] : null;
+    const sound = event.e === 'made' && station?.type === 'bench' ? 'wood' : event.e === 'made' && station?.type === 'oven' ? 'bell' : event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
       : event.e === 'done' && this.place === 'summer' ? 'fireworks' : null;
     if (!sound) return false;
     const now = performance.now();

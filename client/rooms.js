@@ -23,9 +23,15 @@ export const placeId = S => Object.hasOwn(PLACES, S?.place) ? S.place : 'spring'
 export const placeTitle = id => `${PLACES[id].name} · ${PLACES[id].level}`;
 export const seasonTitle = id => `Nível ${PLACES[id].number} · ${PLACES[id].name}`;
 export const knownPlace = id => typeof id === 'string' && Object.hasOwn(PLACES, id) ? id : null;
-// What the start screen says about where the main button leads, and the button that makes a new room there.
-export const placeLine = id => ({ summer: 'Cuidem juntos de uma praia.' })[id] || 'Cuidem juntos de uma fonte termal.';
-export const startText = id => ({ summer: 'Começar na praia' })[id] || 'Começar a jogar';
+// The words that belong together for each place; unknown places use the garden.
+const placeCopy = {
+  spring: { line: 'Cuidem juntos de uma fonte termal.', start: 'Começar a jogar', create: 'Criar sala', article: 'a ' },
+  summer: { line: 'Cuidem juntos de uma praia.', start: 'Começar na praia', create: 'Criar sala na praia', article: 'o ' },
+  autumn: { line: 'Cuidem juntos de uma fazenda.', start: 'Começar na fazenda', create: 'Criar sala na fazenda', article: 'o ' },
+};
+const copyFor = id => placeCopy[id] || placeCopy.spring;
+export const placeLine = id => copyFor(id).line;
+export const startText = id => copyFor(id).start;
 
 // The small tag of the lists: where a room is now. A place nobody knows says nothing.
 export function placeTag(id) {
@@ -90,8 +96,7 @@ export const finishedIn = (S, id) => S.doneIn?.includes(id) || (placeId(S) === i
 // `open`: places of a room that began there, open without the one before being finished.
 export const canTravel = (S, to) => Object.hasOwn(PLACES, to) && placeId(S) !== to &&
   (!PLACES[to].after || !!S.open?.includes(to) || finishedIn(S, PLACES[to].after));
-const article = id => ({ spring: 'a ', summer: 'o ' })[id] || '';
-export const placeWithArticle = id => article(id) + PLACES[id].name;
+export const placeWithArticle = id => copyFor(id).article + PLACES[id].name;
 
 export function closeRoomSheet() {
   $('roomSheet').hidden = true;
@@ -451,7 +456,7 @@ export class Rooms {
 
   showSeason() {
     $('newRoomAbout').textContent = placeLine(this.season.place);
-    $('createRoom').textContent = this.season.place === 'spring' ? 'Criar sala' : 'Criar sala na praia';
+    $('createRoom').textContent = copyFor(this.season.place).create;
   }
 
   async createRoom() {

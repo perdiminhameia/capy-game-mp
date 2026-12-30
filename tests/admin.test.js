@@ -284,7 +284,7 @@ test('the confirmation survives refreshes, names the room, and closes when the r
   const here = path.dirname(new URL(import.meta.url).pathname);
   const roomA = { ref: 'ref-a', name: 'Spring do Sol', players: 2, place: 'summer', madeAt: 1, lastPlayedAt: Date.now() };
   const roomB = { ref: 'ref-b', name: 'Spring da Lua', players: 0, madeAt: 1, lastPlayedAt: null };
-  const roomC = { ref: 'ref-c', name: 'Spring da Praia', players: 1, madeAt: 1, lastPlayedAt: null };
+  const roomC = { ref: 'ref-c', name: 'Spring da Praia', players: 1, place: 'autumn', madeAt: 1, lastPlayedAt: null };
   let rooms = [roomA, roomB, roomC];
   let failStatus = false;
   let calls = 0;
@@ -319,6 +319,7 @@ test('the confirmation survives refreshes, names the room, and closes when the r
   await page.waitForFunction(() => document.getElementById('playersValue').textContent.includes('de'));
   assert.deepEqual([await page.locator('#phonesToday').innerText(), await page.locator('#addressesToday').innerText()], ['12', '7']);
   assert.deepEqual(await page.locator('#daysBody tr').allInnerTexts(), ['09/01\t21\t9', '08/01\t4\t3'], 'the days before, the newest first');
+  assert.match(await page.locator('#rooms li.room[data-ref="ref-c"] .room-meta').textContent(), /^Outono · /);
   await page.screenshot({ path: path.join(here, 'out', 'admin.png'), fullPage: true });
   const waitCalls = async (n) => {
     const deadline = Date.now() + 15_000;
