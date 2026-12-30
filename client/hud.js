@@ -28,6 +28,7 @@ const notes = {
   jaguar: 'A onça chegou! Ela ajuda a empurrar o guarda-sol',
   savings: 'Sobraram moedas? Guarde no castelo de areia, ou deixe para o fim',
 };
+const pieceText = { spring: 'O castelo ganhou mais um pedaço!', summer: 'O castelo ganhou mais um pedaço!', autumn: 'O forno-capivara ganhou mais um pedaço!' };
 const endings = {
   spring: { title: 'Que lugar maravilhoso!', text: 'Vocês criaram algo muito especial.' },
   autumn: { title: 'Que fazenda aconchegante!', text: 'O forno-capivara está aceso. Pizza para todos!' },
@@ -94,6 +95,7 @@ export class HUD {
     const pool = Object.values(stations).find(s => s.type === 'pool' && !s.unlock);
     const pad = Object.keys(unlocks).find(id => unlocks[id].after.length === 0);
     this.targets = starter ? [null, raw, starter, pool, pool?.pile, unlocks[pad]?.pad] : [null, raw, pool, pool?.pile, unlocks[pad]?.pad];
+    this.sourceItems = new Set(Object.values(stations).filter(s => s.type === 'source').map(s => s.item));
     this.starter = starter;
     this.firstPad = pad;
     // A truck that is still on its way is not there yet.
@@ -114,6 +116,7 @@ export class HUD {
     const guideId = JSON.stringify([roomId, id]);
     if (!this.guideProgress.has(guideId)) this.guideProgress.set(guideId, { step: 0, served: false, collected: false });
     this.progress = this.guideProgress.get(guideId);
+    this.guideStarted = performance.now();
     this.stuckFor = 0;
     this.stuck = false;
     this.amount = S.wallet;
@@ -211,12 +214,21 @@ export class HUD {
       if (!event.hid && (!event.pid || event.pid === pid)) {
         if (event.e === 'serve') this.progress.served = true;
         if (event.e === 'collect') this.progress.collected = true;
+        if (this.place === 'autumn') {
+          const station = this.config.stations[event.src || event.to];
+          const learned = this.progress.learned ||= {};
+          if (event.e === 'pick' && station?.type === 'source') learned.pick = true;
+          if (event.e === 'put' && (station?.type === 'machine' || station?.type === 'bench')) learned.put = true;
+          if (event.e === 'serve') learned.serve = true;
+          if (event.e === 'collect') learned.collect = true;
+          if (event.e === 'pour') learned.buy = true;
+        }
       }
       if (event.e === 'done' && unlocks[ending]) this.celebrate(S);
       const message = {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
-        piece: 'O castelo ganhou mais um pedaço!',
+        piece: pieceText[this.place],
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];
@@ -320,7 +332,14 @@ export class HUD {
       // Keep the old rule for returning garden phones, not for people who learned to play at the beach.
       if (this.place === 'spring' && !this.visitedSummer && Object.values(S.unlocked).some(Boolean)) this.finishGuide();
     }
-    if (!this.guideDone) {
+    if (!this.guideDone && this.place === 'autumn') {
+      const learned = progress.learned ||= {};
+      if (moved) learned.move = true;
+      if (player.carry.some(item => this.sourceItems.has(item))) learned.pick = true;
+      if (player.carry.includes(this.starter?.to)) learned.put = true;
+      if (learned.pick && learned.put && learned.serve && learned.collect) this.finishGuide();
+      else progress.step = !learned.move && !learned.pick && !learned.put && !learned.serve && !learned.collect ? 0 : !learned.pick ? 1 : !learned.put ? 2 : !learned.serve ? 3 : 4;
+    } else if (!this.guideDone) {
       if (progress.step === 0 && moved) progress.step = 1;
       if (progress.step === 1 && (this.starter ? player.carry.some(item => item === this.starter.from || item === this.starter.to) : player.carry.length)) progress.step = 2;
       if (this.starter && progress.step === 2 && (player.carry.includes(this.starter.to) || progress.served)) progress.step = serveAt;
@@ -338,12 +357,21 @@ export class HUD {
     const farm = this.place === 'summer' && !this.farmSeen && this.guideDone && !this.note && !this.notes.some(note => note.ready(S)) && finishedIn(S, 'summer') && $('celebration').hidden;
     const news = beach || farm;
     const shop = this.guideDone && this.affordable && !this.upgradesSeen && !this.note;   // one hint at a time
-    const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : news ? (farm ? 'A fazenda abriu!' : 'A praia abriu!') :
+    const message = this.note && !this.stuck ? '' : this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : news ? (farm ? 'A fazenda abriu!' : 'A praia abriu!') :
       !this.guideDone ? guides[this.place][progress.step] : shop ? 'Você já pode comprar uma melhoria!' : '';
     $('guide').hidden = !message;
     $('guide').classList.toggle('beach-guide', news && !this.stuck);
     text('guideText', message);
-    let target = this.stuck ? this.config.stations.compost : !news && !this.guideDone ? this.targets[progress.step] : null;
+    let target = this.stuck ? this.config.stations.compost : !this.note && !news && !this.guideDone ? this.targets[progress.step] : null;
+    if (target && !this.stuck && !news && !this.guideDone && progress.step === serveAt + 1) {
+      let best = Infinity; target = null;
+      for (const id in S.piles) {
+        const amount = S.piles[id], pile = this.config.stations[id]?.pile;
+        if (!pile || amount <= 0) continue;
+        const d = (pile.x - player.x) ** 2 + (pile.z - player.z) ** 2;
+        if (d < best) { best = d; target = pile; }
+      }
+    }
     if (target && !this.stuck && this.place === 'autumn' && progress.step === serveAt) {
       target = S.guests.find(g => g.st === 'wait' && g.want?.item === this.starter?.to) || target;
     }
@@ -359,7 +387,9 @@ export class HUD {
   }
   // The hints about new things wait for the first steps, the way to the compost basket and whatever covers the game.
   updateNotes(S) {
-    const busy = !this.guideDone || this.stuck || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden;
+    const learned = this.progress.learned || {};
+    const allowEarly = this.place === 'autumn' && (performance.now() - this.guideStarted >= 40000 || (!!learned.move + !!learned.pick + !!learned.put + !!learned.serve + !!learned.collect + !!learned.buy) >= 2);
+    const busy = (!this.guideDone && !allowEarly) || this.stuck || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden;
     if (this.note) {
       if (busy) this.toast('');
       return;

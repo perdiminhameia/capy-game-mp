@@ -206,7 +206,7 @@ test('the safety copy brings back who helped at the beach, and stays small enoug
   assert.ok(copy.length <= 900, String(copy.length));
   const data = JSON.parse(Buffer.from(copy, 'base64url'));
   assert.ok(data.o.includes('sandcastle'));
-  assert.ok(data.i?.length >= 1, 'and the newest help at the beach');
+  assert.ok(!data.i?.length, 'a hat already owned needs no help entries');
 }, { welcomeState: finishedSpring }));
 
 test('each prize says how to get it', () => using(async (c, p) => {

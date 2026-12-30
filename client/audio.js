@@ -61,8 +61,9 @@ export class Audio {
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = beach ? 630 : farm ? 1100 : 320;
-    const gain = c.createGain();
-    gain.gain.value = beach ? 0.022 : farm ? 0.006 : 0.004;
+    const gain = this.ambienceGain = c.createGain();
+    this.ambienceVolume = beach ? 0.022 : farm ? 0.006 : 0.004;
+    gain.gain.value = this.muted ? 0 : this.ambienceVolume;
     noise.connect(filter).connect(gain).connect(c.destination);
     noise.start();
     if (farm) this.springs = setInterval(() => this.tone(196, 0.32, 0.004, 0, 'triangle'), 12000);
@@ -87,6 +88,7 @@ export class Audio {
   toggle() {
     this.muted = !this.muted;
     localStorage.setItem('muted', this.muted ? '1' : '0');
+    if (this.ambienceGain) this.ambienceGain.gain.value = this.muted ? 0 : this.ambienceVolume;
     if (this.ctx) {
       if (this.muted) this.ctx.suspend().catch(() => {});
       else this.resume();
