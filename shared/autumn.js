@@ -1,10 +1,10 @@
 // The farm kitchen of autumn's first taste. Pure data.
 export const AUTUMN_ITEMS = {
   uva: { name: 'Uva', price: 0 }, sucoUva: { name: 'Suco de uva', price: 9 },
-  pinhao: { name: 'Pinhão', price: 0 }, pinhaoQuente: { name: 'Pinhão quentinho', price: 20 },
+  pinhao: { name: 'Pinhão', price: 0 }, pinhaoQuente: { name: 'Pinhão quentinho', price: 26 },
   massa: { name: 'Massa', price: 0 }, mussarela: { name: 'Queijo', price: 0 }, tomate: { name: 'Tomate', price: 0 },
   cruaMucarela: { name: 'Pizza de muçarela para assar', price: 0 }, cruaMarguerita: { name: 'Pizza marguerita para assar', price: 0 },
-  pizzaMucarela: { name: 'Pizza de muçarela', price: 70 }, pizzaMarguerita: { name: 'Pizza marguerita', price: 120 },
+  pizzaMucarela: { name: 'Pizza de muçarela', price: 88 }, pizzaMarguerita: { name: 'Pizza marguerita', price: 160 },
 };
 const tubs = [[-1.03, -0.53], [0, -0.53], [1.03, -0.53]], tables = [[-1.35, -0.72], [0, -0.88], [1.35, -0.72]];
 const source = (model, item, x, z, w, d, unlock, part = false) => ({ type: 'source', model, item, x, z, solid: { w, d }, reach: 1, every: 2.8, max: 6, ...(unlock && { unlock }), ...(part && { part }) });
@@ -31,14 +31,14 @@ export const AUTUMN_STATIONS = {
 };
 export const AUTUMN_UNLOCKS = {
   vine2: { name: 'Mais uvas', cost: 60, pad: { x: 1.4, z: -7 }, after: [] },
-  tubB: { name: 'Outra tina', cost: 110, pad: { x: 7.3, z: 4 }, after: ['vine2'] },
-  pinhao: { name: 'Pinhão quentinho', cost: 260, pad: { x: 2.8, z: -10.8 }, after: ['tubB'] },
-  pizza: { name: 'Pizza de muçarela', cost: 520, pad: { x: -6.6, z: -6.5 }, after: ['pinhao'] },
-  gralha: { name: 'Gralha caixa', cost: 640, pad: { x: 0.8, z: 10 }, after: ['pizza'], helper: 'cashier' },
-  araucaria2: { name: 'Mais pinhão', cost: 760, pad: { x: 6.8, z: -11 }, after: ['gralha'] },
-  tableB: { name: 'Outra mesa', cost: 1000, pad: { x: 7.4, z: -16.5 }, after: ['araucaria2'] },
-  tomate: { name: 'Tomate e marguerita', cost: 1300, pad: { x: -2, z: -14.1 }, after: ['tableB'] },
-  cutia: { name: 'Cutia ajudante', cost: 1600, pad: { x: -6.2, z: 10 }, after: ['tomate'], helper: 'picker' },
+  tubB: { name: 'Outra tina', cost: 85, pad: { x: 7.3, z: 4 }, after: ['vine2'] },
+  pinhao: { name: 'Pinhão quentinho', cost: 154, pad: { x: 2.8, z: -10.8 }, after: ['tubB'] },
+  pizza: { name: 'Pizza de muçarela', cost: 390, pad: { x: -6.6, z: -6.5 }, after: ['pinhao'] },
+  gralha: { name: 'Gralha caixa', cost: 635, pad: { x: 0.8, z: 10 }, after: ['pizza'], helper: 'cashier' },
+  araucaria2: { name: 'Mais pinhão', cost: 570, pad: { x: 6.8, z: -11 }, after: ['gralha'] },
+  tableB: { name: 'Outra mesa', cost: 560, pad: { x: 7.4, z: -16.5 }, after: ['araucaria2'] },
+  tomate: { name: 'Tomate e marguerita', cost: 1190, pad: { x: -2, z: -14.1 }, after: ['tableB'] },
+  cutia: { name: 'Cutia ajudante', cost: 1510, pad: { x: -6.2, z: 10 }, after: ['tomate'], helper: 'picker' },
   forno: { name: 'Forno-capivara', cost: 45000, pad: { x: -3.2, z: 11 }, after: ['vine2'], fills: { vine2: 100, tubB: 100, pinhao: 200, pizza: 300, gralha: 300, araucaria2: 400, tableB: 500, tomate: 700, cutia: 900 } },
 };
 export const AUTUMN_UPGRADES = {
