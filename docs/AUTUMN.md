@@ -40,12 +40,12 @@ Movable later (now: one good arrangement):
 | `tubA`, `tubB` (rest: `tubC`) | `tub` | pool | 3.8, 3.0 | 3 seats, `menu: ['sucoUva', 'pinhaoQuente']` |
 | `tableA`, `tableB` (rest: `tableC`) | `table` | pool, `group: true` | 3.6, 2.6 | 3 seats, `menu`: the pizzas |
 
-Reach is 1.0 for counters (sources, machines, bench, oven), 1.3 for tubs and tables. As at the beach (tests/places-layouts.test.js): 1 m or more between solids, counters out of reach of each other
+Reach is 1.2 for counters (sources, machines, bench, oven) as at the beach: 1.0 looked like touching a counter that does not answer. 1.3 for tubs and tables. As at the beach (tests/places-layouts.test.js): 1 m or more between solids, counters out of reach of each other
 (gap at least the sum of both reaches, unless they give the same item), beside a wall either 1 m or nothing, coins and pads and the start free, nothing to read right behind a tree.
 
 ## Items (`AUTUMN_ITEMS`)
-`uva` Uva 0 · `sucoUva` Suco de uva 9 · `pinhao` Pinhão 0 · `pinhaoQuente` Pinhão quentinho 20 · `massa` Massa 0 · `mussarela` Queijo 0 · `tomate` Tomate 0 ·
-`cruaMucarela` Pizza de muçarela para assar 0 · `cruaMarguerita` Pizza marguerita para assar 0 · `pizzaMucarela` Pizza de muçarela 70 · `pizzaMarguerita` Pizza marguerita 120.
+`uva` Uva 0 · `sucoUva` Suco de uva 9 · `pinhao` Pinhão 0 · `pinhaoQuente` Pinhão quentinho 26 · `massa` Massa 0 · `mussarela` Queijo 0 · `tomate` Tomate 0 ·
+`cruaMucarela` Pizza de muçarela para assar 0 · `cruaMarguerita` Pizza marguerita para assar 0 · `pizzaMucarela` Pizza de muçarela 88 · `pizzaMarguerita` Pizza marguerita 160.
 Rest: `banana`, `calabresa`, `cebola`, and `crua…`/`pizza…` for `Banana` and `Calabresa`.
 The place has `recipes`: `{ pizzaMucarela: { raw: 'cruaMucarela', parts: ['massa', 'mussarela'] }, pizzaMarguerita: { raw: 'cruaMarguerita', parts: ['massa', 'mussarela', 'tomate'] } }`.
 Basil and cinnamon come by themselves.
