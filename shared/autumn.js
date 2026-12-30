@@ -24,7 +24,7 @@ export const AUTUMN_STATIONS = {
   oven: { type: 'oven', model: 'oven', x: -6.6, z: -2.5, solid: { w: 2.4, d: 1.8 }, reach: 1, maxIn: 4, maxOut: 4, time: 5, unlock: 'pizza' },
   tubA: pool('tub', 2, 4, { x: -0.6, z: 4 }, drinks),
   tubB: pool('tub', 7.3, 4, { x: 7.3, z: 6.2 }, drinks, 'tubB'),
-  tableA: pool('table', 2, -16.5, { x: 2, z: -14.5 }, pizzas, 'pizza'),
+  tableA: pool('table', -6.6, 4, { x: -6.6, z: 5.9 }, pizzas, 'pizza'),
   tableB: pool('table', 7.4, -16.5, { x: 7.4, z: -14.5 }, pizzas, 'tableB'),
   forno: { type: 'decor', model: 'forno', x: -3.2, z: 8.6, solid: { w: 2.4, d: 2.2 }, reach: 0 },
   compost: { type: 'compost', model: 'compost', x: -8.85, z: 12.35, solid: { w: 1.3, d: 1.3 }, reach: 1.2 },

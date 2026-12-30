@@ -61,9 +61,9 @@ test('the layout leaves walking room, the lane, and clear marks', () => {
 test('the later things have reserved room without blocking the taste', () => {
   const future = {
     benchB: { x: -7, z: -18, solid: { w: 2.2, d: 1.4 }, counter: true },
-    smokehouse: { x: -7.5, z: 2.5, solid: { w: 2, d: 1.8 }, counter: true },
-    onions: { x: -7, z: 6.5, solid: { w: 2.2, d: 1.4 }, counter: true },
-    tubC: { x: -3.5, z: 3, solid: { w: 3.8, d: 3 } },
+    smokehouse: { x: -2, z: -10.5, solid: { w: 2, d: 1.8 }, counter: true },
+    onions: { x: -7, z: 8.6, solid: { w: 2.2, d: 1.4 }, counter: true },
+    tubC: { x: 2, z: -16.5, solid: { w: 3.8, d: 3 } },
     tableC: { x: -3, z: -18, solid: { w: 3.6, d: 2.6 } },
     banana: { x: 5.5, z: 8.5, solid: { w: 1.4, d: 1.4 }, counter: true },
     festa: { x: 5.6, z: -2.6, solid: { w: 5.6, d: 1.8 } },
