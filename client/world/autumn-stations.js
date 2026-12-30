@@ -19,7 +19,7 @@ function rod(b, a, c, r, col, sides = 4, tip = r) {
 }
 
 // Close-spaced trellis wires and the bare stems stay still. Each leaf flexes at its own stem.
-const vineSlots = [[-0.63, 1.20, 0.27], [-0.29, 1.54, 0.27], [0.01, 1.13, 0.36], [0.35, 1.53, 0.25], [0.65, 1.20, 0.26]];
+const vineSlots = [[-0.63, 1.20, 0.27], [-0.29, 1.54, 0.27], [0.01, 1.13, 0.36], [0.35, 1.53, 0.25], [0.65, 1.20, 0.26], [0.02, 1.55, 0.47]];
 const grapeLeaf = (() => {
   const edge = [[0, 0, 0], [0.47, 0.08, 0.16], [0.68, 0.03, 0.53], [0.36, 0.10, 0.47], [0.43, 0.01, 0.81], [0.21, 0.07, 0.68],
     [0, 0.01, 1], [-0.21, 0.07, 0.69], [-0.45, 0.01, 0.8], [-0.35, 0.10, 0.45], [-0.65, 0.02, 0.48], [-0.47, 0.07, 0.15]];
@@ -59,7 +59,7 @@ function vine() {
 
 // Branch wood has an elbow before it turns upward. The short, angular sprays resemble needles bunched at the ends,
 // instead of a solid canopy. Lower whorl is sparser and narrower than the umbrella above it.
-const pineHangers = [[0, 0], [0, 1], [0, 4], [1, 1], [1, 5]];
+const pineHangers = [[0, 0], [0, 1], [0, 4], [1, 1], [1, 5], [0, 2]];
 const whorls = [[2.56, 0.90, 5, 0.13], [3.28, 1.30, 6, 0.42]];
 const pinePoint = (tier, i, radius, lift) => {
   const [y, span, n, phase] = whorls[tier], a = i * TAU / n + phase, r = span * (1 + 0.07 * Math.sin(i * 7.13)) * radius;

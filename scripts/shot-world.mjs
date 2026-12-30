@@ -44,6 +44,21 @@ const SHOTS = {
   pier: ['view=beach-late&run=0&x=5.6&z=-18.7'], half: ['view=beach-half&run=0'], 'half-south': ['view=beach-half&run=0&x=2&z=9'], building: ['view=beach-late&run=0&x=-1&z=8', { build: 1.3 }],
   ending: ['view=beach-late&run=0&x=-1&z=8', { done: 1.9 }], 'ending-sea': ['view=beach-late&run=0&x=-1&z=8', { done: 6.4 }], 'ending-bursts': ['view=beach-late&run=0&x=-1&z=8', { done: 8.3 }], 'ending-back': ['view=beach-late&run=0&x=-1&z=8', { done: 14 }],
   'truck-landscape': ['view=beach-late&run=0&x=5&z=11', { landscape: true }],
+  ...Object.fromEntries(Array.from({ length: 23 }, (_, i) => ['forno-' + i, ['view=forno-' + i + '&run=0&x=-2&z=10.3', { scale: 1 }]])),
+  'forno-animation': ['view=forno-7&run=0', { scale: 1, fornoPiece: 10 }],
+  'autumn-kitchen': ['view=autumn&run=0&x=-5.7&z=-4.4', { scale: 1 }],
+  'autumn-garden': ['view=autumn&run=0&x=-4.3&z=-12', { scale: 1 }],
+  'autumn-barn': ['view=autumn&run=0&x=0&z=-19.1', { scale: 1 }],
+  'autumn-pines': ['view=autumn&run=0&x=6.9&z=-12.6', { scale: 1 }],
+  'autumn-tables': ['view=autumn&run=0&x=-6.0&z=6.7', { scale: 1 }],
+  'autumn-served': ['view=autumn&run=0&x=6.1&z=-13.7', { scale: 1, served: 'tableB' }],
+  'autumn-tubs': ['view=autumn&run=0&x=4.6&z=4.7', { scale: 1 }],
+  'autumn-gate': ['view=autumn&run=0&x=-1.3&z=12.8', { scale: 1 }],
+  'autumn-early': ['view=autumn-early&run=0', { scale: 1 }],
+  'autumn-full': ['view=autumn-full&run=0&x=-4.6&z=-4.7', { scale: 1 }],
+  'autumn-sideways': ['view=autumn-full&run=0&x=-4.6&z=-4.7', { scale: 1, landscape: true }],
+  'autumn-wardrobe': ['view=autumn&run=0&x=-2.4&z=-7.9', { scale: 1, close: true }],
+  'autumn-ending': ['view=forno-22&run=0', { scale: 1, done: 1.8 }],
 };
 async function castleSheet() {
   const names = [...Array.from({ length: 16 }, (_, i) => String(i)), 'done', 'animation'];
@@ -71,8 +86,16 @@ async function main(args) {
     for (const name of names) {
       const [query, o = {}] = SHOTS[name], { page, errors } = await openWorld(browser, s.url, query, o);
       if (o.landscape) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForFunction(() => world.w === 844); }
-      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done, piece }) => { for (let i = 0; i < steps; i++) step(1 / 30);
+      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done, piece, fornoPiece, close, served }) => { for (let i = 0; i < steps; i++) step(1 / 30);
         if (piece) { V = views['castle-' + piece](); V.players.p1.x = -1; V.players.p1.z = 10; for (let i = 0; i < 8; i++) step(1 / 30); }
+        if (fornoPiece) { V = views['forno-' + fornoPiece](); for (let i = 0; i < 7; i++) step(1 / 30); }
+        if (close) { V.players.p1.carry = []; world.closeUp = { x: 195, y: 180, w: 390, h: 250 }; for (let i = 0; i < 16; i++) step(1 / 30); }
+        if (served) {
+          const guests = V.guests.filter((g) => g.pool === served), lead = guests.find((g) => g.want), item = lead.want.item;
+          for (const g of guests) { g.st = 'happy'; g.want = null; }
+          world.events([{ e: 'serve', pid: 'p1', item, guest: lead.id, x: lead.x, z: lead.z }], V);
+          for (let i = 0; i < 34; i++) step(1 / 30);
+        }
         if (honk) { world.events([sample().honk], V); for (let i = 0; i < 9; i++) step(1 / 30); }
         if (build) { delete V.unlocked.castle; step(1 / 30); V.unlocked.castle = true; for (let i = 0; i < build * 30; i++) step(1 / 30); }
         if (done) { world.events([sample().done], V); for (let i = 0; i < done * 30; i++) step(1 / 30); }
