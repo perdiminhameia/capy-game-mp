@@ -9,10 +9,16 @@ const NOTE_TIME = 5000, NOTE_GAP = 1500;   // ms a hint about something new stay
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const guides = {
   spring: ['Arraste o dedo para andar', 'Pare na árvore para pegar laranjas', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
+  autumn: ['Arraste o dedo para andar', 'Pare na parreira para colher uvas', 'Pare na prensa e espere o suco!', 'Leve o suco a quem está na tina', 'Pegue as moedas', 'Pare no quadrado para comprar'],
   summer: ['Arraste o dedo para andar', 'Pare no coqueiro para pegar cocos', 'Pare no balcão e espere a água de coco!', 'Leve a água de coco a quem está na água', 'Pegue as moedas', 'Pare no quadrado para comprar'],
 };
 // Said once per phone when the thing is there, by what it looks like: a station's model, the animal that helps, or the savings box.
 const notes = {
+  pot: 'Leve pinhão à panela e sirva quentinho!',
+  bench: 'Traga o que falta para montar a pizza',
+  oven: 'Leve a pizza ao forno. Ela nunca queima!',
+  table: 'A mesa toda divide uma pizza',
+  bed: 'Com tomate sai pizza marguerita!',
   vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
   acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
@@ -24,6 +30,7 @@ const notes = {
 };
 const endings = {
   spring: { title: 'Que lugar maravilhoso!', text: 'Vocês criaram algo muito especial.' },
+  autumn: { title: 'Que fazenda aconchegante!', text: 'O forno-capivara está aceso. Pizza para todos!' },
   summer: { title: 'Que praia linda!', text: 'O castelo de areia ficou pronto. Olhem os fogos!' },
 };
 
@@ -34,6 +41,7 @@ export class HUD {
     this.amount = 0;
     this.guideProgress = new Map();
     this.beachSeen = localStorage.getItem('beachSeen') === '1';
+    this.farmSeen = localStorage.getItem('farmSeen') === '1';
     this.visitedSummer = localStorage.getItem('visitedSummer') === '1';
     this.names = new Map();
     this.upgradeRows = new Map();
@@ -98,7 +106,7 @@ export class HUD {
     this.note = null;
     this.notes = Object.entries(notes).flatMap(([look, message]) => {
       const there = things.filter(([thing]) => thing === look).map(([, check]) => check), key = `guideNote:${id}:${look}`;
-      return there.length && localStorage.getItem(key) !== '1' ? [{ key, message, ready: S => there.some(check => check(S)) }] : [];
+      return there.length && localStorage.getItem(key) !== '1' ? [{ key, message: look === 'savings' && id === 'autumn' ? 'Sobraram moedas? Guarde no forno-capivara, ou deixe para o fim' : message, ready: S => there.some(check => check(S)) }] : [];
     });
     this.guideKey = id === 'spring' ? 'guideDone' : `guideDone:${id}`;
     this.guideDone = !guides[id] || localStorage.getItem(this.guideKey) === '1';
@@ -116,6 +124,7 @@ export class HUD {
     for (const id of ['guide', 'guideArrow', 'toss', 'carry', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
     $('closet').classList.remove('news');
     this.toast('');
+    if (id === 'autumn') this.sawFarm();
     if (id === 'summer') {
       this.sawBeach();
       if (!this.visitedSummer) localStorage.setItem('visitedSummer', '1');
@@ -123,6 +132,7 @@ export class HUD {
     }
     this.createUpgradeRows(upgrades);
   }
+  sawFarm() { this.farmSeen = true; localStorage.setItem('farmSeen', '1'); }
   sawBeach() {
     if (this.beachSeen) return;
     this.beachSeen = true;
@@ -226,7 +236,10 @@ export class HUD {
       $('celebrationHat').src = `/art/clothes/${prize}.png`;
       text('celebrationPrizeText', `Vocês ganharam o ${CLOTHES[prize].name}! Está no guarda-roupa.`);
     }
-    $('goBeach').hidden = this.place !== 'spring' || !canTravel(S, 'summer');
+    const next = { spring: 'summer', summer: 'autumn' }[this.place];
+    $('goBeach').hidden = !next || !canTravel(S, next);
+    text('goBeach', next === 'autumn' ? 'Ir para a fazenda' : 'Ir para a praia');
+    $('goBeach').dataset.to = next || '';
     $('goSpring').hidden = this.place !== 'summer';
     // At the beach the sunset and the fireworks are the party: a small card below them, and nothing else in the way.
     $('celebration').classList.toggle('party', party);
@@ -322,14 +335,19 @@ export class HUD {
     }
     // Also in a room that began at the beach: the news is for who finished spring.
     const beach = this.place === 'spring' && !this.beachSeen && finishedIn(S, 'spring') && $('celebration').hidden;
+    const farm = this.place === 'summer' && !this.farmSeen && this.guideDone && !this.note && !this.notes.some(note => note.ready(S)) && finishedIn(S, 'summer') && $('celebration').hidden;
+    const news = beach || farm;
     const shop = this.guideDone && this.affordable && !this.upgradesSeen && !this.note;   // one hint at a time
-    const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : beach ? 'A praia abriu!' :
+    const message = this.stuck ? 'Ninguém quer isso? Jogue fora na composteira' : news ? (farm ? 'A fazenda abriu!' : 'A praia abriu!') :
       !this.guideDone ? guides[this.place][progress.step] : shop ? 'Você já pode comprar uma melhoria!' : '';
     $('guide').hidden = !message;
-    $('guide').classList.toggle('beach-guide', beach && !this.stuck);
+    $('guide').classList.toggle('beach-guide', news && !this.stuck);
     text('guideText', message);
-    const target = this.stuck ? this.config.stations.compost : !beach && !this.guideDone ? this.targets[progress.step] : null;
-    const button = this.stuck ? null : beach ? $('room') : this.guideDone && shop ? $('upgrades') : null;
+    let target = this.stuck ? this.config.stations.compost : !news && !this.guideDone ? this.targets[progress.step] : null;
+    if (target && !this.stuck && this.place === 'autumn' && progress.step === serveAt) {
+      target = S.guests.find(g => g.st === 'wait' && g.want?.item === this.starter?.to) || target;
+    }
+    const button = this.stuck ? null : news ? $('room') : this.guideDone && shop ? $('upgrades') : null;
     const arrow = $('guideArrow');
     arrow.hidden = !target && !button;
     if (button) this.pointAtButton(arrow, button);

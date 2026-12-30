@@ -20,6 +20,7 @@ const paths = {
   room: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   trip: '<path d="M3 16h18l-3 4H6zM12 4v12M12 5l6 8h-6M10 7l-5 6h5"/>',
   spring: '<path d="M4 15c3-2 5 2 8 0s5 2 8 0M4 19c3-2 5 2 8 0s5 2 8 0M8 11c3-3-2-4 1-7m6 7c3-3-2-4 1-7"/>',
+  autumn: '<path d="M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6"/>',
   summer: '<path d="M3 15c3-2 6-2 9 0s6 2 9 0M3 19c3-2 6-2 9 0s6 2 9 0M12 10V8m-7 3 2 1m12-1-2 1"/><path d="M8 13a4 4 0 0 1 8 0"/>',
 };
 export function icon(name) {
@@ -29,13 +30,16 @@ export function icon(name) {
 const palm = '<path d="M27 37c2-7 2-15-1-21" fill="none" stroke="#9a6a3f" stroke-width="3.4" stroke-linecap="round"/><g fill="#4f9a5b"><path d="M26 17c-5-6-12-5-15 0 5-2 10-1 15 0z"/><path d="M26 17c-1-8-8-11-13-9 6 1 9 4 13 9z"/><path d="M26 17c3-8 10-9 14-6-5 0-9 2-14 6z"/><path d="M26 17c6-4 13-2 15 4-5-3-9-4-15-4z"/></g><circle cx="24.500" cy="19" r="2.400" fill="#8a5a34"/><circle cx="28.800" cy="19.200" r="2.400" fill="#75492a"/>';
 const orange = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f29a32"/><circle cx="${x - r * .35}" cy="${y - r * .35}" r="${r * .22}" fill="#ffd08a"/><path d="M${x} ${y - r}c${r * .2}-${r * .7} ${r * .9}-${r * .8} ${r * 1.2}-${r * .5}-${r * .3} ${r * .6}-${r * .8} ${r * .7}-${r * 1.2} ${r * .5}z" fill="#5f9e52"/>`;
 const blossom = (x, y) => `<g fill="#f7a8bd">${[0, 72, 144, 216, 288].map(a => `<ellipse cx="${x}" cy="${y - 3.200}" rx="2.300" ry="3" transform="rotate(${a} ${x} ${y})"/>`).join('')}</g><circle cx="${x}" cy="${y}" r="1.700" fill="#ffd45e"/>`;
+const grapes = '<path d="M31 13c0-4 3-6 7-6M32 13c-5-4-7-4-9-3" fill="none" stroke="#6c713c" stroke-width="2"/><g fill="#70405e"><circle cx="27" cy="16" r="4"/><circle cx="35" cy="16" r="4"/><circle cx="31" cy="21" r="4"/><circle cx="27" cy="23" r="4"/><circle cx="35" cy="23" r="4"/><circle cx="31" cy="28" r="4"/></g>';
 const scenes = {
   spring: '<rect width="64" height="44" rx="12" fill="#fbe3b8"/><path d="M0 29c14-9 28-6 40-2s18 1 24-2v7c0 7-5 12-12 12H12C5 44 0 39 0 32z" fill="#a9c58c"/><ellipse cx="32" cy="33" rx="24" ry="9" fill="#d9c6a2"/><ellipse cx="32" cy="32.500" rx="20" ry="6.500" fill="#8fd0c6"/><path d="M19 22c-3-4 3-6 0-11M47 21c-3-4 3-6 0-11" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>' + orange(32, 25, 8.500) + blossom(10, 12),
   summer: '<rect width="64" height="44" rx="12" fill="#bfe6ea"/><circle cx="49" cy="12" r="7" fill="#ffc93f"/><path d="M0 26c6-2 10 1 16 0s10-2 16 0 10 1 16 0 10-2 16 0v8H0z" fill="#4fb3bb"/><path d="M0 33c12-4 24-2 36 0s20 0 28-2v1c0 7-5 12-12 12H12C5 44 0 39 0 32z" fill="#f4d99b"/>' + palm,
+  autumn: '<rect width="64" height="44" rx="12" fill="#f8d3a0"/><path d="M0 32q18-10 35-3t29-2v5q0 12-12 12H12Q0 44 0 32" fill="#d8894d"/>' + grapes,
 };
 const marks = {
   spring: ['0 0 20 20', orange(10, 11.500, 7)],
   summer: ['9 7 34 32', palm],
+  autumn: ['20 5 22 26', grapes],
 };
 export const scene = (place) => scenes[place] ? `<svg class="scene" viewBox="0 0 64 44" aria-hidden="true">${scenes[place]}</svg>` : '';
 export const mark = (place) => marks[place] ? `<svg class="mark" viewBox="${marks[place][0]}" aria-hidden="true">${marks[place][1]}</svg>` : '';

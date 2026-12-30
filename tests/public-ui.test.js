@@ -333,7 +333,7 @@ test('a first visit may begin at the beach: the choice, the words that follow it
     const p = t.page, summer = p.getByRole('radio', { name: 'Nível 2 · Verão, Médio' });
     assert.equal(await p.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 3);
     assert.equal(await p.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
-    assert.equal(await p.locator('.season svg.scene').count(), 2);
+    assert.equal(await p.locator('.season svg.scene').count(), 3);
     assert.equal(await p.locator('.intro').textContent(), 'Cuidem juntos de uma fonte termal.');
     await summer.click();
     assert.equal(await summer.getAttribute('aria-checked'), 'true');

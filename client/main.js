@@ -121,11 +121,12 @@ function askToTravel(to) {
   if (!connected || !latest || latest.trip || performance.now() < travelWait || !canTravel(latest, to)) return;
   net.send({ t: "travel", to });
   if (to === "summer") hud.sawBeach();
+  if (to === "autumn") hud.sawFarm();
   $("celebration").hidden = true;
   closeRoomSheet();
   waitToTravel(1800); // suppress a double tap, but let people try again if the request was refused
 }
-$("goBeach").onclick = () => askToTravel("summer");
+$("goBeach").onclick = () => askToTravel($("goBeach").dataset.to || "summer");
 $("goSpring").onclick = () => askToTravel("spring");
 $("stay").onclick = () => {
   if (!connected || !latest?.trip || performance.now() < stayWait) return;
@@ -239,6 +240,7 @@ function playerId() {
 function openRoomSheet() {
   if (!currentRoom || !latest) return;
   if (finishedIn(latest, "spring")) hud.sawBeach();
+  if (finishedIn(latest, "summer")) hud.sawFarm();
   rooms.openRoomSheet({ room: currentRoom, lan: currentLan, players: Object.values(latest.players), onLeave: () => location.reload() });
   showTravel();
 }

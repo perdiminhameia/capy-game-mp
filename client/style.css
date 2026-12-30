@@ -921,10 +921,11 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
   #celebration .prize img { width: 48px; height: 48px; }
   #celebration .celebration-actions { margin-top: 8px; }
   #celebration .celebration-actions button { min-height: 44px; margin-bottom: 4px; }
-  #celebration.party .card { width: min(100%, 560px); display: grid; grid-template-columns: minmax(0, 1fr) 176px; column-gap: 12px; align-items: center; text-align: left; }
+  #celebration.party .card { width: min(100%, 560px); display: grid; grid-template-columns: minmax(0, 1fr) 240px; column-gap: 12px; align-items: center; text-align: left; }
   .party h2, .party #celebrationText, .party .prize { grid-column: 1; }
-  #celebration.party .celebration-actions { grid-column: 2; grid-row: 1 / span 3; flex-direction: column; margin: 0; }
-  .party .celebration-actions button { flex: 0 0 auto; }
+  #celebration.party .celebration-actions { grid-column: 2; grid-row: 1 / span 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0; }
+  .party .celebration-actions button { margin: 0; }
+  .party .celebration-actions #keep { grid-column: 1 / -1; }
 }
 #arrival {
   position: absolute; z-index: 9; inset: 0;
@@ -955,7 +956,7 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 .public-room-row .room-row { min-height: 52px; font-size: 15px; }
 .public-room-row .room-name { flex-basis: 100%; }
 /* Where a new room begins: two cards, one chosen. */
-.season-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.season-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .season { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 7px 4px 6px; border-radius: 16px; background: #fffefa; border: 2px solid #e9d4b9; line-height: 1.15; }
 .season[aria-checked=true] { border-color: #d77e36; background: #fff0d6; box-shadow: 0 0 0 1px #d77e36; }
 .season[aria-checked=true]::after { content: '✓'; position: absolute; top: -6px; right: -4px; width: 21px; height: 21px; border-radius: 50%; background: #d77e36; color: white; border: 2px solid #fff9ec; font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; }
@@ -969,13 +970,15 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 #newRoomAbout { margin: 7px 0 0; }
 .place-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 5px; border-radius: 9px; background: #f6e6c9; color: #6b4a2e; font-size: 11px; font-weight: 800; white-space: nowrap; }
 .place-tag[data-place=summer] { background: #d9eeec; color: #2f5f62; }
+.place-tag[data-place=autumn] { background: #f6dec9; color: #713e59; }
+.season[data-place=autumn][aria-checked=true] { border-color: #8c4962; background: #fbe6d5; box-shadow: 0 0 0 1px #8c4962; }
 .place-tag .mark { width: 14px; height: 14px; }
 .place-level { display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 8px; background: #f3e4c8; color: #7a5a3c; font-size: 11px; vertical-align: 2px; }
 /* A short phone: less air, and the season cards lie down, so that the main button is in sight at once. */
 @media (max-height: 720px) {
-  .season { flex-direction: row; gap: 7px; padding: 5px 4px; }
+  .season { flex-direction: column; min-height: 44px; gap: 2px; padding: 5px 4px; }
   .season .scene { width: 44px; height: 31px; }
-  .season-words { align-items: flex-start; text-align: left; }
+  .season-words { align-items: center; text-align: center; }
   .season-name { font-size: 14px; }
   .primary.play-button { margin-top: 12px; }
 }
@@ -999,6 +1002,7 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
   .season-words { align-items: center; text-align: center; }
 }
 @media (max-height: 500px) and (min-width: 540px) and (max-width: 640px) {
+  html[data-mode="public"] #start .card { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); }
   html[data-mode="public"] #colors { max-width: 160px; justify-content: center; column-gap: 10px; }
 }
 
@@ -1023,7 +1027,7 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 @media (max-height: 740px) {
   html[data-open-rooms="on"] #start .hero, html[data-open-rooms="on"] #start .eyebrow, html[data-open-rooms="on"] #start .intro { display: none; }
 }
-@media (max-height: 660px) {
+@media (max-height: 740px) {
   html[data-open-rooms="on"] #openRoomList { height: 54px; }
   html[data-open-rooms="on"] #start h1 { font-size: 24px; }
   html[data-open-rooms="on"] #start h1 br { display: none; }
@@ -1063,7 +1067,17 @@ html[data-open-rooms="on"] #start .play-hint#playHint { margin-top: 8px; }
   html[data-open-rooms="on"] #start .card { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); }
 }
 @media (max-height: 340px) and (min-width: 540px) {
-  html[data-open-rooms="on"] .season { flex-direction: row; gap: 5px; }
-  html[data-open-rooms="on"] .season-words { align-items: flex-start; text-align: left; }
+  html[data-open-rooms="on"] .season { flex-direction: column; gap: 2px; }
+  html[data-open-rooms="on"] .season-words { align-items: center; text-align: center; }
   html[data-open-rooms="on"] .season .scene { width: 36px; height: 25px; }
+}
+/* Keep the creation choices and actions together on a short upright phone. */
+@media (max-height: 660px) and (max-width: 539px) {
+  #join.panel-open:has(#newRoomPanel:not([hidden])) { padding: 12px 18px; }
+  #join.panel-open:has(#newRoomPanel:not([hidden])) label { margin: 7px 0 3px; }
+  #join.panel-open #newRoomPanel { margin-top: 8px; padding-top: 0; }
+  #join.panel-open #newRoomMessage:empty { display: none; }
+  #join.panel-open #newRoomPanel .kind-row { margin-top: 7px; }
+  #join.panel-open #createRoom { margin-top: 8px; min-height: 48px; }
+  #join.panel-open #newRoomCancel { margin-top: 6px; }
 }
