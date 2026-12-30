@@ -31,15 +31,15 @@ export const AUTUMN_STATIONS = {
 };
 export const AUTUMN_UNLOCKS = {
   vine2: { name: 'Mais uvas', cost: 60, pad: { x: 1.4, z: -7 }, after: [] },
-  tubB: { name: 'Outra piscina', cost: 110, pad: { x: 7.3, z: 4 }, after: ['vine2'] },
+  tubB: { name: 'Outra tina', cost: 110, pad: { x: 7.3, z: 4 }, after: ['vine2'] },
   pinhao: { name: 'Pinhão quentinho', cost: 260, pad: { x: 2.8, z: -10.8 }, after: ['tubB'] },
   pizza: { name: 'Pizza de muçarela', cost: 520, pad: { x: -6.6, z: -6.5 }, after: ['pinhao'] },
   gralha: { name: 'Gralha caixa', cost: 640, pad: { x: 0.8, z: 10 }, after: ['pizza'], helper: 'cashier' },
   araucaria2: { name: 'Mais pinhão', cost: 760, pad: { x: 6.8, z: -11 }, after: ['gralha'] },
   tableB: { name: 'Outra mesa', cost: 1000, pad: { x: 7.4, z: -16.5 }, after: ['araucaria2'] },
-  tomate: { name: 'Tomate', cost: 1300, pad: { x: -2, z: -14.1 }, after: ['tableB'] },
+  tomate: { name: 'Tomate e marguerita', cost: 1300, pad: { x: -2, z: -14.1 }, after: ['tableB'] },
   cutia: { name: 'Cutia ajudante', cost: 1600, pad: { x: -6.2, z: 10 }, after: ['tomate'], helper: 'picker' },
-  forno: { name: 'Forno de capivara', cost: 45000, pad: { x: -3.2, z: 11 }, after: ['vine2'], fills: { vine2: 100, tubB: 100, pinhao: 200, pizza: 300, gralha: 300, araucaria2: 400, tableB: 500, tomate: 700, cutia: 900 } },
+  forno: { name: 'Forno-capivara', cost: 45000, pad: { x: -3.2, z: 11 }, after: ['vine2'], fills: { vine2: 100, tubB: 100, pinhao: 200, pizza: 300, gralha: 300, araucaria2: 400, tableB: 500, tomate: 700, cutia: 900 } },
 };
 export const AUTUMN_UPGRADES = {
   shoes: { name: 'Botina confortável', about: 'Todos andam mais rápido', costs: [48, 160, 245, 1400, 6200] },
