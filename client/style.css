@@ -992,7 +992,7 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
 }
 /* A sideways phone: who plays at the left, where to at the right, so that the main button is in sight. */
 @media (max-height: 500px) and (min-width: 540px) {
-  #start .card { width: min(100%, 680px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  #start .card { width: min(100%, 680px); display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 12fr); column-gap: 16px; align-items: start; }
   html[data-mode="public"] #start .card { padding: 10px 14px; }
   .start-who { position: sticky; top: 0; }
   .start-where { min-width: 0; }

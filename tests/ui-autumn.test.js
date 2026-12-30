@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { setup, pointer } from './ui-helpers.js';
-import { early, beach } from './fixtures.js';
+import { early, beach, autumn as realAutumn } from './fixtures.js';
 import { PLACES } from '../shared/config.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -73,9 +73,8 @@ test('farm guide, absent pizza state, and its ending without a hat', () => using
   me(c).carry = ['uva']; c.snap(); await guide('Pare na prensa e espere o suco!'); await arrowAt(PLACES.autumn.stations.press);
   c.state.guests = [{ id:'visitor', st:'wait', want:{ item:'sucoUva', qty:1, got:0 }, x:1, z:3, pool:'tubA', seat:0, kind:'sheep', ry:0, mood:1 }];
   me(c).carry = ['sucoUva']; c.snap(); await guide('Leve o suco a quem está na tina'); await arrowAt(c.state.guests[0]);
-  c.snap([{ e:'serve', pid:me(c).id }]); await guide('Pegue as moedas'); await arrowAt(PLACES.autumn.stations.tubA.pile);
-  c.snap([{ e:'collect', pid:me(c).id }]); await guide('Pare no quadrado para comprar'); await arrowAt(PLACES.autumn.unlocks.vine2.pad);
-  c.state.unlocked.vine2 = true; c.snap();
+  c.state.piles.tubA = 5; c.snap([{ e:'serve', pid:me(c).id }]); await guide('Pegue as moedas'); await arrowAt(PLACES.autumn.stations.tubA.pile);
+  c.snap([{ e:'collect', pid:me(c).id }]);
   await until(() => p.evaluate(() => localStorage.getItem('guideDone:autumn') === '1'), 'guide done');
   c.state.guests = [{ id:'g', st:'sit', want:null, x:0, z:0, pool:'tableA', seat:0, kind:'sheep', ry:0, mood:1 }];
   delete c.state.benches; delete c.state.ovens;
@@ -187,4 +186,154 @@ test('creating at the farm sends the chosen place', () => using({ publicMode:tru
   await until(() => c.httpLog.some(x => x.url === '/api/rooms' && x.method === 'POST'), 'created');
   const body=JSON.parse(c.httpLog.find(x => x.url === '/api/rooms' && x.method === 'POST').body);
   assert.equal(body.place, 'autumn');
+}));
+
+test('unrelated autumn actions teach in any order and let kitchen hints through', () => using({ welcomeState: autumn }, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p, '#arrival'), 'arrival');
+  Object.assign(c.state.unlocked, {pinhao:true,pizza:true});
+  c.snap([{e:'serve',pid:me(c).id,item:'pinhaoQuente'}, {e:'collect',pid:me(c).id,amount:5}]);
+  await until(async () => (await read(p, '#toast')).includes('pinhão'), 'early kitchen hint');
+  assert.equal(await p.evaluate(() => localStorage.getItem('guideDone:autumn')), null);
+  c.snap([{e:'put',pid:me(c).id,to:'benchA',item:'massa'}]);
+  c.snap([{e:'pick',pid:me(c).id,src:'dairy',item:'mussarela'}]);
+  await until(() => p.evaluate(() => localStorage.getItem('guideDone:autumn') === '1'), 'all lessons known');
+}));
+
+test('a kitchen hint can appear after 40 seconds without learned steps', () => using({welcomeState:autumn}, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p, '#arrival'), 'arrival');
+  const S=structuredClone(c.state); S.unlocked.pizza=true;
+  const note=await p.evaluate(async S => {
+    const { HUD }=await import('/hud.js'); const h=new HUD(()=>{}, {muted:true});
+    h.setPlace(S,'another'); h.guideStarted=performance.now()-40001;
+    document.querySelector('#toast').textContent=''; h.updateNotes(S);
+    return document.querySelector('#toast').textContent;
+  }, S);
+  assert.equal(note, 'Traga o que falta para montar a pizza');
+}));
+
+test('coin guide points to the nearest nonempty pile in every season', () => using({}, async (c,p) => {
+  await c.join();
+  for (const [id, make] of [['spring',early], ['summer',beach], ['autumn',autumn]]) {
+    const S=make(); S.place=id; const pools=Object.entries(PLACES[id].stations).filter(([,s])=>s.type==='pool');
+    const [first,second]=pools; S.piles={[first[0]]:7,[second[0]]:3};
+    const player=Object.values(S.players)[0]; Object.assign(player, second[1].pile, {carry:[]});
+    const result=await p.evaluate(async ({S,player}) => {
+      const {HUD}=await import('/hud.js'); const h=new HUD(()=>{}, {muted:true}); h.setPlace(S,'pile-test');
+      h.guideDone=false; h.guideInitialized=true; h.progress.step=h.starter ? 4 : 3;
+      h.progress.learned={pick:true,put:true,serve:true};
+      const world={screenOf:(x,y,z)=>({x:187.5+x*17,y:333.5+z*13,visible:true})};
+      h.updateGuide(S,player,world,false);
+      const arrow=document.querySelector('#guideArrow'); const at=parseFloat(arrow.style.left); const hidden=arrow.hidden;
+      for(const id of Object.keys(S.piles)) S.piles[id]=0;
+      h.updateGuide(S,player,world,false);
+      return {at, hidden, empty:arrow.hidden};
+    }, {S,player});
+    const expected=Math.max(30,Math.min(345,187.5+second[1].pile.x*17));
+    assert.equal(result.hidden,false,id); assert.ok(Math.abs(result.at-expected)<1,id); assert.equal(result.empty,true,id);
+  }
+}));
+
+test('farm savings piece has its own message', () => using({welcomeState:autumn}, async (c,p) => {
+  await c.join(); c.snap([{e:'piece',id:'forno'}]);
+  await until(async () => await read(p,'#toast') === 'O forno-capivara ganhou mais um pedaço!', 'piece message');
+}));
+
+test('reload muted starts each ambience silent, then unmuting restores it', () => using({}, async (c,p) => {
+  const values=await p.evaluate(async () => {
+    const {Audio}=await import('/audio.js'); const results=[];
+    const saved=window.AudioContext;
+    window.AudioContext=class {
+      constructor(){this.state='running'; this.sampleRate=100; this.destination={};}
+      createGain(){return {gain:{value:0},connect(node){return node;}};}
+      createBuffer(_,n){const data=new Float32Array(n);return {getChannelData(){return data;}};}
+      createBufferSource(){return {connect(node){return node;}, start(){},stop(){}};}
+      createBiquadFilter(){return {frequency:{value:0},connect(node){return node;}};}
+      suspend(){this.state='suspended';return Promise.resolve();}
+      resume(){this.state='running';return Promise.resolve();}
+    };
+    for(const place of ['spring','summer','autumn']) {
+      localStorage.setItem('muted','1'); const a=new Audio(); a.place=place; a.unlock();
+      const before=a.ambienceGain.gain.value; a.toggle(); const after=a.ambienceGain.gain.value;
+      clearInterval(a.springs); results.push([before,after]);
+    }
+    window.AudioContext=saved; return results;
+  });
+  for(const [before,after] of values) { assert.equal(before,0); assert.ok(after>0); }
+}));
+
+test('help history keeps prize places separately and drops owned or prize-free ones', () => using({}, async (c,p) => {
+  const result=await p.evaluate(async () => {
+    const {PLACES}=await import('/shared/config.js'); const {pendingHelpedIn,pack}=await import('/keep.js');
+    const {Closet}=await import('/closet.js');
+    const ids=Array.from({length:6},(_,i)=>`room${i}`);
+    const mix=[...ids.map(id=>`summer:${id}`),...ids.map(id=>`autumn:${id}`)];
+    const before=pendingHelpedIn(mix,[],4);
+    localStorage.setItem('closet',JSON.stringify({owned:[],helpedIn:mix}));
+    const closet=new Closet(); closet.collect([{n:'new',amount:1,open:1,place:'autumn'}],'farm','autumn');
+    const after=JSON.parse(localStorage.getItem('closet')).helpedIn;
+    closet.collect([{n:'again',amount:1,open:1,place:'summer'}],'room0','summer');
+    const revisited=JSON.parse(localStorage.getItem('closet')).helpedIn;
+    const old=PLACES.autumn.prize; PLACES.autumn.prize='futureHat';
+    const both=pendingHelpedIn(mix,[],4); const owned=pendingHelpedIn(mix,['sandcastle'],4);
+    localStorage.setItem('closet',JSON.stringify({owned:[],helpedIn:mix}));
+    const copy=pack();
+    const {CLOTHES}=await import('/shared/wardrobe.js');
+    const longIds=Array.from({length:8},(_,i)=>`abcdefghijklmn0${i}`);
+    localStorage.setItem('id','f'.repeat(32)); localStorage.setItem('name','Maria Eduard'); localStorage.setItem('color','rose');
+    localStorage.setItem('myRooms',JSON.stringify(longIds.map(id=>({id}))));
+    localStorage.setItem('closet',JSON.stringify({shells:1000000,owned:Object.keys(CLOTHES).filter(id=>CLOTHES[id].price!==0 && id!=='sandcastle'),look:{hat:'beach',shirt:'float',shoes:'petals'},helped:longIds,helpedIn:longIds.flatMap(id=>[`summer:${id}`,`autumn:${id}`])}));
+    const fullCopy=pack(); PLACES.autumn.prize=old;
+    return {before,after,revisited,both,owned,copy,fullCopy};
+  });
+  assert.deepEqual(result.before,['summer:room2','summer:room3','summer:room4','summer:room5']);
+  assert.deepEqual(result.after,['summer:room0','summer:room1',...result.before]);
+  assert.equal(result.revisited.at(-1),'summer:room0');
+  assert.deepEqual(result.both,[...result.before,'autumn:room2','autumn:room3','autumn:room4','autumn:room5']);
+  assert.deepEqual(result.owned,['autumn:room2','autumn:room3','autumn:room4','autumn:room5']);
+  for (const data of [result.copy,result.fullCopy]) {
+    assert.ok(data.length<=900); const copy=JSON.parse(Buffer.from(data,'base64url'));
+    assert.ok(copy.i.some(x=>x.startsWith('summer:')) && copy.i.some(x=>x.startsWith('autumn:')));
+  }
+}));
+
+test('three season names fit their cards at 568x320', async () => {
+  for (const publicMode of [false,true]) await using({publicMode,viewport:{width:568,height:320}}, async (c,p) => {
+    if (!publicMode) await p.locator('#newRoom').click();
+    const bad=await p.locator('.season:visible .season-name').evaluateAll(es=>es.filter(e=>{const a=e.getBoundingClientRect(),b=e.closest('.season').getBoundingClientRect();return a.left<b.left || a.right>b.right;}).map(e=>e.textContent));
+    assert.deepEqual(bad,[]);
+    await picture(p,publicMode?'public-568x320':'home-568x320');
+  });
+});
+
+test('the real autumn world can show its guide and savings message', () => using({stubWorld:false, welcomeState:realAutumn}, async (c,p) => {
+  await c.join();
+  await until(async () => !await visible(p,'#arrival') && await visible(p,'#guide'), 'real world');
+  c.snap([{e:'piece',id:'forno'}]);
+  await until(async () => (await read(p,'#toast')).includes('forno-capivara'), 'real world piece');
+  await picture(p,'real-world');
+}));
+
+test('movement and a purchase also count as two learned lessons for early hints', () => using({welcomeState:autumn}, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,'#arrival'), 'arrival');
+  Object.assign(c.state.unlocked,{pizza:true});
+  await pointer(p,'pointerdown',180,350); await pointer(p,'pointermove',220,350);
+  await until(async () => (await read(p,'#guideText')).includes('parreira'), 'movement learned');
+  await pointer(p,'pointerup',220,350);
+  c.snap([{e:'pour',id:'vine2',pid:me(c).id}]);
+  await until(async () => await read(p,'#toast') === 'Traga o que falta para montar a pizza', 'two lessons');
+  assert.equal(await p.evaluate(() => localStorage.getItem('guideDone:autumn')),null);
+}));
+
+test('helping many farms cannot evict beach history from the safety copy', () => using({welcomeState:() => ({...early(),place:'spring',doneIn:['spring','summer'],done:true,unlocked:{statue:true},trip:null})}, async (c,p) => {
+  const copy=await p.evaluate(async () => {
+    const {Closet}=await import('/closet.js'); const {pack}=await import('/keep.js');
+    localStorage.setItem('id','f'.repeat(32)); localStorage.setItem('name','Ana');
+    localStorage.setItem('closet',JSON.stringify({shells:0,owned:[],helped:[],helpedIn:['summer:first']}));
+    const closet=new Closet();
+    for(let i=0;i<8;i++) closet.collect([{n:`p${i}`,amount:1,open:1,place:'autumn'}],`farm${i}`,'autumn');
+    return pack();
+  });
+  assert.ok(copy.length<=900); assert.deepEqual(JSON.parse(Buffer.from(copy,'base64url')).i,['summer:first']);
+  c.kept=copy; await p.evaluate(()=>localStorage.clear()); await p.reload(); await c.join();
+  await until(async () => p.evaluate(()=>JSON.parse(localStorage.getItem('closet')||'{}').owned?.includes('sandcastle')), 'restored hat');
 }));

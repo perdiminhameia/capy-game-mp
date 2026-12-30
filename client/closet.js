@@ -1,7 +1,7 @@
 // This person's shells and clothes. Read the closet again before every change, because the game may be open in two tabs.
 import { PLACES } from '/shared/config.js';
 import { CLOTHES, MAX_SHELLS, PRIZE, SLOTS, cleanLook, clothes } from '/shared/wardrobe.js';
-import { keepSafe } from './keep.js';
+import { keepSafe, pendingHelpedIn } from './keep.js';
 
 export class Closet {
   constructor() {
@@ -20,11 +20,11 @@ export class Closet {
     const texts = (list, max) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').slice(-max);
     this.seen = texts(saved?.seen, 100);     // payments that are already in `shells`
     this.helped = texts(saved?.helped, 20);  // spring: unchanged room ids
-    this.helpedIn = texts(saved?.helpedIn, 20);  // other places: place:room
+    this.helpedIn = pendingHelpedIn(saved?.helpedIn, this.owned);  // other places: place:room
     for (const slot of SLOTS) if (this.look[slot] && !this.owns(this.look[slot])) this.look[slot] = null;
   }
   store() {
-    localStorage.setItem('closet', JSON.stringify({ shells: this.shells, owned: this.owned, look: this.look, seen: this.seen.slice(-100), helped: this.helped.slice(-20), helpedIn: this.helpedIn.slice(-20) }));
+    localStorage.setItem('closet', JSON.stringify({ shells: this.shells, owned: this.owned, look: this.look, seen: this.seen.slice(-100), helped: this.helped.slice(-20), helpedIn: pendingHelpedIn(this.helpedIn, this.owned) }));
     keepSafe();
     this.changed();
   }
@@ -42,9 +42,11 @@ export class Closet {
       if (!p.open || !room) continue;
       if (place === 'spring') {
         if (!this.helped.includes(room)) this.helped.push(room);
-      } else if (Object.hasOwn(PLACES, place)) {
+      } else if (Object.hasOwn(PLACES, place) && PLACES[place].prize && !this.owns(PLACES[place].prize)) {
         const key = `${place}:${room}`;
-        if (!this.helpedIn.includes(key)) this.helpedIn.push(key);
+        const at = this.helpedIn.indexOf(key);
+        if (at !== -1) this.helpedIn.splice(at, 1);
+        this.helpedIn.push(key);
       }
     }
     if (total) {
