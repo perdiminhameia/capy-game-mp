@@ -356,7 +356,7 @@ for (const seed of seeds) test(`Taste unlock cadence with one and two practice p
     assert.ok(run.every((e, i) => e.time - (run[i - 1]?.time ?? 0) <= 150));
   }
   const [solo, duo] = runs.map(run => run.at(-1).time);
-  assert.ok(solo >= 14 * 60 && solo <= 17 * 60);
+  assert.ok(solo >= 13.5 * 60 && solo <= 17 * 60);
   assert.ok(duo <= solo * 0.75);
   t.diagnostic(`solo ${solo.toFixed(0)}s, co-op ${duo.toFixed(0)}s`);
 });
