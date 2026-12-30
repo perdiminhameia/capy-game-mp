@@ -1,5 +1,5 @@
 // Gallery for World: the fixtures with somebody walking about and made-up events. Not part of the game.
-// ?view=early|middle|late|kinds|beach|beach-early &x= &z= (local player) &run=0 (stand still) &bare=1 (no buttons)
+// ?view=early|middle|late|kinds|beach|beach-early|autumn|autumn-full|autumn-early|forno-0…22 &x= &z= (local player) &run=0 (stand still) &bare=1 (no buttons)
 import { World } from '/world.js';
 import { early, late, beach } from '/tests/fixtures.js';
 import { CLOTHES, cleanLook } from '/shared/wardrobe.js';
@@ -73,16 +73,60 @@ const castleView = (n) => {
   S.done = n === 16; if (S.done) S.unlocked.castle = true;
   S.players.p1.carry = []; delete S.players.p2; S.guests = []; S.helpers = []; return S;
 };
-const views = { ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, () => castleView(i)])), 'castle-done': () => castleView(16), early, middle, late, kinds, clothes, dressed, beach: beachHere, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
+// The farm views come straight from the display contract, not from a practice simulation.
+const A = PLACES.autumn;
+const taste = Object.keys(A.unlocks).filter((id) => id !== A.ending);
+const autumnView = (built, early = false) => {
+  const full = built > taste.length, unlocked = Object.fromEntries(taste.slice(0, built).map((id) => [id, true]));
+  if (full) unlocked.forno = true;
+  const V = { place: 'autumn', time: early ? 39 : 770, wallet: early ? 28 : 690, earned: early ? 48 : 8100, done: full,
+    unlocked, pads: { forno: full ? A.unlocks.forno.cost : built ? 1300 : 0 }, upgrades: {}, sources: {}, machines: {}, benches: {}, ovens: {}, piles: {}, guests: [], helpers: [], players: {} };
+  let n = 0;
+  for (const id in A.stations) {
+    const s = A.stations[id]; if (s.unlock && !unlocked[s.unlock]) continue;
+    if (s.type === 'source') V.sources[id] = { n: full ? s.max : 3 + n++ % 2, p: full ? 0 : 0.69 };
+    else if (s.type === 'machine') V.machines[id] = { in: full ? s.maxIn : s.need + 2, out: full ? s.maxOut : early ? 1 : 3, p: 0.64 };
+    else if (s.type === 'bench') V.benches[id] = full ? { for: null, has: [], out: 'cruaMarguerita' } : { for: unlocked.tomate ? 'pizzaMarguerita' : 'pizzaMucarela', has: unlocked.tomate ? ['massa', 'mussarela'] : ['massa'], out: null };
+    else if (s.type === 'oven') V.ovens[id] = { in: full ? ['cruaMucarela', 'cruaMarguerita', 'cruaMarguerita', 'cruaMucarela'] : ['cruaMucarela', 'cruaMarguerita'],
+      out: full ? ['pizzaMucarela', 'pizzaMarguerita', 'pizzaMarguerita', 'pizzaMucarela'] : ['pizzaMucarela', 'pizzaMarguerita'], p: 0.58 };
+    else if (s.type === 'pool') {
+      const dish = s.menu[s.group && id === 'tableB' && unlocked.tomate ? 1 : 0];
+      V.piles[id] = early ? 9 : (s.group ? 106 : 34);
+      for (let seat = 0; seat < (early ? 2 : s.seats.length); seat++) {
+        const kind = A.guests[(V.guests.length + (built ? 0 : 2)) % A.guests.length], [x, z] = s.seats[seat], order = !s.group || seat === 0;
+        V.guests.push({ id: id + seat, kind, pool: id, seat, x: s.x + x, z: s.z + z, ry: [0.18, -0.08, -0.21][seat], st: order ? 'wait' : 'sit',
+          want: order ? { item: s.group ? dish : s.menu[seat === 1 && unlocked.pinhao ? 1 : 0], qty: s.group || seat === 1 ? 1 : 2, got: 0 } : null,
+          mood: [0.96, 0.68, 0.45][seat], ...(s.group && { group: id + '0' }) });
+      }
+    }
+  }
+  const order = ['pizzaMarguerita', 'pizzaMucarela', 'cruaMarguerita', 'cruaMucarela', 'uva', 'sucoUva', 'massa', 'mussarela', 'tomate', 'pinhao', 'pinhaoQuente'];
+  const carry = full ? [...order, 'pizzaMarguerita', 'sucoUva', 'pinhaoQuente'] : early ? ['uva', 'sucoUva'] : ['pizzaMarguerita', 'pizzaMucarela', 'sucoUva'];
+  const player = (id, name, color, x, z, ry, carry) => ({ id, name, color, x, z, ry, moving: false, carry, emote: null, look: cleanLook({ hat: 'orange' }) });
+  V.players.p1 = player('p1', 'Ana', 'caramel', early ? -2.4 : -4, early ? -0.3 : -4.6, 0.10, carry);
+  if (!early) V.players.p2 = player('p2', 'Leo', 'sky', -4.7, -1.15, -0.31, full ? [...order, 'mussarela', 'tomate', 'uva'] : ['cruaMucarela', 'cruaMarguerita']);
+  if (unlocked.gralha) V.helpers.push({ id: 'h1', role: 'cashier', x: -0.66, z: 3.3, ry: 0.14, moving: true, carry: [] });
+  if (unlocked.cutia) V.helpers.push({ id: 'h2', role: 'picker', x: -4.9, z: -7.9, ry: 0.42, moving: true, carry: ['uva', 'pinhao'] });
+  return V;
+};
+const autumn = () => autumnView(taste.length - 1), autumnEarly = () => autumnView(0, true), autumnFull = () => autumnView(taste.length + 1);
+const fornoView = (n) => {
+  const S = autumnView(taste.length); S.previewForno = n; S.done = n === 22;
+  if (S.done) S.unlocked.forno = true;
+  const shares = Object.values(A.unlocks.forno.fills);
+  S.pads.forno = S.done ? A.unlocks.forno.cost : shares.slice(0, Math.round(n * shares.length / 21)).reduce((a, b) => a + b, 0); S.players.p1.x = -2; S.players.p1.z = 10.3;
+  S.players.p1.carry = []; delete S.players.p2; S.guests = []; S.helpers = []; return S;
+};
+const views = { ...Object.fromEntries(Array.from({ length: 23 }, (_, i) => ['forno-' + i, () => fornoView(i)])), autumn, 'autumn-early': autumnEarly, 'autumn-full': autumnFull, ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, () => castleView(i)])), 'castle-done': () => castleView(16), early, middle, late, kinds, clothes, dressed, beach: beachHere, 'beach-early': beachEarly, 'beach-late': beachLate, 'beach-half': beachHalf, 'beach-sun': beachSun, 'beach-away': beachAway }, q = new URLSearchParams(location.search), canvas = document.getElementById('c');
 if (q.get('bare')) document.body.className = 'bare';
 let V = (views[q.get('view')] || late)(), run = q.get('run') !== '0', t = 0; const world = new World(canvas, V.place, V.layouts); world.setLocal('p1');
 const place = () => { const p = V.players.p1; if (q.has('x')) p.x = +q.get('x'); if (q.has('z')) p.z = +q.get('z'); }; place();
 const fit = () => world.resize(innerWidth, innerHeight, devicePixelRatio); addEventListener('resize', fit); fit();
 
 export const sample = () => {
-  const p = V.players.p1, g = V.guests[0], at = { x: p.x, z: p.z }, summer = V.place === 'summer', cfg = placeOf(V);
-  const src = summer ? 'palm1' : 'tree1', to = summer ? 'opener' : 'juicer', pool = summer ? 'tideA' : 'poolA';
-  const raw = cfg.stations[src].item, dish = cfg.stations[to].to, unlock = summer ? 'freezer' : to, pour = summer ? 'palm2' : cfg.ending;
+  const p = V.players.p1, g = V.guests[0], at = { x: p.x, z: p.z }, summer = V.place === 'summer', farm = V.place === 'autumn', cfg = placeOf(V);
+  const src = farm ? 'vine1' : summer ? 'palm1' : 'tree1', to = farm ? 'press' : summer ? 'opener' : 'juicer', pool = farm ? 'tubA' : summer ? 'tideA' : 'poolA';
+  const raw = cfg.stations[src].item, dish = cfg.stations[to].to, unlock = farm ? 'vine2' : summer ? 'freezer' : to, pour = summer ? 'palm2' : cfg.ending;
   return {
     pick: { e: 'pick', pid: 'p1', item: raw, src, ...at }, put: { e: 'put', pid: 'p1', item: raw, to, ...at }, serve: { e: 'serve', pid: 'p1', item: dish, guest: g?.id, ...at },
     pay: { e: 'pay', pool, amount: 24, tip: 6, x: cfg.stations[pool].x, z: cfg.stations[pool].z }, collect: { e: 'collect', pid: 'p1', pool, amount: 40, ...at }, made: { e: 'made', item: dish, at: to, x: cfg.stations[to].x, z: cfg.stations[to].z },
@@ -103,13 +147,14 @@ const step = (dt) => {
     // away: it comes, waits a moment and reverses out again
     const truck = V.movers?.truck; if (truck && truck.here === false) { const s = PLACES.summer.stations.truck, k = (t % 9) / 9, way = k < 0.4 ? 1 - k / 0.4 : k < 0.6 ? 0 : (k - 0.6) / 0.4; truck.x = s.x + (s.from - s.x) * way; truck.moving = way > 0 && way < 1; }
     for (const h of V.helpers) { h.x += Math.sin(h.ry) * dt * 2; h.z += Math.cos(h.ry) * dt * 2; if (Math.abs(h.x) > 1.7 || h.z > 8 || h.z < -8) h.ry = Math.atan2(-h.x, -h.z); } }
+  if (V.place === 'autumn' && world.place === 'autumn') world.life.previewForno = V.previewForno ?? -1;
   world.render(V, dt);
 };
 Object.assign(window, { world, step, sample, views, travel, STATIONS, UNLOCKS, CLOTHES, PLACES });   // for scripts/shot-world.mjs and tests/world.test.js
 Object.defineProperty(window, 'V', { get: () => V, set: (v) => { V = v; } });
 if (!q.get('bare')) {
   const bar = document.getElementById('bar'), button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; bar.append(b); };
-  const labels = { ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, 'Castelo: ' + i])), 'castle-done': 'Castelo: pronto', early: 'Começo', middle: 'Meio', late: 'Quase no fim', kinds: 'Bichos', clothes: 'Roupas', dressed: 'Desfile', beach: 'Praia', 'beach-early': 'Começo na praia', 'beach-late': 'Praia cheia', 'beach-half': 'Meia praia', 'beach-sun': 'Sol nas cadeiras', 'beach-away': 'Sem caminhão' };
+  const labels = { ...Object.fromEntries(Array.from({ length: 23 }, (_, i) => ['forno-' + i, 'Forno: ' + i])), autumn: 'Outono', 'autumn-early': 'Começo no outono', 'autumn-full': 'Outono cheio', ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['castle-' + i, 'Castelo: ' + i])), 'castle-done': 'Castelo: pronto', early: 'Começo', middle: 'Meio', late: 'Quase no fim', kinds: 'Bichos', clothes: 'Roupas', dressed: 'Desfile', beach: 'Praia', 'beach-early': 'Começo na praia', 'beach-late': 'Praia cheia', 'beach-half': 'Meia praia', 'beach-sun': 'Sol nas cadeiras', 'beach-away': 'Sem caminhão' };
   const actions = { pick: 'Pegar', put: 'Pôr', serve: 'Servir', pay: 'Pagar', collect: 'Recolher', made: 'Pronto', unlock: 'Abrir', upgrade: 'Melhorar', emote: 'Carinho', pour: 'Despejar', toss: 'Compostar', done: 'Festa', honk: 'Buzina', join: 'Entrou', leave: 'Saiu', trip: 'Convite', stay: 'Ficar', arrive: 'Chegada' };
   for (const k in views) button(labels[k], () => show(views[k]())); button('Viajar', travel); button('Andar', () => { run = !run; });
   for (const k in actions) button(actions[k], () => world.events([sample()[k]], V));
