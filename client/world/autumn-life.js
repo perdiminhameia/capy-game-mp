@@ -132,7 +132,10 @@ export class AutumnLife {
       const q = guests[i], table = q && own(this.tableById, q.pool); if (!table || typeof q.group !== 'string') continue;
       if (q.st === 'wait' && own(this.world.cfg.recipes, q.want?.item)) {
         table.group = q.group; table.item = q.want.item; table.ready = 0;
-      } else if (q.st === 'happy' && q.group === table.group) table.happy = true;
+      } else if (q.st === 'happy') {
+        if (q.group !== table.group && own(this.world.cfg.recipes, q.ate)) { table.group = q.group; table.item = q.ate; table.ready = 0; }
+        if (q.group === table.group) table.happy = true;
+      }
     }
   }
   table(V, id, see, grow) {

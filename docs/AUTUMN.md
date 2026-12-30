@@ -61,7 +61,7 @@ Guests: `sheep owl deer squirrel porcupine guineafowl`. Helpers: cashier `gralha
   and nothing it does not need. With all parts the raw pizza is there at once (`out`, event `made`); until somebody takes it the bench takes no more parts. Who brought the last part has a free hand and gets it by standing there.
 - **Oven** `S.ovens[id] = { in: [raw…], out: [pizza…], p }`, `maxIn` 4, `maxOut` 4, `time` 5: bakes the first of `in`, one after the other, any kind. Nothing burns; it waits while `out` is full. Event `made`.
 - **Groups**: at a pool with `group: true` 2 or 3 guests come together to a table that is wholly free, and order **one** pizza (`qty` 1). All have `group`: the id of the first, who alone has `want` and is `wait`; the others sit in state `sit` with `want` null.
-  When it is served all are `happy` together and leave together; coins, tip and mood are those of the first. The order comes when all have sat down.
+  When it is served all are `happy` together and leave together; coins, tip and mood are those of the first, who keeps the pizza as `ate`. The order comes when all have sat down.
 - A pool's `menu` says what its guests order (missing: the place's `menu`). New guests choose by chance among all free tub seats and all free tables that have something to order.
 - The waiter also takes baked pizzas from the oven to tables. `handsStuck` knows benches and ovens.
 

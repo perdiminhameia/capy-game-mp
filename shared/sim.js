@@ -720,6 +720,7 @@ function serve(S, a, g, rng) {
   event(S, 'pay', rules(S).stations[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
   S._happy++;
   g.st = 'happy'; g.want = null; g._happyUntil = S.time + (3 + rng()) / PACE;
+  if (g.group) g.ate = item; // whoever joins now sees it on the table too
   if (g.group) for (const other of S.guests) if (other !== g && other.group === g.group) {
     other.st = 'happy'; other._happyUntil = g._happyUntil;
   }

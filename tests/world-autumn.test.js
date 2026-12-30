@@ -158,3 +158,12 @@ test('the heaviest farm stays under 105 calls and 135k triangles at phone and de
   for (const r of Object.values(result)) assert.ok(r.calls <= 105 && r.triangles <= 135000 && r.calls > 42 && r.triangles > 45000, JSON.stringify(r));
   await page.close();
 });
+
+test('who arrives while a table is happy sees its pizza there', async () => {
+  const { page, errors } = await open('webkit', 'autumn-full');
+  const seen = await page.evaluate(() => {
+    const group = V.guests.filter((g) => g.group), first = group.find((g) => g.want), all = group.filter((g) => g.group === first.group), item = first.want.item;
+    for (const g of all) { g.st = 'happy'; g.want = null; } Object.assign(V.players.p1, { x: first.x, z: first.z + 3 }); const count = () => { world.reset(); step(0.03); return world.batches[item].n; }, without = count(); for (const g of V.guests) if (g.id === first.id) g.ate = item; return count() - without;
+  });
+  assert.deepEqual(errors, []); assert.equal(seen, 1); await page.close();
+});
