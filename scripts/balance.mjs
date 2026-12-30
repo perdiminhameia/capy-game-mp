@@ -1,4 +1,4 @@
-import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, handsStuck, isOpen, padLimit, padVisible, placeOf, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, benchNeeds, handsStuck, isOpen, padLimit, padVisible, pizzaKitchen, placeOf, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, buyUpgrade, createState, dropCarry, gotShells, movePlayer, step } from '../shared/sim.js';
 
@@ -7,6 +7,8 @@ const dt = 1 / 24;
 const PLANS = {
   spring: { upgrades: 'tree2', share: 'juicer', machines: 'juicer', deeper: 'melons', cashier: 'otter' },
   summer: { upgrades: 'palm2', share: 'freezer', machines: 'palm2', deeper: 'caramelo', all: 'truck', cashier: 'arara' },
+  // The farm has several dishes close together early on: buy only the walking and carrying essentials first.
+  autumn: { upgrades: 'vine2', share: 'vine2', machines: 'cutia', deeper: 'tomate', all: 'cutia', cashier: 'gralha', essentials: 'gralha', upgradeShare: 0.07 },
 };
 const GUIDES = new Map();
 function guideTo(place, plan) {
@@ -18,7 +20,7 @@ function guideTo(place, plan) {
     for (let next = m; (next = machines.find(([, o]) => o.from === next.to));) { after.push(next[0]); next = next[1]; }
     return [id, { after, dish: at[after.at(-1) ?? id].to }];
   }));
-  return { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: supply.filter(([, s]) => s.solid), machines, recipes };
+  return { plan, at, stations, unlocks, upgrades, pads: Object.keys(unlocks), supply, still: [...supply, ...stations.filter(([, s]) => ['bench', 'oven'].includes(s.type))].filter(([, s]) => s.solid), machines, recipes };
 }
 function guide(S) {
   const place = placeOf(S);
@@ -106,8 +108,15 @@ function valid(S, bot, p) {
     const { x, mark } = S.shades[id];
     return Math.abs(x - mark) > 0.06 && (bot.at < bot.path.length || distance(p, markOf(S, id)) <= SHADE.reach);
   }
-  if (type === 'put') return p.carry.includes(item) && S.machines[id].in < at[id].maxIn;
-  if (type === 'serve') return S.guests.some(g => g.st === 'wait' && g.pool === id && p.carry.includes(g.want.item));
+  if (type === 'put') return p.carry.includes(item) && (
+    S.benches?.[id] ? benchNeeds(S, id).includes(item)
+      : S.ovens?.[id] ? S.ovens[id].in.length < at[id].maxIn : S.machines[id].in < at[id].maxIn);
+  if (type === 'pick' && (S.benches?.[id] || S.ovens?.[id])) {
+    return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target
+      && (S.benches?.[id]?.out === item || S.ovens?.[id]?.out[0] === item);
+  }
+  if (type === 'serve') return S.guests.some(g => g.st === 'wait' && g.pool === id && g.want && p.carry.includes(g.want.item));
+  if (type === 'pick' && at[id].part && !Object.keys(S.benches).some(bench => benchNeeds(S, bench).includes(item))) return false;
   return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target && (at[id].type === 'net' || S.sources[id]?.n || S.machines[id]?.out);
 }
 
@@ -120,7 +129,7 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
   const shaded = id => S.shades?.[id]?.ok ? 1 + at[id].tip / 1.5 : 1;
   const claimed = (type, id) => others.some(b => b.action?.type === type && b.action.id === id && valid(S, b, S.players[b.id]));
   const poolDemand = {}, need = {}, gifts = {}, teammate = {}, waiting = {};
-  for (const g of S.guests) if (g.st === 'wait') {
+  for (const g of S.guests) if (g.st === 'wait' && g.want) {
     const n = g.want.qty - g.want.got, item = g.want.item;
     poolDemand[g.pool] ??= {};
     poolDemand[g.pool][item] = (poolDemand[g.pool][item] || 0) + n;
@@ -134,9 +143,10 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
   for (const a of [...others.map(b => S.players[b.id]), ...waiter]) for (const i of a.carry) teammate[i] = (teammate[i] || 0) + 1;
   // Buy a useful level only when its price is a modest part of current income.
   if (upgradesEnabled && S.unlocked[plan.upgrades]) {
-    const limit = Math.max(0, S.earned * 0.18);
+    const limit = Math.max(0, S.earned * (plan.upgradeShare ?? 0.18));
     const levels = [ ['basket', 2], ['shoes', 3], ['soil', 2], ['machines', 3], ['service', 3], ['helpers', 2] ];
     for (const [id, max] of levels) {
+      if (plan.essentials && !S.unlocked[plan.essentials] && (!['shoes', 'basket'].includes(id) || S.upgrades[id])) continue;
       if (id === 'helpers' && S.helpers.length < 2 || id === 'machines' && !S.unlocked[plan.machines]) continue;
       const lv = S.upgrades[id] || 0, price = upgrades[id].costs[lv];
       if (lv < (S.unlocked[plan.all] ? 9 : max) && price < (lv < max ? limit : limit / 2) && price <= S.wallet && (S.unlocked[plan.deeper] || lv < 2)) {
@@ -172,10 +182,33 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
     if (n) offer('put', id, (worth(recipes[id].dish) * (1 + n) / m.need) * rawValue * (factoryBot ? 1.7 : runnerBot ? 0.82 : 1.05), goals(S, id), m.from);
   }
   if (tends) for (const [id, shade] of Object.entries(S.shades ?? {})) if (Math.abs(shade.x - shade.mark) > SHADE.near * 0.8) {
-    offer('shade', id, at[id].tip * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [markOf(S, id)]);
+    offer('shade', id, at[id].tip * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id && g.want ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [markOf(S, id)]);
+  }
+  if (S.benches) {
+    const { raw, dishes } = pizzaKitchen(S);
+    for (const [id, bench] of Object.entries(S.benches)) {
+      const parts = benchNeeds(S, id), delivering = parts.filter(part => p.carry.includes(part));
+      const value = bench.for ? worth(bench.for) : worth(dishes[0]) / 2;
+      if (delivering.length) offer('put', id, value * (delivering.length === parts.length ? 1.7 : 0.45), goals(S, id), delivering[0]);
+      if (p.carry.length >= cap) continue;
+      if (bench.out) offer('pick', id, worth(raw[bench.out]) * 1.4, goals(S, id), bench.out, itemCount(p.carry, bench.out) + 1);
+      for (const [src, source] of supply) if (source.part && parts.includes(source.item) && !p.carry.includes(source.item)
+        && !teammate[source.item] && S.sources[src]?.n) {
+        const canFinish = delivering.length + 1 === parts.length;
+        offer('pick', src, value * (canFinish ? 0.84 : 0.62), goals(S, src), source.item, 1);
+      }
+    }
+    for (const [id, oven] of Object.entries(S.ovens)) {
+      const pizza = p.carry.find(item => Object.hasOwn(raw, item)), baked = oven.out[0];
+      if (pizza && oven.in.length < at[id].maxIn) offer('put', id, worth(raw[pizza]) * 1.9, goals(S, id), pizza);
+      if (baked && p.carry.length < cap && need[baked] > (teammate[baked] || 0) + itemCount(p.carry, baked)) {
+        offer('pick', id, worth(baked) * 1.7, goals(S, id), baked, itemCount(p.carry, baked) + 1);
+      }
+    }
   }
   if (p.carry.length < cap) {
     for (const [id, s] of supply) {
+      if (s.part) continue;
       const n = S.sources[id]?.n || S.machines[id]?.out || 0;
       if (!n && (s.type !== 'net' || !S.sources[id]) || s.type === 'truck' && !S.movers[id].here) continue;
       const item = s.item || s.to;
@@ -200,8 +233,8 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
       if (canPick > 0) offer('pick', id, price * (canPick + 0.6), goals(S, id), item, own + canPick, wait);
     }
   }
-  // A vendor stops where people serve: when nobody wants anything of what fills the hands, all of it goes into the compost basket.
-  if (!action && S.movers && handsStuck(S, p)) action = { type: 'toss', id: 'compost', goals: goals(S, 'compost') };
+  // A vendor may stop beside the guests, and cooks sometimes bring an unneeded part: use compost when nothing else takes it.
+  if (!action && (S.movers || S.benches) && handsStuck(S, p)) action = { type: 'toss', id: 'compost', goals: goals(S, 'compost') };
   return action;
 }
 
@@ -216,9 +249,9 @@ function rngOf(seed) {
 
 const stamp = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// A room at the beach has finished spring.
+// A practice room has the requested place open.
 const roomAt = (place, saved, layout) => place === 'spring' ? saved
-  : { unlocked: Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true])), place, places: { [place]: saved }, layouts: layout && { [place]: layout } };
+  : { unlocked: Object.fromEntries(Object.keys(UNLOCKS).map(id => [id, true])), place, places: { [place]: saved }, layouts: layout && { [place]: layout }, ...(place === 'autumn' && { open: [place] }) };
 
 const at = (S, id) => guide(S).at[id];
 

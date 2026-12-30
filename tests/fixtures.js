@@ -51,3 +51,33 @@ export function beach(layout) {
   S.guests.push({ id: 'gw', kind: 'turtle', pool: 'tideA', seat: 1, x: 0, z: 9, ry: Math.PI, st: 'walk', want: null, mood: 1 });
   return S;
 }
+
+// The farm kitchen during Taste, with a group waiting for its pizza.
+export function autumn() {
+  const S = { ...base(), place: 'autumn', layouts: {}, doneIn: ['spring', 'summer'], open: [], trip: null, benches: {}, ovens: {} };
+  const { stations, unlocks, guests, menu } = placeOf(S);
+  S.time = 880; S.wallet = 490; S.earned = 7400;
+  for (const id in unlocks) if (id !== 'forno') S.unlocked[id] = true;
+  S.pads.forno = 1500;
+  S.players = { p1: player('p1', 'Ana', 'caramel', -4, -9, ['massa', 'mussarela', 'tomate']), p2: player('p2', 'Leo', 'cocoa', 0.5, 2.6, ['sucoUva', 'pinhaoQuente']) };
+  S.helpers = [
+    { id: 'h-gralha', role: 'cashier', x: -0.8, z: 7.5, ry: 1, moving: true, rest: false, carry: [] },
+    { id: 'h-cutia', role: 'picker', x: 2.5, z: -7.7, ry: 0, moving: true, rest: false, carry: ['pinhao', 'pinhao'] },
+  ];
+  for (const [id, s] of Object.entries(stations)) {
+    if (s.type === 'source') S.sources[id] = { n: s.max - 1, p: 0.5 };
+    if (s.type === 'machine') S.machines[id] = { in: 3, out: 3, p: 0.5 };
+    if (s.type === 'bench') S.benches[id] = { for: 'pizzaMarguerita', has: ['massa', 'tomate'], out: null };
+    if (s.type === 'oven') S.ovens[id] = { in: ['cruaMucarela', 'cruaMarguerita'], out: ['pizzaMucarela'], p: 0.45 };
+    if (s.type === 'pool') {
+      S.piles[id] = s.group ? 0 : 50;
+      s.seats.forEach(([dx, dz], seat) => {
+        const leader = !s.group || seat === 0, i = S.guests.length;
+        S.guests.push({ id: `g${i}`, kind: guests[i % guests.length], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0,
+          ...(s.group && { group: `g${i - seat}` }), st: leader ? 'wait' : 'sit', mood: 0.7,
+          want: leader ? { item: s.group ? 'pizzaMucarela' : menu[i % 2], qty: s.group ? 1 : seat + 1, got: 0 } : null });
+      });
+    }
+  }
+  return S;
+}

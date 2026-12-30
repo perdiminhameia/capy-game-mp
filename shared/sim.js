@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
   HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  isOpen, padLimit, padPieces, padVisible, placeOf, playerCapacity, playerSpeed,
+  benchNeeds, isOpen, padLimit, padPieces, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
 import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
@@ -33,6 +33,7 @@ function sorted(place) {
   // A dish and everything it is made of, one thing after the other.
   const madeOf = item => [item, ...of('machine').filter(([, m]) => m.to === item).flatMap(([, m]) => madeOf(m.from))];
   return { ...place, all, goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
+    benches: of('bench'), ovens: of('oven'),
     shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks),
     // `scarce`: what a dish that begins on a truck is made of; there is only so much of it.
     dishes: place.menu.map(item => {
@@ -63,12 +64,16 @@ const nItem = (actor, item) => actor.carry.reduce((n, i) => n + (item === i), 0)
 const addCoins = (a, b) => Math.min(MAX_COINS, a + b);
 
 function readyStations(S) {
-  const { goods, vendors, trucks, machines, pools, shades } = rules(S);
+  const { goods, vendors, trucks, machines, pools, shades, benches, ovens } = rules(S);
+  if (benches.length) S.benches ??= {};
+  if (ovens.length) S.ovens ??= {};
   for (const [id, s] of goods) if (isOpen(S, id) && !S.sources[id]) S.sources[id] = { n: s.load ?? s.max, p: 0 };
   for (const [id, s] of trucks) if (isOpen(S, id) && !S.movers[id]) S.movers[id] = { x: s.from, z: s.z, ry: Math.sign(s.x - s.from) * Math.PI / 2, moving: true, here: false, _pause: 0 };
   for (const [id] of shades) if (isOpen(S, id) && !S.shades[id]) S.shades[id] = { x: markAt(S, id), mark: markAt(S, id), ok: true };
   for (const [id, s] of vendors) if (isOpen(S, id) && !S.movers[id]) S.movers[id] = { x: s.x, z: s.z, ry: 0, moving: false, _path: { points: s.path.map(([x, z]) => point(x, z)), goal: true, i: 0 } };
   for (const [id] of machines) if (isOpen(S, id) && !S.machines[id]) S.machines[id] = { in: 0, out: 0, p: 0 };
+  for (const [id] of benches) if (isOpen(S, id)) S.benches[id] ??= { for: null, has: [], out: null };
+  for (const [id] of ovens) if (isOpen(S, id)) S.ovens[id] ??= { in: [], out: [], p: 0 };
   for (const [id] of pools) if (isOpen(S, id)) S.piles[id] ??= 0;
 }
 
@@ -161,7 +166,7 @@ const isLater = id => /^[a-z]+$/.test(id) && !Object.hasOwn(PLACES, id);
 function enter(S, id) {
   const { _events, ...place } = load(id, S._kept[id], S.layouts);
   delete S._kept[id];
-  delete S.movers; delete S.shades; // not every place has them
+  delete S.movers; delete S.shades; delete S.benches; delete S.ovens; // not every place has them
   Object.assign(S, place);
   S._events.push(..._events);
 }
@@ -462,7 +467,7 @@ function payPad(S, p, dt) {
 }
 
 function produce(S, dt) {
-  const { goods, machines } = rules(S);
+  const { goods, machines, ovens } = rules(S);
   const growth = PACE * (1 + SOIL_RATE_PER_LEVEL * (S.upgrades.soil || 0));
   const speed = PACE * (1 + MACHINE_RATE_PER_LEVEL * (S.upgrades.machines || 0));
   for (const [id, s] of goods) {
@@ -482,6 +487,19 @@ function produce(S, dt) {
       event(S, 'made', m, { at: id, item: m.to });
     }
     if (slot.in < m.need || slot.out >= m.maxOut) slot.p = 0;
+  }
+  if (!ovens.length) return;
+  const { raw } = pizzaKitchen(S);
+  for (const [id, oven] of ovens) {
+    const slot = S.ovens[id];
+    if (!slot?.in.length || slot.out.length >= oven.maxOut) continue;
+    slot.p += dt * speed / oven.time;
+    while (slot.p >= 1 - EPS && slot.in.length && slot.out.length < oven.maxOut) {
+      const item = raw[slot.in.shift()];
+      slot.out.push(item); slot.p = Math.max(0, slot.p - 1);
+      event(S, 'made', oven, { at: id, item });
+    }
+    if (!slot.in.length || slot.out.length >= oven.maxOut) slot.p = 0;
   }
 }
 
@@ -547,15 +565,22 @@ function supply(S, parts) {
   return n;
 }
 
-function order(S, first, rng) {
-  const { first: starter, dishes, many } = rules(S);
-  if (first) return { item: starter, qty: 1, got: 0 };
-  const open = dishes.filter(({ from }) => from.some(id => isOpen(S, id))), left = Object.create(null);
-  for (const { item, scarce } of open) if (scarce) left[item] = supply(S, scarce) - S.guests.reduce((n, g) => n + (g.st === 'wait' && g.want.item === item ? g.want.qty - g.want.got : 0), 0);
+// A pizza can be ordered as soon as all of its part sources are open.
+function dishOpen(S, dish) {
+  const { goods, recipes } = rules(S), recipe = recipes?.[dish.item];
+  return recipe ? recipe.parts.every(part => goods.some(([id, s]) => s.part && s.item === part && isOpen(S, id)))
+    : dish.from.some(id => isOpen(S, id));
+}
+
+function order(S, g, rng) {
+  const { first: starter, dishes, many, stations } = rules(S), { menu, group } = stations[g.pool];
+  if (g._first) return { item: starter, qty: 1, got: 0 };
+  const open = dishes.filter(dish => (!menu || menu.includes(dish.item)) && dishOpen(S, dish)), left = Object.create(null);
+  for (const { item, scarce } of open) if (scarce) left[item] = supply(S, scarce) - S.guests.reduce((n, g) => n + (g.st === 'wait' && g.want?.item === item ? g.want.qty - g.want.got : 0), 0);
   const choices = open.map(({ item }, i) => [item, i + 1]).filter(([item]) => !(left[item] <= 0));
   // Keep the newest dishes featured without letting a queue for a temporarily
   // scarce dish crowd most other orders out of the place.
-  for (const g of S.guests) if (g.st === 'wait') {
+  for (const g of S.guests) if (g.st === 'wait' && g.want) {
     const choice = choices.find(([item]) => item === g.want.item);
     if (choice) choice[2] = (choice[2] || 0) + g.want.qty - g.want.got;
   }
@@ -563,6 +588,7 @@ function order(S, first, rng) {
   let pick = rng() * choices.reduce((sum, [, w]) => sum + w, 0);
   let item = choices.at(-1)[0];
   for (const [id, w] of choices) { if (pick < w) { item = id; break; } pick -= w; }
+  if (group) return { item, qty: 1, got: 0 };
   const q = rng();
   const qty = S.unlocked[many[4]] ? 1 + Math.floor(q * 4) : S.unlocked[many[3]] ? 1 + Math.floor(q * 3)
     : q < 0.56 ? 1 : q < 0.91 ? 2 : 3;
@@ -570,18 +596,33 @@ function order(S, first, rng) {
 }
 
 function guests(S, dt, rng) {
-  const { pools, gate, guests: kinds } = rules(S);
+  const { pools, gate, guests: kinds, dishes } = rules(S);
   S._arrival -= dt;
   if (S._arrival <= EPS) {
-    // Any free seat anywhere, so that people have a reason to go everywhere.
-    const free = pools.flatMap(([id, pool]) => id in S.piles ? pool.seats.map((_, seat) => ({ id, seat })) : [])
-      .filter(({ id, seat }) => !S.guests.some(g => g.pool === id && g.seat === seat && g.st !== 'leave'));
-    if (free.length) {
+    // Every open seat is a ticket, but a table has just one (and must be wholly free).
+    let free;
+    for (const [id, pool] of pools) {
+      if (!(id in S.piles)) continue;
+      let taken = 0;
+      for (const g of S.guests) if (g.pool === id && g.st !== 'leave') taken |= 1 << g.seat;
+      if (pool.group ? S._first || taken : taken === (1 << pool.seats.length) - 1) continue;
+      if (pool.menu && !dishes.some(d => pool.menu.includes(d.item) && dishOpen(S, d))) continue;
+      if (pool.group) (free ??= []).push({ id, seat: 0, group: pool.seats.length });
+      else for (let seat = 0; seat < pool.seats.length; seat++) {
+        if (!(taken & (1 << seat))) (free ??= []).push({ id, seat });
+      }
+    }
+    if (free) {
       const found = free[Math.min(free.length - 1, Math.floor(rng() * free.length))];
-      const g = { id: `g${++S._guestId}`, kind: kinds[Math.floor(rng() * kinds.length)] || kinds[0],
-        pool: found.id, seat: found.seat, ...gate, ry: Math.PI, st: 'walk', want: null, mood: 1, _first: S._first };
+      const size = found.group ? Math.min(found.group, rng() < 0.5 ? 2 : 3) : 1;
+      const group = found.group ? `g${S._guestId + 1}` : null;
+      for (let j = 0; j < size; j++) {
+        const g = { id: `g${++S._guestId}`, kind: kinds[Math.floor(rng() * kinds.length)] || kinds[0],
+          pool: found.id, seat: found.seat + j, ...gate, ry: Math.PI, st: 'walk', want: null, mood: 1, _first: S._first };
+        if (group) { g.group = group; g.x += (j - (size - 1) / 2) * 0.7; }
+        S.guests.push(g);
+      }
       S._first = false;
-      S.guests.push(g);
       S._arrival = ARRIVAL_SPACING;
     }
   }
@@ -590,8 +631,10 @@ function guests(S, dt, rng) {
     if (g.st === 'walk') {
       g._path ??= route(S, g, rims(S, g.pool, seatPos(S, g)));
       if (travel(g, g._path, GUEST_SPEED * dt)) {
-        g.want = order(S, g._first, rng); g._path = null;
-        g.st = 'wait'; Object.assign(g, seatPos(S, g)); g.ry = 0;
+        g._path = null;
+        g.st = g.group ? 'sit' : 'wait';
+        Object.assign(g, seatPos(S, g)); g.ry = 0;
+        if (!g.group) g.want = order(S, g, rng);
       }
     } else if (g.st === 'wait') {
       g.mood = Math.max(0, g.mood - dt / MOOD_TIME);
@@ -604,9 +647,12 @@ function guests(S, dt, rng) {
       const back = arrival.points.slice(0, -1).reverse();
       back.push(gate);
       g._path = { points: back, goal: gate, i: 0 };
-    } else {
+    } else if (g.st === 'leave') {
       g._path ??= route(S, g, [gate]);
       if (travel(g, g._path, GUEST_SPEED * dt)) S.guests.splice(i, 1);
+    }
+    if (g.st === 'sit' && g.group === g.id && !S.guests.some(o => o.group === g.id && o.st === 'walk')) {
+      g.want = order(S, g, rng); g.st = 'wait';
     }
   }
 }
@@ -615,6 +661,8 @@ const actorField = a => a.role ? { hid: a.id } : { pid: a.id };
 const pick = (S, a, id, item) => {
   a.carry.push(item);
   if (S.sources[id]) S.sources[id].n--;
+  else if (S.benches?.[id]) S.benches[id].out = null;
+  else if (S.ovens?.[id]) S.ovens[id].out.splice(S.ovens[id].out.indexOf(item), 1);
   else S.machines[id].out--;
   event(S, 'pick', a, { ...actorField(a), item, src: id });
 };
@@ -642,6 +690,9 @@ function serve(S, a, g, rng) {
   event(S, 'pay', rules(S).stations[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
   S._happy++;
   g.st = 'happy'; g.want = null; g._happyUntil = S.time + (3 + rng()) / PACE;
+  if (g.group) for (const other of S.guests) if (other !== g && other.group === g.group) {
+    other.st = 'happy'; other._happyUntil = g._happyUntil;
+  }
 }
 function collect(S, a, id) {
   const amount = S.piles[id];
@@ -653,32 +704,106 @@ function collect(S, a, id) {
   return true;
 }
 
+function pizzaStock(S, players, id, item, raw) {
+  let count = 0;
+  for (const p of players) count += nItem(p, item) + nItem(p, raw);
+  for (const h of S.helpers) count += nItem(h, item) + nItem(h, raw);
+  for (const oven in S.ovens) {
+    for (const i of S.ovens[oven].in) if (i === raw) count++;
+    for (const i of S.ovens[oven].out) if (i === item) count++;
+  }
+  for (const other in S.benches) if (other !== id) {
+    const b = S.benches[other];
+    if (b.for === item || b.out === raw) count++;
+  }
+  return count;
+}
+
+function finishPizza(S, id, b) {
+  if (!b.for) return false;
+  const { raw, parts } = pizzaKitchen(S).recipes[b.for];
+  if (b.has.length !== parts.length) return false;
+  b.has.length = 0; b.for = null; b.out = raw;
+  event(S, 'made', rules(S).stations[id], { at: id, item: raw });
+  return true;
+}
+
+function aimBenches(S, players) {
+  const { recipes, shared } = pizzaKitchen(S), { stations } = rules(S);
+  for (const id in S.benches) {
+    const b = S.benches[id];
+    // Keep a chosen recipe while it is wanted, or when switching would waste a unique part.
+    if (b.out || b.for && (b.has.some(part => !shared.includes(part)) || S.guests.some(g => g.st === 'wait' && g.want?.item === b.for))) continue;
+    b.for = null;
+    for (let i = 0; i < S.guests.length; i++) {
+      const g = S.guests[i], item = g.st === 'wait' && g.want?.item;
+      if (!item || !Object.hasOwn(recipes, item) || !stations[g.pool].group) continue;
+      let orders = 1;
+      for (let j = 0; j < i; j++) {
+        const older = S.guests[j];
+        if (older.st === 'wait' && older.want?.item === item && stations[older.pool].group) orders++;
+      }
+      if (pizzaStock(S, players, id, item, recipes[item].raw) >= orders) continue;
+      b.for = item;
+      finishPizza(S, id, b); // shared parts may already be all that this recipe needs
+      break;
+    }
+  }
+}
+
+function putPizza(S, a, id, item, into) {
+  a.carry.splice(a.carry.indexOf(item), 1);
+  into.push(item);
+  job(S, a);
+  event(S, 'put', a, { ...actorField(a), item, to: id });
+}
+
 function playerActions(S, p, rng) {
-  const { goods, machines, pools } = rules(S);
+  const { goods, machines, pools, benches, ovens } = rules(S);
   for (const [id, s] of pools) if (S.piles[id] && dist(p, s.pile) <= PILE_REACH + EPS) collect(S, p, id);
   if (p._cool > EPS) return false;
-  const guest = S.guests.find(g => g.st === 'wait' && p.carry.includes(g.want.item) && within(S, p, g.pool));
+  const guest = S.guests.find(g => g.st === 'wait' && g.want && p.carry.includes(g.want.item) && within(S, p, g.pool));
   if (guest) { serve(S, p, guest, rng); return true; }
   // Taking and putting down is for who stops: whoever walks past keeps what they carry, and nothing else.
   if (!stands(S, p)) return false;
   for (const [id, m] of machines) if (S.machines[id] && within(S, p, id) && S.machines[id].in < m.maxIn && p.carry.includes(m.from)) {
     put(S, p, id); return true;
   }
+  for (const [id] of benches) {
+    const b = S.benches[id];
+    if (!b || b.out || !within(S, p, id)) continue;
+    const part = benchNeeds(S, id).find(item => p.carry.includes(item));
+    if (part) {
+      putPizza(S, p, id, part, b.has);
+      // The cook has just freed a hand: give them this pizza before anyone else can take it.
+      if (finishPizza(S, id, b)) pick(S, p, id, b.out);
+      return true;
+    }
+  }
+  for (const [id, oven] of ovens) {
+    const slot = S.ovens[id];
+    if (!slot || slot.in.length >= oven.maxIn || !within(S, p, id)) continue;
+    const { raw } = pizzaKitchen(S), item = p.carry.find(i => Object.hasOwn(raw, i));
+    if (item) { putPizza(S, p, id, item, slot.in); return true; }
+  }
   if (p.carry.length >= playerCapacity(S)) return false;
+  for (const [id] of benches) if (S.benches[id]?.out && within(S, p, id)) { pick(S, p, id, S.benches[id].out); return true; }
+  for (const [id] of ovens) if (S.ovens[id]?.out.length && within(S, p, id)) { pick(S, p, id, S.ovens[id].out[0]); return true; }
   for (const [id, m] of machines) if (S.machines[id]?.out && within(S, p, id)) { pick(S, p, id, m.to); return true; }
-  for (const [id, s] of goods) if (S.sources[id]?.n && within(S, p, id)) { pick(S, p, id, s.item); return true; }
+  for (const [id, s] of goods) if (S.sources[id]?.n && within(S, p, id) && (!s.part || nItem(p, s.item) < partLimit(S))) { pick(S, p, id, s.item); return true; }
   return false;
 }
 
 function helperCapacity(S) { return HELPER_BASE_CAPACITY + HELPER_CAPACITY_PER_LEVEL * (S.upgrades.helpers || 0); }
-const waiterStock = (S, id) => S.sources[id]?.n || S.machines[id]?.out || 0;
+const waiterStock = (S, id, item) => S.sources[id]?.n || S.machines[id]?.out || S.ovens?.[id]?.out.includes(item);
 const helperTarget = (S, role, h, id) => S.helpers.some(o => o !== h && o.role === role && o._job?.id === id);
 
 function nearestStock(S, h, item, waiter) {
   let chosen, best = Infinity;
   for (const [id, s] of rules(S).all) {
     const n = s.type === 'source' && s.item === item ? S.sources[id]?.n
-      : waiter && s.type === 'machine' && s.to === item ? S.machines[id]?.out : 0;
+      : waiter && s.type === 'machine' && s.to === item ? S.machines[id]?.out
+      : waiter && s.type === 'oven' ? S.ovens[id]?.out.reduce((n, i) => n + (i === item), 0) : 0;
     if (!n || waiter && S.helpers.some(o => o !== h && o.role === 'waiter' && o._job?.pickup === id)) continue;
     const score = dist(h, s) - Math.min(4, n) * 0.55;
     if (score < best) { best = score; chosen = id; }
@@ -690,10 +815,10 @@ function waiterJob(S, h) {
   const { stations } = rules(S);
   let best = Infinity, chosen;
   for (const g of S.guests) {
-    if (g.st !== 'wait' || helperTarget(S, 'waiter', h, g.id)) continue;
+    if (g.st !== 'wait' || !g.want || helperTarget(S, 'waiter', h, g.id)) continue;
     const have = nItem(h, g.want.item);
     const pickup = have ? undefined : nearestStock(S, h, g.want.item, true);
-    if (!have && !pickup) continue;
+    if (!have && (!pickup || S.ovens && h.carry.length >= helperCapacity(S))) continue;
     const score = pickup ? dist(h, stations[pickup]) + dist(stations[pickup], g) : dist(h, g) - 10;
     if (score < best) { best = score; chosen = { id: g.id, pickup }; }
   }
@@ -712,7 +837,7 @@ function pickerJob(S, h) {
     if (!have && slot.out === m.maxOut) continue;
     const pickup = have ? undefined : nearestStock(S, h, m.from, false);
     if (!have && !pickup) continue;
-    const demand = S.guests.reduce((n, g) => n + (g.st === 'wait' && g.want.item === m.to ? g.want.qty - g.want.got : 0), 0);
+    const demand = S.guests.reduce((n, g) => n + (g.st === 'wait' && g.want?.item === m.to ? g.want.qty - g.want.got : 0), 0);
     const supplied = slot.out + Math.floor(slot.in / m.need);
     const distance = pickup ? dist(h, stations[pickup]) + dist(stations[pickup], m) : dist(h, m);
     const score = (have ? 100 : 0) + Math.max(0, demand - supplied) * 3 - supplied * 2 - distance * 0.25;
@@ -797,7 +922,7 @@ function helperAction(S, h, dt, rng) {
     h._job ??= waiter ? waiterJob(S, h) : pickerJob(S, h);
     const job = h._job;
     if (!job) return false;
-    const g = waiter ? S.guests.find(g => g.id === job.id && g.st === 'wait') : null;
+    const g = waiter ? S.guests.find(g => g.id === job.id && g.st === 'wait' && g.want) : null;
     const target = waiter ? g?.pool : job.id;
     const m = waiter ? null : rules(S).stations[target];
     const item = waiter ? g?.want.item : m.from;
@@ -805,7 +930,7 @@ function helperAction(S, h, dt, rng) {
     if (!room) { h._job = null; continue; }
     const have = nItem(h, item);
     const pickup = job.pickup;
-    if (pickup && have < Math.min(cap, room) && h.carry.length < cap && waiterStock(S, pickup)) {
+    if (pickup && have < Math.min(cap, room) && h.carry.length < cap && waiterStock(S, pickup, item)) {
       if (!helperDestination(S, h, pickup, speed, dt) || h._cool > EPS) return false;
       pick(S, h, pickup, item);
       return true;
@@ -833,6 +958,7 @@ function advance(S, dt, rng) {
   shades(S, dt);
   guests(S, dt, rng);
   const players = Object.values(S.players);
+  if (S.benches) aimBenches(S, players);
   for (const p of players) {
     if (p.emote?.until <= S.time + EPS) p.emote = null;
     if (p.moving && S.time - p._lastMotion > 0.25) p.moving = false;

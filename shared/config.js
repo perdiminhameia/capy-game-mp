@@ -160,10 +160,39 @@ export const padPieces = (S, id) => {
 };
 export const playerSpeed = (S) => walkSpeed(up(S, 'shoes'));
 export const playerCapacity = (S) => capacity(up(S, 'basket'));
-// Hands full, and neither a guest nor a machine takes any of it right now.
+export const partLimit = (S) => Math.max(1, Math.floor(playerCapacity(S) / 4));
+
+const kitchens = new WeakMap();
+export function pizzaKitchen(S) {
+  const place = placeOf(S);
+  if (!place.recipes) return;
+  let kitchen = kitchens.get(place);
+  if (!kitchen) {
+    const dishes = place.menu.filter(item => Object.hasOwn(place.recipes, item)), recipes = place.recipes;
+    const raw = Object.fromEntries(dishes.map(item => [recipes[item].raw, item]));
+    const shared = dishes.length ? recipes[dishes[0]].parts.filter(part => dishes.every(item => recipes[item].parts.includes(part))) : [];
+    kitchen = { dishes, recipes, raw, shared };
+    kitchens.set(place, kitchen);
+  }
+  return kitchen;
+}
+
+const NO_PARTS = Object.freeze([]);
+// Read-only list of the parts this bench would accept now.
+export function benchNeeds(S, id) {
+  const b = S.benches?.[id];
+  if (!b || b.out) return NO_PARTS;
+  const { recipes, shared } = pizzaKitchen(S);
+  const parts = b.for ? recipes[b.for].parts : shared;
+  return b.has.length ? parts.filter(part => !b.has.includes(part)) : parts;
+}
+
+// Hands full, and neither a guest nor a kitchen station takes any of it right now.
 export const handsStuck = (S, p) => p.carry.length >= playerCapacity(S)
   && !S.guests.some((g) => g.st === 'wait' && g.want && p.carry.includes(g.want.item))
-  && !Object.keys(S.machines).some((id) => S.machines[id].in < placeOf(S).stations[id].maxIn && p.carry.includes(placeOf(S).stations[id].from));
+  && !Object.keys(S.machines).some((id) => S.machines[id].in < placeOf(S).stations[id].maxIn && p.carry.includes(placeOf(S).stations[id].from))
+  && !(S.benches && Object.keys(S.benches).some(id => benchNeeds(S, id).some(part => p.carry.includes(part))))
+  && !(S.ovens && Object.keys(S.ovens).some(id => S.ovens[id].in.length < placeOf(S).stations[id].maxIn && p.carry.some(item => Object.hasOwn(pizzaKitchen(S).raw, item))));
 
 // Per-level production and service effects (+ means additive to the base multiplier).
 export const SOIL_RATE_PER_LEVEL = 0.55;
