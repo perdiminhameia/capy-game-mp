@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PLACES } from '/shared/config.js';
 import { BEACH_PAINT } from './beach-paint.js';
+import { AUTUMN_PAINT } from './autumn-paint.js';
 
 const SIZE = 1024, TAU = Math.PI * 2, INK = '#4b3027';
 const FONT = 'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Nunito", "Varela Round", system-ui, sans-serif';
@@ -102,15 +103,31 @@ const TOOLS = { pen, oval, poly, box, shine, heart, face, INK };
 const SPRING_PAINT = new Set(['orange', 'juice', 'egg', 'onsenEgg', 'melon', 'melonIce', 'pool', 'tree', 'press', 'hen', 'ice', 'statue', 'otter', 'monkey', 'tanuki']);
 
 export class Atlas {
-  constructor(unlocks = PLACES.spring.unlocks, beach = false) {
+  constructor(unlocks = PLACES.spring.unlocks, paint = undefined) {
+    const beach = paint === 'beach' || paint === true, autumn = paint === 'autumn';
     const c = document.createElement('canvas'); c.width = SIZE; this.g = c.getContext('2d');
-    c.height = this.height = beach ? 1536 : SIZE;   // the beach's pictures and names fill 1408, and fonts differ between phones
+    c.height = this.height = beach || autumn ? 1536 : SIZE;   // the beach's pictures and names fill 1408, and fonts differ between phones
     this.at = {}; this.x = this.y = this.row = 0; this.glyphs = {};
-    for (const k in PAINT) if (k !== 'ice' && !(beach && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
+    for (const k in PAINT) if (k !== 'ice' && !((beach || autumn) && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
     if (beach) {
       for (const k in BEACH_PAINT) this.icon(k, BEACH_PAINT[k]);
       for (const k in BEACH_SIGNS) this.icon(k, BEACH_SIGNS[k]);
       this.speech('vendorCall', 'Olha o biscoito!'); this.speech('honk', 'Bip bip!');
+    }
+    if (autumn) {
+      for (const k in AUTUMN_PAINT) this.icon(k, AUTUMN_PAINT[k]);
+      this.paint('recipeBoard', 256, 76, (g) => {
+        box(g, 3, 3, 250, 70, 19, '#865034', 4);
+        box(g, 9, 8, 238, 58, 13, '#fff4db', 3, '#d89b58');
+        for (const x of [13, 243]) for (const y of [12, 61]) oval(g, x, y, 3, 3, '#e6b96d', 0);
+      });
+      this.icon('hearth', (g) => {
+        const grad = g.createLinearGradient(0, 18, 0, 123); grad.addColorStop(0, '#ffa439'); grad.addColorStop(0.59, '#ff8722'); grad.addColorStop(1, '#c14024');
+        g.beginPath(); g.moveTo(11, 110); g.quadraticCurveTo(5, 84, 29, 65); g.quadraticCurveTo(42, 85, 53, 45); g.quadraticCurveTo(60, 31, 57, 13);
+        g.quadraticCurveTo(91, 37, 82, 72); g.quadraticCurveTo(98, 71, 102, 56); g.quadraticCurveTo(129, 87, 112, 112); g.quadraticCurveTo(64, 124, 11, 110); pen(g, grad, 0);
+        g.beginPath(); g.moveTo(40, 110); g.quadraticCurveTo(31, 91, 58, 73); g.quadraticCurveTo(65, 62, 69, 48); g.quadraticCurveTo(94, 95, 87, 109); g.closePath(); pen(g, '#ffd57b', 0);
+        oval(g, 64, 110, 37, 5, '#ffc054', 0);
+      });
     }
     // the bubble: white disc with a tail, and a pale track for the mood ring
     for (const kind of ['bubble', 'say']) this.paint(kind, 132, 152, (g) => {

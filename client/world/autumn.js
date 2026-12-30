@@ -4,8 +4,8 @@ import { Builder, blob, box, cyl, rbox, torus, shadowParts } from './kit.js';
 import { makeRandom } from './garden.js';
 
 export const AUTUMN_LIGHT = {
-  sky: 0xf5dfbe, grounds: 0xc3a68b, sunColor: 0xffe6be, sunIntensity: 2.5,
-  skyColor: 0xfff7ed, skyIntensity: 2.14, low: 0.87,
+  sky: 0xf5dfbe, grounds: 0xd0b99a, sunColor: 0xffe8c5, sunIntensity: 2.38,
+  skyColor: 0xfff7ed, skyIntensity: 2.46, low: 0.87,
 };
 
 const TAU = Math.PI * 2, PI = Math.PI, WOOD = 0xa57248, END = 0xd09b62, DARK = 0x684634;
@@ -77,7 +77,7 @@ function paintGround(bounds, gate, stations) {
     }
     g.restore();
   };
-  clay(stations?.oven, -6.6, -2.5, 3.2, 2.5); clay(stations?.festa, 5.6, -2.6, 6.4, 2.5);
+  clay(stations?.oven, -6.6, -2.5, 3.2, 2.5); if (stations?.festa) clay(stations.festa);
   // The cart lane is packed in the middle, with a few half-buried stones and two worn wheel tracks.
   for (const side of [-1, 1]) {
     const p = { w: 0.14, p: [[-6.92, side * 0.31], [-3.7, side * 0.36], [0, side * 0.34], [3.3, side * 0.35], [6.1, side * 0.32]] };
