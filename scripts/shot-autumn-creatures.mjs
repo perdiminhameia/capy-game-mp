@@ -46,6 +46,7 @@ async function paint() {
   const { capybara, guest, helper, towel, tray, COLOR_HEX } = await import('/world/animals.js');
   const { itemGeometry } = await import('/world/items.js');
   const { AUTUMN_CREATURES, AUTUMN_TOP } = await import('/world/autumn-creatures.js');
+  const { BEACH_CREATURES, BEACH_TOP } = await import('/world/beach-creatures.js');
   const { BEACH_GOODS } = await import('/world/beach-goods.js');
   const { BEACH_PAINT } = await import('/world/beach-paint.js');
 
@@ -113,5 +114,7 @@ async function paint() {
   const names = { sheep: 'Ovelha', owl: 'Coruja', deer: 'Veado', squirrel: 'Esquilo', porcupine: 'Ouriço-cacheiro', guineafowl: "Galinha-d’angola", gralha: 'Gralha-azul', cutia: 'Cutia', gamba: 'Gambá', burrinho: 'Burrinho' };
   for (const [id, make] of Object.entries(AUTUMN_CREATURES))
     put(guests, names[id] || id, make(), { id, top: AUTUMN_TOP[id], carrying: ['gralha', 'cutia', 'gamba', 'burrinho'].includes(id) });
+  put(guests, 'Preguiça · praia', BEACH_CREATURES.sloth(), { id: 'sloth', top: BEACH_TOP.sloth });
+  put(guests, 'Tucano · praia', BEACH_CREATURES.toucan(), { id: 'toucan', top: BEACH_TOP.toucan });
   clearKit(); renderer.dispose();
 }

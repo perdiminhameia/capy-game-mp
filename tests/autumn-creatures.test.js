@@ -11,6 +11,7 @@ const [{ AUTUMN_CREATURES, AUTUMN_TOP }, { guest }, { BONE: B }] = await Promise
 const reference = guest('fox'), meshes = Object.entries(AUTUMN_CREATURES).map(([id, make]) => [id, make()]);
 test('catalogue and meshes are distinct', () => {
   assert.deepEqual(Object.keys(AUTUMN_TOP).sort(), Object.keys(AUTUMN_CREATURES).sort());
+  for (const id of ['sheep', 'owl', 'deer', 'squirrel', 'porcupine', 'guineafowl']) assert.ok(AUTUMN_CREATURES[id], id);
   for (const [i, [id, g]] of meshes.entries()) for (const [other, h] of meshes.slice(i + 1)) assert.notDeepEqual(g.attributes.position.array, h.attributes.position.array, `${id}, ${other}`);
 });
 for (const [id, g] of meshes) test(`${id}: grounded, rigged and within budget`, t => {
@@ -19,7 +20,7 @@ for (const [id, g] of meshes) test(`${id}: grounded, rigged and within budget`, 
     assert.equal(a.count, g.attributes.position.count); assert.equal(a.itemSize, reference.attributes[name].itemSize);
     assert.equal(a.array.constructor, reference.attributes[name].array.constructor); assert.ok(a.array.every(Number.isFinite));
   }
-  const n = g.index.count / 3; assert.ok(n <= 1100 && Number.isInteger(n) && n > 0); t.diagnostic(`${n} triangles`);
+  const n = g.index.count / 3; t.diagnostic(`${n} triangles`); assert.ok(n <= 1100 && Number.isInteger(n) && n > 0);
   assert.ok(g.index.array.every(i => i < g.attributes.position.count));
   assert.ok(g.userData.casting > 0 && g.userData.casting < g.index.count);
   g.computeBoundingBox(); assert.ok(Math.abs(g.boundingBox.min.y) < .015); assert.ok(g.boundingBox.max.y < 1.75);
