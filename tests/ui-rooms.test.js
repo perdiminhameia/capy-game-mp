@@ -530,7 +530,7 @@ test('making a room: the season is a radio group, spring first, and the beach is
   await c.page.locator('#name').fill('Ana');
   await c.page.locator('#newRoom').click();
   await until(() => c.page.locator('#newRoomPanel').isVisible(), 'new room panel');
-  assert.equal(await c.page.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 2);
+  assert.equal(await c.page.getByRole('radiogroup', { name: 'ONDE COMEÇAR?' }).getByRole('radio').count(), 3);
   assert.equal(await c.page.getByRole('radio', { name: 'Nível 1 · Primavera, Fácil' }).getAttribute('aria-checked'), 'true');
   assert.equal(await season(c, 'summer').getAttribute('aria-checked'), 'false');
   assert.equal(await text(c, '#newRoomAbout'), 'Cuidem juntos de uma fonte termal.');
@@ -539,6 +539,8 @@ test('making a room: the season is a radio group, spring first, and the beach is
   await c.page.keyboard.press('ArrowRight');
   assert.equal(await season(c, 'summer').getAttribute('aria-checked'), 'true');
   assert.equal(await c.page.evaluate(() => document.activeElement.dataset.place), 'summer');
+  await c.page.keyboard.press('ArrowRight');
+  assert.equal(await season(c, 'autumn').getAttribute('aria-checked'), 'true');
   await c.page.keyboard.press('ArrowRight');
   assert.equal(await season(c, 'spring').getAttribute('aria-checked'), 'true');
   await season(c, 'summer').press('Enter');
@@ -562,7 +564,7 @@ test('every row says where its room is, same names are told apart, and unknown p
   const room = (id, name, more) => ({ id, name, locked: false, players: 0, places: 4, ...more });
   c.setRooms([
     room('first', 'Spring Principal', { first: true, place: 'spring' }), room('beach1', 'Spring do Leo', { place: 'summer' }),
-    room('leo2', 'Spring do Leo', { place: 'spring' }), room('later1', 'Spring de outono', { place: 'autumn' }), room('old1', 'Spring antiga'),
+    room('leo2', 'Spring do Leo', { place: 'spring' }), room('later1', 'Spring de outono', { place: 'winter' }), room('old1', 'Spring antiga'),
   ]);
   await c.page.evaluate(() => localStorage.setItem('room', JSON.stringify({ id: 'beach1', code: null })));
   await c.page.reload();
@@ -578,7 +580,7 @@ test('every row says where its room is, same names are told apart, and unknown p
   c.setRooms([room('beach1', 'Spring do Leo', { place: 'spring' })]);
   await until(async () => (await placeLabel(c)) === 'Nível 1 · Primavera', 'the list follows');
   assert.equal(await text(c, '.intro'), 'Cuidem juntos de uma fonte termal.');
-  c.setRooms([room('beach1', 'Spring do Leo', { place: 'autumn' })]);
+  c.setRooms([room('beach1', 'Spring do Leo', { place: 'winter' })]);
   await until(async () => (await placeLabel(c)) === null, 'an unknown place says nothing');
   assert.equal(await c.page.locator('.place-tag').count(), 0);
 }));
