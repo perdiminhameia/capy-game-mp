@@ -72,5 +72,5 @@ Guests: `sheep owl deer squirrel porcupine guineafowl`. Helpers: cashier `gralha
 - One short hint the first time something new appears.
 
 ## Files
-`shared/autumn.js` data · `client/world/autumn-creatures.js` · `autumn-goods.js` · `autumn-stations.js` (counters, trees, tubs, tables, oven, capybara oven) · `autumn-paint.js` (pictures for the atlas) · `autumn.js` (scenery) · `autumn-life.js` (what moves and glows).
-Exports, in the shape of the beach's: `AUTUMN_CREATURES`, `AUTUMN_TOP`, `AUTUMN_GOODS`, `AUTUMN_MODELS` (`{ model: [make, rigged] }`), `AUTUMN_SLOTS` (where a source's goods lie), `AUTUMN_PAINT`, `class Autumn`, `class AutumnLife`, `forno(from, to, base)` like `castle`.
+`shared/autumn.js` data · `client/world/autumn-creatures.js` · `autumn-goods.js` · `autumn-counters.js` (press, pot, dough, dairy, bed, bench, oven) · `autumn-stations.js` (vine, araucaria, tub, table, capybara oven) · `autumn-paint.js` (pictures for the atlas) · `autumn.js` (scenery) · `autumn-life.js` (what moves and glows).
+Exports, in the shape of the beach's: `AUTUMN_CREATURES`, `AUTUMN_TOP`, `AUTUMN_GOODS`, `AUTUMN_COUNTERS` and `AUTUMN_MODELS` (each `{ model: [make, rigged] }`), `COUNTER_SLOTS` and `AUTUMN_SLOTS` (per source model where its goods lie, `[[x, y, z]…]`), `AUTUMN_PAINT`, `class Autumn`, `class AutumnLife`, `forno(from, to, base)` like `castle`.
