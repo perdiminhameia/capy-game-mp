@@ -14,11 +14,16 @@ const guides = {
 };
 // Said once per phone when the thing is there, by what it looks like: a station's model, the animal that helps, or the savings box.
 const notes = {
+  cart: 'Andem ao lado do carrinho!',
   pot: 'Leve pinhão à panela e sirva quentinho!',
   bench: 'Traga o que falta para montar a pizza',
   oven: 'Leve a pizza ao forno. Ela nunca queima!',
   table: 'A mesa toda divide uma pizza',
   bed: 'Com tomate sai pizza marguerita!',
+  longTable: 'Quando o sino tocar, levem os ingredientes ao carrinho!',
+  bananaTree: 'Banana com canela! Pegue as bananas no pé',
+  smokehouse: 'Calabresa e cebola fazem uma pizza caprichada',
+  burrinho: 'O burrinho chegou! Ele ajuda a levar o carrinho',
   vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
   acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
@@ -100,6 +105,7 @@ export class HUD {
     this.firstPad = pad;
     // A truck that is still on its way is not there yet.
     const things = [
+      ...(id === 'autumn' ? [['cart', S => ['toOven', 'toTable'].includes(S.feasts?.festa?.st)]] : []),
       ...Object.entries(stations).map(([stationId, s]) => [s.model, S => isOpen(S, stationId) && S.movers?.[stationId]?.here !== false]),
       ...Object.entries(unlocks).filter(([, u]) => u.helper).map(([unlockId, u]) => [this.config.helpers[u.helper], S => !!S.unlocked[unlockId]]),
       // not before people know what coins are for
@@ -229,10 +235,12 @@ export class HUD {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
         piece: pieceText[this.place],
+        bell: this.place === 'autumn' && 'O sino tocou: pizza gigante!',
+        feast: this.place === 'autumn' && 'Pizza gigante! Todos felizes!',
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];
-      if (message && !$('toast').classList.contains('travel-message')) this.toast(message);
+      if (message && !$('toast').classList.contains('travel-message')) this.toast(message, false, event.e === 'bell' ? 3000 : 3500);
     }
   }
   // Once per phone for each room and place.

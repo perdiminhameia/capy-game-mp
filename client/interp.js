@@ -122,6 +122,14 @@ export class Interpolator {
         V.shades[id] = next ? { ...shade, x: shade.x + (next.x - shade.x) * t, mark: shade.mark + (next.mark - shade.mark) * t } : shade;
       }
     }
+    if (a.S.feasts) {
+      V.feasts = {};
+      for (const id in a.S.feasts) {
+        const feast = a.S.feasts[id], next = b.S.feasts?.[id];
+        V.feasts[id] = next && Math.abs(next.x - feast.x) <= JUMP
+          ? { ...feast, x: feast.x + (next.x - feast.x) * t } : feast;
+      }
+    }
     for (const key of ['helpers', 'guests']) {
       const next = new Map(b.S[key].map((entity) => [entity.id, entity]));
       V[key] = a.S[key].map((entity) => between(entity, next.get(entity.id), t));

@@ -1,7 +1,7 @@
-// Fills a public server with simulated players and tells how it keeps up: load.mjs <http(s) address> [players] [seconds] [--spread] [--beach] [--rich=<folder>] [--whole]
+// Fills a public server with simulated players and tells how it keeps up: load.mjs <http(s) address> [players] [seconds] [--spread] [--place=spring|summer|autumn] [--beach] [--rich=<folder>] [--whole]
 // Four per room; they walk, meet, buy and send faces like people do. --spread: every five players claim an address of their own, which only a server
 // reached over loopback believes (through an SSH tunnel to its port); without it at most 40 players and 20 new rooms per hour fit.
-// --beach: the rooms begin at the beach. --rich=<DATA_DIR of the server>: with everything built but the ending, written into the new rooms' folders before
+// --place chooses the season; --beach is short for --place=summer. --rich=<DATA_DIR of the server>: with everything built but the ending, written into the new rooms' folders before
 // anybody comes in; so only for a test server on this computer. --whole: like pages from before snapshots told only what changed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +12,9 @@ import { PLAYER_NAMES, ROOM_NAMES } from '../shared/names.js';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const spread = process.argv.includes('--spread');
 const [base, players, seconds] = [new URL(args[0] ?? 'http://127.0.0.1:8377').origin, Number(args[1] ?? 100), Number(args[2] ?? 60)];
-const place = process.argv.includes('--beach') ? 'summer' : 'spring';
+const placeArg = process.argv.find((a) => a.startsWith('--place='));
+const place = placeArg ? placeArg.slice('--place='.length) : process.argv.includes('--beach') ? 'summer' : 'spring';
+if (!Object.hasOwn(PLACES, place)) throw new Error('Use --place=spring|summer|autumn');
 const patches = !process.argv.includes('--whole');
 const rich = process.argv.find((a) => a.startsWith('--rich'))?.slice('--rich='.length);
 if (rich !== undefined && !(path.isAbsolute(rich) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname))) throw new Error('--rich=<absolute DATA_DIR> of a server on this computer');
@@ -60,7 +62,7 @@ for (let first = 0; first < players; first += 4) {
   }
   await wait(100);
 }
-const middle = place === 'spring' ? -5 : 3;
+const middle = place === 'spring' ? -5 : place === 'autumn' ? -3 : 3;
 let n = 0;
 const moving = setInterval(() => {
   n += 1;

@@ -110,6 +110,27 @@ test('a mover more than 5 m from where it was is shown there until then, never s
   assert.ok([...seen].some((x) => x > 7 && x < 11.9), 'a drive of 4.9 m is one');
 });
 
+test('the feast cart slides only short moves; its other state and events stay together', () => {
+  const i = new Interpolator(0);
+  const feast = (x, st) => ({ feasts: { festa: { x, st, p: 0.3, need: { massa: 2 }, has: {} } } });
+  const a = at(0, 0, feast(0, 'order')), b = at(1, 0, feast(4, 'toOven'));
+  i.push(a, [], 0); i.push(b, [{ e: 'bell' }], 83);
+  i.view(0);
+  const halfway = i.view(42);
+  assert.ok(halfway.V.feasts.festa.x > 0 && halfway.V.feasts.festa.x < 4);
+  assert.equal(halfway.V.feasts.festa.st, 'order');
+  assert.deepEqual(halfway.events, []);
+  assert.equal(a.feasts.festa.x, 0);
+  assert.equal(i.view(90).V.feasts.festa.st, 'toOven');
+  const jump = new Interpolator(0);
+  jump.push(at(0, 0, feast(0, 'order')), [], 0);
+  jump.push(at(1, 0, feast(5.1, 'toTable')), [], 83);
+  jump.view(0); assert.equal(jump.view(42).V.feasts.festa.x, 0);
+  const missing = new Interpolator(0);
+  missing.push(at(0, 0, feast(2, 'order')), [], 0); missing.push(at(1), [], 83);
+  missing.view(0); assert.equal(missing.view(42).V.feasts.festa.x, 2);
+});
+
 test('the parasol and its mark slide; whether it shades belongs to the snapshot shown', () => {
   const i = new Interpolator(), shade = (x, mark, ok) => ({ shades: { chairsA: { x, mark, ok } } });
   i.push(at(0, 0, shade(0, 1, false)), [], 0);
