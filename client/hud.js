@@ -54,7 +54,7 @@ export class HUD {
     this.cartMarker.className = 'cart-marker';
     this.cartMarker.setAttribute('aria-hidden', 'true');
     this.cartMarker.hidden = true;
-    this.cartMarker.innerHTML = `<span class="cart-direction">➜</span>${icon('pizza')}`;
+    this.cartMarker.innerHTML = `<span class="cart-direction"></span>${icon('pizza')}`;
     $('names').append(this.cartMarker);
     this.upgradeRows = new Map();
     this.roomId = 'first';

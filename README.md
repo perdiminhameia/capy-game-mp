@@ -50,6 +50,10 @@ Depois vêm o açaí (pegue a tigela e ponha as frutas), o queijo coalho do cami
 guarda-sol, que precisa ser empurrado até a marca na areia. A onça ajuda a empurrar. No fim, o castelo de areia traz uma
 festa com fogos ao pôr do sol e um chapéu de presente, como o Chapéu de praia da Primavera.
 
+Terminando o Verão, vocês abrem o **Outono**, uma fazenda com suco de uva, pinhão e pizzas. Quando o sino tocar,
+levem ingredientes ao carrinho e andem ao lado dele para preparar a pizza gigante. No fim, o forno-capivara traz uma
+festa e o Chapéu de pizza.
+
 ## Conchinhas e roupas
 
 Quem ajuda ganha **conchinhas** sempre que vocês abrem algo novo. Com elas dá para comprar chapéus, roupas e calçados no
@@ -57,8 +61,9 @@ guarda-roupa (o cabide, embaixo à esquerda). As roupas são só enfeite e ficam
 
 ## Salas
 
-- Quem cria uma sala escolhe onde começar: **Nível 1 · Primavera** (fácil), a fonte termal, ou **Nível 2 · Verão** (médio), a praia.
-  A lista de salas mostra em que estação cada uma está. Numa sala que começou na praia, a Primavera também fica aberta.
+- Quem cria uma sala escolhe onde começar: **Nível 1 · Primavera** (fácil), a fonte termal; **Nível 2 · Verão** (médio), a praia;
+  ou **Nível 3 · Outono** (difícil), a fazenda. A lista de salas mostra em que estação cada uma está. Numa sala que começou
+  na praia ou na fazenda, os lugares anteriores também ficam abertos.
 - Dá para ter até 5 salas, com até 4 pessoas em cada uma. Cada sala tem suas moedas e seu progresso.
 - Uma sala pode ser **aberta** ou ter um **código** de 4 números.
 - Para convidar alguém, entre na sala, toque na casinha no alto da tela e em **Convidar pelo WhatsApp**. O link já leva o

@@ -431,6 +431,7 @@ small {
 .cart-marker[hidden] { display: none; }
 .cart-marker svg { width: 28px; height: 28px; }
 .cart-direction { position: absolute; top: -9px; color: #9a572d; font-size: 14px; line-height: 14px; transform-origin: center 28px; }
+.cart-direction::before { content: '➜'; }
 .player-arrow {
   position: absolute;
   background: #fff9ec;
