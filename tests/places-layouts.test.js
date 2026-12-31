@@ -13,6 +13,7 @@ import { ROOM, enter, post, readJson, start as startPublic, tempDir, within } fr
 const { addPlayer, createState, serialize, startTrip, step, view } = sim;
 const dt = 1 / 24, { summer } = PLACES, [WATER, KITCHEN] = LAYOUTS.summer, json = (x) => JSON.parse(JSON.stringify(x));
 const ALL = WATER.flatMap((_, w) => KITCHEN.map((_, k) => `${w}.${k}`)), at = (layout) => placeOf({ place: 'summer', layouts: { summer: layout } });
+const AUTUMN = LAYOUTS.autumn[0].flatMap((_, b) => LAYOUTS.autumn[1].map((_, f) => `${b}.${f}`));
 const SPRING = Object.fromEntries(Object.keys(UNLOCKS).map((id) => [id, true])), OPEN = Object.fromEntries(Object.keys(summer.unlocks).map((id) => [id, true]));
 const room = (layout, beach = {}) => createState(json({ unlocked: SPRING, place: 'summer', places: { summer: beach }, layouts: { summer: layout } }));
 const add = (S, id, p) => { addPlayer(S, { id, name: id, color: COLORS[0] }); return Object.assign(S.players[id], { x: p.x, z: p.z }); };
@@ -126,15 +127,25 @@ test('a layout nobody knows stands as ever and stays in the save; nonsense goes'
 });
 
 test('new rooms get one of all of them by chance', () => {
-  const seen = new Set(), rng = rngOf(5); for (let i = 0; i < 6000; i++) seen.add(newLayouts(rng).summer);
-  assert.deepEqual([...seen].sort(), [...ALL].sort()); assert.equal(newLayouts(() => 0).summer, '0.0'); assert.ok(ALL.includes(newLayouts(() => 1 - 1e-12).summer)); assert.deepEqual(Object.keys(newLayouts()), ['summer']);
+  const seen = { summer: new Set(), autumn: new Set() }, rng = rngOf(5);
+  for (let i = 0; i < 6000; i++) for (const [id, layout] of Object.entries(newLayouts(rng))) seen[id].add(layout);
+  for (const [id, list] of [['summer', ALL], ['autumn', AUTUMN]]) {
+    assert.deepEqual([...seen[id]].sort(), [...list].sort());
+    assert.equal(newLayouts(() => 0)[id], '0.0');
+    assert.ok(list.includes(newLayouts(() => 1 - 1e-12)[id]));
+  }
+  assert.deepEqual(Object.keys(newLayouts()), ['summer', 'autumn']);
 });
 
 test('both servers give a room its layout when they make it, before anybody is in, and nothing changes it; older rooms stay as they were', async (t) => {
   for (const start of [startHome, startPublic]) {
     const srv = await start(t, { sim }), ids = [], infos = [];
     for (let i = 0; i < 4; i++) { const res = await post(srv.port, '/api/rooms', { name: ROOM, ...(start === startHome && { code: null }), place: i % 2 ? 'summer' : 'spring' }); assert.equal(res.status, 201, res.text); ids.push(res.json.id); infos.push(await readJson(srv.dataDir, 'rooms', ids[i], 'room.json')); }
-    for (const info of infos) assert.ok(ALL.includes(info.layouts.summer), JSON.stringify(info)); assert.ok(new Set(infos.map((info) => info.layouts.summer)).size > 1);
+    for (const info of infos) {
+      assert.ok(ALL.includes(info.layouts.summer), JSON.stringify(info));
+      assert.ok(AUTUMN.includes(info.layouts.autumn), JSON.stringify(info));
+    }
+    assert.ok(new Set(infos.map((info) => info.layouts.summer)).size > 1);
     const old = path.join(srv.dataDir, 'rooms', ids[3]), { layouts: _, ...before } = infos[3]; await fs.writeFile(path.join(old, 'room.json'), JSON.stringify(before)); // made by the version before, never played
     const again = await start(t, { dataDir: srv.dataDir, sim });
     for (const [i, id] of ids.entries()) { const { msg: { S } } = await enter(again.port, `player-number-${i}`, id); assert.deepEqual(S.layouts, i === 3 ? {} : infos[i].layouts); }

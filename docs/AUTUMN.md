@@ -116,11 +116,10 @@ Worth it: for one player alone, doing the giant pizzas brings 10 to 20 % more th
 with every part it needs, how many are missing, ticks; an arrow along the lane while it wants to roll, and a hint 'Andem ao lado do carrinho!'.
 
 ### Arrangements
-`LAYOUTS.autumn`: two lists as at the beach, at least 100 combinations, number 0 = as in `shared/autumn.js`. Fixed: gate, start, `oven`, `festa`, the lane, `forno`, compost, pads of helpers. Everything else moves. A part list may be the back garden (z < -4) and the front (z > 1.5), seats in both, so that guests spread.
-Conditions as in tests/places-layouts.test.js: 1 m between solids, counters out of reach of each other, free marks, pads, coins; nothing to read behind a tree; every seat, pad and counter reachable; dough, a dairy, a bench and the oven never farther apart than they are at the beginning plus 30 %.
-Practice players: none slower or faster than the first by more than 12 %.
-**Rooms that exist already** draw one at their first journey to autumn: in the simulation, when a room arrives at a place that has layouts, has no layout for it and has no progress there. (`S.layouts` is saved at the arrival; `room.json` stays as it is and does not name autumn, so the save's counts.) Rooms made from now on get it when they are made.
-The beach's rule for old rooms stays as it is.
+`LAYOUTS.autumn` has eleven back gardens and eleven fronts (121 combinations in `shared/autumn-layouts.js`); both entries numbered 0 are as in `shared/autumn.js`. The gate, start, `oven`, `festa`, cart lane, `forno`, compost and helper pads are fixed. New back parts keep solids and coins at z < -4; new front parts at z > 1.5. The original press and smokehouse sit just outside their respective parts but still work with every opposite part. Both halves have tubs and tables. The lights pad moves with the front; other movable pads stay on their stations.
+`tests/autumn-layouts.test.js` checks all combinations: at least 1 m between solids, counters out of reach of each other, free marks, pads and coins, a wide gate approach, no boards hidden by tall things, and every seat, pad and counter reachable. The dough–dairy–tomatoes–bench–oven trip and the late ingredients' distance to a bench are at most 30 % longer than in `0.0`. Each new entry differs from every other entry in its part by more than 3 m at four or more stations.
+`scripts/arrange.mjs` searches for parts with a seed and checks solo practice times. Each part on its own and fifteen mixed combinations must reach `forno` within 12 % of `0.0` for both seeds, 1 and 2.
+New rooms draw both layouts at creation. A room with no autumn layout uses `0.0`; assigning layouts to pre-existing rooms on their first eligible autumn trip is a separate change. The beach's rule for old rooms stays as it is.
 
 ### The ending and the hat
 When `forno` is finished: evening comes in 3 s and stays about 20 s, the lanterns and windows shine, the capybara oven's mouth glows and opens, a pizza as large as the long table appears there, all guests cheer, heart-shaped smoke, fireflies, a short happy accordion tune
