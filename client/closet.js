@@ -1,29 +1,34 @@
 // This person's shells and clothes. Read the closet again before every change, because the game may be open in two tabs.
 import { PLACES } from '/shared/config.js';
 import { CLOTHES, MAX_SHELLS, PRIZE, SLOTS, cleanLook, clothes } from '/shared/wardrobe.js';
-import { keepSafe, pendingHelpedIn } from './keep.js';
+import { keepSafe, pendingHelpedIn, prizes, rememberPrizes } from './keep.js';
 
 export class Closet {
   constructor() {
     this.changed = () => {};
-    this.load();
+    if (this.load()) this.store(); // whole again before anything else happens
     // Who saw the ending of a spring before there was a wardrobe gets the hat now.
     const finished = [...Array(localStorage.length ?? 0).keys()].some((i) => /^celebrated(?::[^:]+)?$/.test(localStorage.key(i) ?? ''));
     if (finished) this.give(PRIZE);
   }
+  // Returns whether a prize was missing in what is stored.
   load() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem('closet')); } catch {}
     this.shells = Number.isFinite(saved?.shells) ? Math.max(0, Math.min(MAX_SHELLS, Math.floor(saved.shells))) : 0;
-    this.owned = [...new Set((Array.isArray(saved?.owned) ? saved.owned : []).filter((id) => clothes(id) && CLOTHES[id].price !== 0))];
+    const stored = Array.isArray(saved?.owned) ? saved.owned : [];
+    this.owned = [...new Set([...stored, ...prizes()].filter((id) => clothes(id) && CLOTHES[id].price !== 0))];
+    rememberPrizes(this.owned);
     this.look = cleanLook(saved?.look);
     const texts = (list, max) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').slice(-max);
     this.seen = texts(saved?.seen, 100);     // payments that are already in `shells`
     this.helped = texts(saved?.helped, 20);  // spring: unchanged room ids
     this.helpedIn = pendingHelpedIn(saved?.helpedIn, this.owned);  // other places: place:room
     for (const slot of SLOTS) if (this.look[slot] && !this.owns(this.look[slot])) this.look[slot] = null;
+    return this.owned.some((id) => !stored.includes(id));
   }
   store() {
+    rememberPrizes(this.owned);
     localStorage.setItem('closet', JSON.stringify({ shells: this.shells, owned: this.owned, look: this.look, seen: this.seen.slice(-100), helped: this.helped.slice(-20), helpedIn: pendingHelpedIn(this.helpedIn, this.owned) }));
     keepSafe();
     this.changed();

@@ -7,7 +7,7 @@ import { SUMMER_LAYOUTS } from './summer-layouts.js';
 
 export { SHADE };
 
-export const PROTOCOL = 9;                    // raise it when pages opened before an update must reload
+export const PROTOCOL = 10;                   // raise it when pages opened before an update must reload
 export const PACE = 0.85;                     // how fast everything goes: walking, guests, helpers, growing, machines, handing over
 export const MAX_PLAYERS = 4;                 // in one room
 export const MAX_ROOMS = 5;
@@ -113,8 +113,11 @@ export const PLACES = {
 // each, named by their numbers: '3.7'. A part says for each station of its own [x, z] and for pools [x, z, pile x, pile z]; `pads`: those that don't lie on their station.
 // Everything a part doesn't name stays where the place itself has it. Lists only ever get longer, and what is in them never changes: rooms were made with it.
 export const LAYOUTS = { summer: SUMMER_LAYOUTS, autumn: AUTUMN_LAYOUTS };
+// Places whose lists are as old as the place itself: a room made before them draws when it first gets there. Not the beach: rooms knew it before it had lists.
+export const LATE_LAYOUTS = ['autumn'];
+export const newLayout = (id, rng = Math.random) => LAYOUTS[id].map((list) => Math.floor(rng() * list.length)).join('.');
 // One by chance for each place that has some: what a new room gets, for good.
-export const newLayouts = (rng = Math.random) => Object.fromEntries(Object.entries(LAYOUTS).map(([id, parts]) => [id, parts.map((list) => Math.floor(rng() * list.length)).join('.')]));
+export const newLayouts = (rng = Math.random) => Object.fromEntries(Object.keys(LAYOUTS).map((id) => [id, newLayout(id, rng)]));
 function arrange(place, parts, layout) {
   const picks = /^\d+(\.\d+)*$/.test(layout) ? layout.split('.') : [];
   if (picks.length !== parts.length || picks.some((n, i) => !parts[i][n])) return place;

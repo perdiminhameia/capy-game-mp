@@ -340,7 +340,7 @@ test('full hands are not stuck if the cart still needs a part, until it has enou
   assert.equal(handsStuck(S, p), true);
 });
 
-test('travel removes the feast outside autumn and builds a fresh cart on return', () => {
+test('travel removes the feast outside autumn and brings the order back as it was on return', () => {
   const S = farm(); bell(S);
   const p = beside(S); p.carry.push('tomate'); tick(S);
   assert.deepEqual(feast(S).has, { tomate: 1 });
@@ -350,10 +350,10 @@ test('travel removes the feast outside autumn and builds a fresh cart on return'
   assert.ok(startTrip(S, p.id, place));
   tick(S, TRIP_SECONDS + dt);
   assert.equal(S.place, place);
-  assert.equal(feast(S).st, 'away'); assert.equal(feast(S).x, cart.start); assert.deepEqual(feast(S).has, {});
-  assert.equal(party(S).length, 0);
-  const events = until(S, () => feast(S).st === 'order', 5);
-  assert.equal(events.filter(e => e.e === 'bell').length, 1);
+  assert.equal(feast(S).st, 'order'); assert.equal(feast(S).x, cart.start); assert.deepEqual(feast(S).has, { tomate: 1 });
+  assert.equal(party(S).length, 6);
+  const events = until(S, () => party(S)[0].st === 'wait', 15);
+  assert.equal(events.filter(e => e.e === 'bell').length, 0);
 });
 
 test('fixture views cover every cart state', () => {

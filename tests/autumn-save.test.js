@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sim from '../shared/sim.js';
-import { COLORS, PLACES, PROTOCOL, TRIP_SECONDS } from '../shared/config.js';
+import { COLORS, PACE, PLACES, PROTOCOL, TRIP_SECONDS, feastNeeds } from '../shared/config.js';
 import { createGameServer } from '../server/app.js';
 import { connect, enter, find, post, readJson, start, tempDir, within } from './public-helpers.js';
 
@@ -24,7 +24,8 @@ after(() => fs.rm(oldDir, { recursive: true, force: true }));
 execFileSync('tar', ['-x', '-C', oldDir], { input: execFileSync('git', ['archive', 'f819965', 'shared', 'server', 'client', 'vendor', 'package.json'], { cwd: root, maxBuffer: 2 ** 28, timeout: 30_000 }), timeout: 30_000 });
 const load = (file) => import(pathToFileURL(path.join(oldDir, file)));
 const old = await load('shared/sim.js'), { createGameServer: oldServer } = await load('server/app.js');
-assert.equal((await load('shared/config.js')).PLACES.autumn, undefined, 'really the version before');
+const { PROTOCOL: oldProtocol, PLACES: oldPlaces } = await load('shared/config.js');
+assert.equal(oldPlaces.autumn, undefined, 'really the version before');
 
 // Written by the code of f819965 after some play.
 const WRITTEN = {
@@ -43,7 +44,7 @@ const taste = Object.keys(autumn.unlocks).slice(0, Object.keys(autumn.unlocks).i
 const tastePaid = Object.fromEntries(taste.map(id => [id, autumn.unlocks[id].cost]));
 const FARM = {
   wallet: 77, earned: 9000, unlocked: Object.fromEntries(taste.map(id => [id, true])), pads: { ...tastePaid, forno: 120 }, upgrades: { basket: 1 },
-  machines: { press: { in: 3, out: 2, p: 0.5 }, pot: { in: 1, out: 4, p: 0.25 } }, piles: { tubA: 5, tubB: 0, tableA: 88, tableB: 0 }, time: 700.5, done: false, ...KITCHEN,
+  machines: { press: { in: 3, out: 2, p: 0.5 }, pot: { in: 1, out: 4, p: 0.25 } }, piles: { tubA: 5, tubB: 0, tableA: 88, tableB: 0 }, time: 700.5, done: false, ...KITCHEN, feasts: {},
 };
 const room = (farm = FARM, more = {}) => json({ ...serialize(createState()), open: ['summer', 'autumn'], place: 'autumn', places: { summer: JSON.parse(WRITTEN.atBeach).places.summer, autumn: farm }, ...more });
 const kitchen = ({ benches, ovens }) => ({ benches, ovens });
@@ -145,6 +146,108 @@ test('closed stations are left out; coins, unlocks and machines never depend on 
   for (const [benches, ovens] of [[7, 'x'], [null, []], [{ benchA: 7 }, { oven: [rawMu] }], [{}, {}], [undefined, undefined]]) assert.deepEqual(rest(json(serialize(createState(room({ ...FARM, benches, ovens }))).places.autumn)), good);
 });
 
+// ---- The giant pizza ---------------------------------------------------------------
+const { festa } = autumn.stations, { cart } = festa, pause = festa.pause / PACE, giant = 'pizzaGigante';
+const upTo = (last) => { const ids = Object.keys(autumn.unlocks), list = ids.slice(0, ids.indexOf(last) + 1); return { unlocked: Object.fromEntries(list.map(id => [id, true])), pads: Object.fromEntries(list.map(id => [id, autumn.unlocks[id].cost])) }; };
+const PARTY = { ...FARM, ...upTo('festa'), piles: { ...FARM.piles, festa: 0 } };
+const three = { massa: 3, mussarela: 3, tomate: 3 }, some = { massa: 2, tomate: 3 }, fresh = { st: 'away', need: {}, has: {}, x: cart.start, p: 0, left: 5 };
+const withFeast = (feast, more) => createState(room({ ...PARTY, ...more, feasts: { festa: feast } }));
+const cartOf = (feast, more) => json(withFeast(feast, more).feasts.festa);
+const party = (S) => S.guests.filter((g) => g.pool === 'festa'), coins = (S) => S.wallet + Object.values(S.piles).reduce((a, b) => a + b, 0);
+// One player who does whatever the cart waits for; returns the events until done() holds.
+function serveFeast(S, done, each = () => {}, rng = rngOf(9)) {
+  const p = S.players.p1 ?? add(S), events = [];
+  for (let i = 0; !done(events); i++) {
+    assert.ok(i < 200 * 24, `nobody could go on: ${JSON.stringify(S.feasts.festa)}`);
+    const f = S.feasts.festa; Object.assign(p, { x: f.x, z: cart.z, moving: false, _calmAt: 0, _played: S.time, carry: feastNeeds(S, 'festa').slice(0, 1).map(([part]) => part) });
+    events.push(...step(S, dt, rng)); each(S);
+  }
+  return events;
+}
+const paidOnce = (events) => events.some((e) => e.e === 'feast');
+
+test('an order in progress comes back exactly where it was, its guests come again and sit down, and it is paid once', () => {
+  for (const feast of [
+    { st: 'order', need: three, has: {}, x: cart.start, p: 0, left: 0 }, { st: 'order', need: three, has: some, x: cart.start, p: 0, left: 0 },
+    { st: 'toOven', need: three, has: three, x: -3.123456789, p: 0, left: 0 }, { st: 'toOven', need: three, has: three, x: cart.start, p: 0, left: 0 },
+    { st: 'bake', need: three, has: three, x: cart.oven, p: 0.4321, left: 0 }, { st: 'toTable', need: three, has: three, x: cart.oven, p: 1, left: 0 }, { st: 'toTable', need: three, has: three, x: 2.5, p: 1, left: 0 }]) {
+    const save = room({ ...PARTY, feasts: { festa: feast } }), S = createState(json(save)), what = JSON.stringify(feast);
+    assert.deepEqual(json(serialize(S)), save, what); assert.deepEqual(json(serialize(createState(json(serialize(S))))), save, 'and once more');
+    const [party0, bells] = [party(S).length, step(S, dt, rngOf(1)).filter((e) => e.e === 'bell').length]; assert.deepEqual([party0, bells], [0, 0], 'no second bell');
+    const guests = party(S); assert.equal(guests.length, 6); assert.deepEqual(guests.map((g) => g.seat), [0, 1, 2, 3, 4, 5]); assert.ok(guests.every((g) => g.st === 'walk' && g.group === guests[0].id && g.z > 13), what);
+    assert.equal(new Set(S.guests.map((g) => g.id)).size, S.guests.length);
+    step(S, 15, rngOf(2)); assert.equal(party(S).length, 6, 'only six'); assert.deepEqual(guests[0].want, { item: giant, qty: 1, got: 0 }); assert.ok(guests.slice(1).every((g) => g.st === 'sit' && !g.want));
+    const T = createState(json(save)), before = coins(T), events = serveFeast(T, () => T.feasts.festa.st === 'away'); assert.equal(events.filter((e) => e.e === 'feast').length, 1, what); assert.ok(coins(T) + Object.values(T.pads).reduce((a, b) => a + b, 0) > before);
+    assert.equal(events.filter((e) => e.e === 'put' && e.to === 'festa').length, feast.st === 'order' ? 9 - Object.values(feast.has).reduce((a, b) => a + b, 0) : 0, 'only what was missing');
+  }
+  const S = withFeast({ st: 'order', need: three, has: some, x: cart.start, p: 0, left: 0 }), save = serialize(S), text = JSON.stringify(save);
+  S.feasts.festa.has.massa = 3; S.feasts.festa.need.massa = 1; S.feasts.festa.x = 0; assert.equal(JSON.stringify(save), text, 'a save is a picture of one moment');
+  const last = withFeast({ st: 'away', need: {}, has: {}, x: 3.25, p: 0, left: 33.5 }); assert.deepEqual(json(last.feasts.festa), { st: 'away', need: {}, has: {}, x: 3.25, p: 0, left: 33.5 }); step(last, 5, rngOf(1)); assert.equal(party(last).length, 0);
+});
+
+test('whenever the server stops during a feast, the coins are paid exactly once: never twice, never lost', () => {
+  const S = withFeast({ ...fresh, left: 0 }, { piles: { tubA: 0, tubB: 0, tableA: 0, tableB: 0, festa: 0 } }), saves = []; S.helpers = []; S._arrival = Infinity;
+  const events = serveFeast(S, () => S.feasts.festa.st === 'away' && saves.length > 9, () => saves.push([S.feasts.festa.st, party(S)[0]?.st, S.earned, json(serialize(S))]));
+  const { amount } = events.find((e) => e.e === 'feast'), start = saves[0][2], unpaid = new Set();
+  for (const [st, leader, earned, save] of saves) {
+    const T = createState(json(save)), f = T.feasts.festa, paid = earned > start; assert.equal(T.earned, earned); assert.equal(coins(T), coins(save.places.autumn));
+    assert.equal(f.st === 'away', paid, `${st} with a leader who is ${leader}`); if (paid) { assert.equal(T.earned - start, amount); assert.ok(f.left > 0); assert.deepEqual([f.need, f.has], [{}, {}]); }
+    if (st === 'eat' && !paid) { unpaid.add(leader); assert.deepEqual([f.st, f.x, f.has], ['toTable', cart.table, three]); }
+  }
+  assert.ok(unpaid.has('wait'), 'also the moment between the arrival and the coins');
+  for (const [i, [, , earned, save]] of saves.entries()) if (i % 40 === 0 || save.places.autumn.feasts.festa.x === cart.table && i % 5 === 0) {
+    const T = createState(json(save)); T.helpers = []; T._arrival = Infinity; const again = serveFeast(T, () => T.feasts.festa.st === 'away');
+    assert.equal(again.filter((e) => e.e === 'feast').length, earned > start ? 0 : 1, `stopped after ${i} steps`);
+  }
+  // The cart is at the table before the last guests are: nobody paid yet.
+  const early = withFeast({ st: 'toTable', need: three, has: three, x: cart.table - 0.01, p: 1, left: 0 }); early._arrival = Infinity; serveFeast(early, () => early.feasts.festa.st === 'eat');
+  assert.equal(party(early)[0].st, 'walk'); assert.equal(createState(json(serialize(early))).feasts.festa.st, 'toTable'); assert.ok(paidOnce(serveFeast(early, paidOnce)));
+});
+
+test('an order survives journeys and a restart on the way', () => {
+  let S = withFeast({ st: 'order', need: three, has: some, x: cart.start, p: 0, left: 0 }); add(S); go(S, 'spring', sim, rngOf(3)); assert.equal('feasts' in S, false);
+  const kept = json(serialize(S)).places.autumn.feasts; assert.deepEqual(kept.festa.has, some);
+  S = createState(json(serialize(S))); add(S); go(S, 'summer', sim, rngOf(3)); assert.equal('feasts' in S, false); assert.equal('feasts' in serialize(S).places.summer, false); go(S, 'autumn', sim, rngOf(3));
+  assert.deepEqual(json(S.feasts), kept); assert.equal(party(S).length, 6); assert.ok(paidOnce(serveFeast(S, paidOnce)));
+});
+
+test('what makes no sense in a feast loses only itself, and somebody can always go on', () => {
+  const NAMES = ['constructor', '__proto__', 'toString', '', 'sing', 'eat ', 7, null, true, {}, [], ['order'], NaN, undefined, 1e999, -1, 'x'], order = { st: 'order', need: three, has: some, x: cart.start, p: 0, left: 0 };
+  const rest = ({ feasts, ...more }) => more, good = rest(json(serialize(createState(room(PARTY))).places.autumn)), rolling = { ...order, st: 'toOven', has: three, x: -3 };
+  for (const odd of NAMES) {
+    const what = JSON.stringify(odd) ?? String(odd), is = (feast, expected) => { const S = withFeast(feast); assert.deepEqual(json(S.feasts.festa), expected, `${what}: ${JSON.stringify(feast)}`); assert.deepEqual(rest(json(serialize(S)).places.autumn), good, what); S.helpers = []; assert.ok(paidOnce(serveFeast(S, paidOnce)), what); };
+    const number = typeof odd === 'number' && Number.isFinite(odd);
+    is(odd, fresh); assert.deepEqual(json(createState(room({ ...PARTY, feasts: odd })).feasts), { festa: fresh }, what);
+    is({ ...order, st: odd }, order); is({ st: odd }, fresh);
+    is({ ...order, need: odd }, order); is({ ...rolling, need: odd }, rolling);
+    is({ ...order, has: odd }, { ...order, has: {} }); is({ ...rolling, has: odd }, rolling);
+    is({ ...order, need: { ...three, massa: odd } }, odd === 7 ? order : { ...order, need: { mussarela: 3, tomate: 3 }, has: { tomate: 3 } });
+    is({ ...order, has: { ...some, massa: odd } }, { ...order, has: odd === 7 ? { massa: 3, tomate: 3 } : { tomate: 3 } });
+    is({ ...order, need: { ...three, [String(odd)]: 2 }, has: { ...some, [String(odd)]: 2 } }, order);
+    is({ ...order, x: odd }, order); is({ ...rolling, x: odd }, { ...rolling, x: odd === -1 ? -1 : cart.start });
+    is({ ...rolling, st: 'toTable', x: odd, p: odd }, { ...rolling, st: 'toTable', x: odd === -1 ? -1 : cart.oven, p: 1 });
+    is({ ...rolling, st: 'bake', x: odd, p: odd }, { ...rolling, st: 'bake', x: cart.oven, p: odd === 7 ? 1 : 0 });
+    is({ ...fresh, left: odd, x: odd }, { ...fresh, x: odd === -1 ? -1 : cart.start, left: number ? Math.max(0, odd) : 5 });
+    is({ ...fresh, st: 'eat', need: odd, has: odd, x: odd, p: odd, left: odd }, { ...fresh, x: odd === -1 ? -1 : cart.start, left: pause });
+  }
+  assert.deepEqual(cartOf({ ...order, need: { massa: 1e9, tomate: 2.7, uva: 3, banana: 2 }, has: { massa: 1e9, tomate: 2.7, uva: 3, banana: 1 } }), { ...order, need: { massa: 3, tomate: 2 }, has: { massa: 3, tomate: 2 } }, 'no source of bananas is open, grapes are no part');
+  for (const x of [cart.oven - 0.01, cart.table + 0.01, 1e9]) for (const [st, at] of [['toOven', cart.start], ['toTable', cart.oven], ['bake', cart.oven], ['order', cart.start]]) assert.equal(cartOf({ ...rolling, st, x }).x, at);
+  assert.equal(cartOf({ ...fresh, left: 1e9 }).left, pause);
+  const evil = JSON.parse('{"__proto__": {"st": "toTable"}, "benchA": {"st": "order"}, "festa": {"__proto__": {"st": "eat"}, "need": {"__proto__": {"massa": 3}}}}');
+  assert.deepEqual(json(createState(room({ ...PARTY, feasts: evil })).feasts), { festa: fresh }); assert.equal({}.st, undefined);
+  for (const feasts of [undefined, {}, { festa: rolling }]) assert.deepEqual(json(serialize(createState(room({ ...FARM, feasts }))).places.autumn.feasts), {}, 'no table, no cart');
+  const six = { massa: 2, mussarela: 2, tomate: 2, banana: 2, calabresa: 2, cebola: 2 }, whole = { ...PARTY, ...upTo('luzes') };
+  assert.deepEqual(cartOf({ ...order, need: six, has: { cebola: 1 } }, whole), { ...order, need: six, has: { cebola: 1 } }); assert.deepEqual(cartOf(order, whole), order, 'what was ordered before the bananas came stays');
+});
+
+test('coins on the long table are kept and count as earned like all others', () => {
+  const S = createState(room({ ...PARTY, earned: 0, piles: { ...FARM.piles, festa: 1234 } })), sum = Object.values(PARTY.pads).reduce((a, b) => a + b, 0) + autumn.upgrades.basket.costs[0];
+  assert.equal(S.piles.festa, 1234); assert.equal(S.earned, sum + PARTY.wallet + 5 + 88 + 1234); assert.equal(json(serialize(S)).places.autumn.piles.festa, 1234);
+  for (const [festa, is] of [[-5, 0], ['9', 0], [2.9, 2], [null, 0]]) assert.equal(createState(room({ ...PARTY, piles: { festa } })).piles.festa, is);
+  assert.equal('festa' in createState(room({ ...FARM, piles: { festa: 50 } })).piles, false);
+  const p = add(S); go(S, 'spring'); assert.equal(serialize(S).places.autumn.piles.festa, 1234); go(S, 'autumn'); Object.assign(p, festa.pile); assert.ok(step(S, dt).some((e) => e.e === 'collect' && e.amount === 1234));
+});
+
 // ---- Rooms that begin in autumn ------------------------------------------------------
 test('a room may begin in autumn: spring and the beach are open too, and the save alone or the room alone is enough', () => {
   const S = createState(undefined, 'autumn'); add(S);
@@ -174,6 +277,15 @@ test('in all other rooms autumn opens only when the beach is finished', () => {
 });
 
 // ---- The version before ----------------------------------------------------------------
+test('the version before gives feasts and a layout drawn later back unharmed, and never writes anything else for rooms without autumn', () => {
+  const finished = json({ unlocked: allOf('spring'), layouts: { summer: '3.7' }, places: { summer: { unlocked: allOf('summer') } } });
+  let S = createState(json(finished), 'spring', { summer: '3.7' }); add(S); go(S, 'autumn', sim, rngOf(4)); const { layouts } = S; assert.match(layouts.autumn, /^\d+\.\d+$/);
+  const save = json(serialize(S)); Object.assign(save.places.autumn, json({ ...PARTY, piles: { ...PARTY.piles, festa: 1234 }, feasts: { festa: { st: 'toOven', need: three, has: three, x: -3.25, p: 0, left: 0 } } }));
+  const O = old.createState(json(save), 'spring', { summer: '3.7' }); add(O, old); assert.equal(O.place, 'spring'); go(O, 'summer', old, rngOf(3)); go(O, 'spring', old, rngOf(3));
+  const wrote = json(old.serialize(old.createState(json(old.serialize(O)), 'spring', { summer: '3.7' }))); assert.equal(JSON.stringify(wrote.places.autumn), JSON.stringify(save.places.autumn)); assert.deepEqual(wrote.layouts, layouts);
+  S = createState(wrote, 'spring', { summer: '3.7' }); add(S); go(S, 'autumn', sim, rngOf(99)); assert.deepEqual(S.layouts, layouts); assert.deepEqual([S.feasts.festa.st, S.feasts.festa.x, S.feasts.festa.has, S.piles.festa], ['toOven', -3.25, three, 1234]);
+});
+
 test('the version before keeps autumn untouched, plays on elsewhere and gives it back', () => {
   for (const [name, save] of Object.entries({ inAutumn: room(), inSpring: room(FARM, { place: undefined }), atBeach: room(FARM, { place: 'summer' }), earned: json({ unlocked: allOf('spring'), place: 'autumn', places: { summer: { unlocked: allOf('summer') }, autumn: FARM } }) })) {
     let S = old.createState(json(save)); add(S, old);
@@ -190,8 +302,8 @@ test('the version before keeps autumn untouched, plays on elsewhere and gives it
 
 // ---- On the disk ---------------------------------------------------------------------
 async function home(t, make, dataDir) { const srv = await make({ port: 0, host: '127.0.0.1', dataDir, sim: make === oldServer ? old : sim, logger: () => {} }); const close = () => within(srv.close(), 5000, 'close'); t.after(() => close().catch(() => {})); return { port: srv.port, close }; }
-async function comeIn(port, id) {
-  const c = await connect(port); c.send({ t: 'join', v: PROTOCOL, id: 'player-ana', name: 'Ana', color: COLORS[0], room: id });
+async function comeIn(port, id, v = PROTOCOL) {
+  const c = await connect(port); c.send({ t: 'join', v, id: 'player-ana', name: 'Ana', color: COLORS[0], room: id });
   const m = await c.until((m) => ['welcome', 'err'].includes(m.t), 'welcome'); assert.equal(m.t, 'welcome', JSON.stringify(m)); return m.S;
 }
 
@@ -206,7 +318,7 @@ test('home: a room begun in autumn survives a restart, and a time with the versi
   srv = await home(t, createGameServer, dataDir); S = await comeIn(srv.port, id); assert.deepEqual([S.place, S.benches], ['autumn', FARM.benches]); await srv.close();
   const kept = (await readJson(at(id, 'save.json'))).state.places.autumn; assert.deepEqual([kept.benches, kept.ovens.oven.in.length + kept.ovens.oven.out.length], [FARM.benches, 5]);
 
-  srv = await home(t, oldServer, dataDir); S = await comeIn(srv.port, id); assert.deepEqual([S.place, S.open], ['spring', ['summer']]); await srv.close();
+  srv = await home(t, oldServer, dataDir); S = await comeIn(srv.port, id, oldProtocol); assert.deepEqual([S.place, S.open], ['spring', ['summer']]); await srv.close();
   const wrote = (await readJson(at(id, 'save.json'))).state; assert.equal(wrote.place, undefined); assert.deepEqual([wrote.places.autumn, wrote.open], [kept, ['summer', 'autumn']]);
   assert.equal(await fs.readFile(at(id, 'room.json'), 'utf8'), made, 'the version before leaves room.json alone');
 

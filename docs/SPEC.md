@@ -38,6 +38,9 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
 - Benches and ovens (autumn, rules in `docs/AUTUMN.md`) hold the players' work and are kept like machines, in saves and over journeys: `benches` and `ovens` are fields of a place's progress only
   where the place has such stations, so nothing new is in the saves of spring and the beach. What makes no sense is left out alone: unknown pizzas, parts that `for` doesn't need
   (with `for` null: that not all pizzas share), a part twice, more than an oven takes, stations that are not open. A bench with every part of its pizza has the raw pizza. The guests are new after loading, so a bench may turn to another pizza as ever; no part is lost by that.
+- Feasts (autumn, the giant pizza) are kept too: `feasts` in the progress of a place that has a table for them: `st`, `need`, `has`, `x`, `p`, `left`. An order in progress comes back where it was with everything given, without a second bell; its six guests
+  come again from the gate. `eat` in a save means paid and is loaded as `away`; a cart that has arrived before its coins were paid is saved as still arriving (`toTable`, at the table), so they come once, never twice. What makes no sense is put right alone: an unknown state with parts needed is `order`,
+  a cart off its lane stands where its state begins, nothing is needed that no open source has. Coins on the long table are kept like those of all pools.
 - Groups (autumn): at a pool with `group: true` 2 or 3 guests share one order. All have `group`, the id of the first; who has arrived sits (`sit`, `want` null) until all have, then the first alone is `wait` and has the `want`.
   Guests are never in saves.
 - Coins earned while nobody played are those of the place the room is in.
@@ -48,7 +51,8 @@ its own: coins, unlocks, upgrades, helpers, guests. Players, their clothes, jobs
   is always the same object, which `sim.js` and `World` go by. Sea, pier, net, truck, vendor's way, gate, start, castle, compost, helpers' pads and the order of the unlocks are the same everywhere.
   The numbers mean the same for ever: parts are only added, at the end. `tests/places-layouts.test.js` checks every combination: gaps of 1 m or more between everything, free marks, coins and
   pads, counters out of reach of each other, nothing to read behind a palm, everybody finds the way. Changing solids or reaches at the beach means running it, and balance with `--layout`.
-  Another season gets layouts by its own entry in `LAYOUTS`; rooms from before that entry have none for it and see it as written.
+  Another season gets layouts by its own entry in `LAYOUTS`. Is it also in `LATE_LAYOUTS` (autumn; never the beach), a room without a layout for it and without progress there draws one when it first arrives, once:
+  it is told with the arrival and is in every save from then on, always together with the progress there; `room.json` stays as it was written and says nothing about that place, so the save counts. Rooms with progress there but no layout see the place as written.
 - New kinds of stations: `sea` is only a collision box; a `vendor` is a source that walks: up and down its `path`, standing still while a player who plays
   is within `stop`; its goods are `S.sources[id]`, its place `S.movers[id]` `{x, z, ry, moving}`. Not solid, helpers don't take from it. It hands out only to
   who stops beside it, as everything does (see Rules). A place without vendors has no `S.movers`.
@@ -104,7 +108,8 @@ S = {
   machines:{[stationId]: {in, out, p}},    // p 0..1 progress of the current one
   benches: {[stationId]: {for, has: [part…], out}},  // for: the pizza being built or null, out: the raw pizza that is ready or null; only in places that have some
   ovens:   {[stationId]: {in: [raw…], out: [pizza…], p}},   // baked one after the other, p of the first; only in places that have some
-  piles:   {[poolId]: coins},
+  feasts:  {[stationId]: {st: 'away'|'order'|'toOven'|'bake'|'toTable'|'eat', need: {[part]: n}, has: {[part]: n}, x, p, left}},   // the giant pizza: x where its cart is, p of the baking, left until the next bell; only in places that have some
+  piles:   {[poolId]: coins},   // also of feast tables
   done: false,               // true once the place's `ending` is unlocked (`statue`, `castle`)
   place, doneIn: [placeId…], open: [placeId…], trip: null | {to, by: pid, left},   // see Places; whoever asked (`by`) may have left meanwhile
   movers:  {[stationId]: {x, z, ry, moving, here}}   // vendors and trucks (`here`: only trucks); only in places that have some
@@ -128,7 +133,7 @@ emote(S, id, k)                    // shows for 2.5 s
 startTrip(S, id, to) → boolean     // to another open place, unless a trip is on or somebody said no less than 5 s ago
 stopTrip(S, id) → boolean
 step(S, dt, rng = Math.random) → Event[]   // advances everything; also returns events queued by the calls above
-serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done, benches and ovens where there are some; open, layouts, place and places if needed
+serialize(S) → plain object        // progress only: wallet, earned, unlocked, pads, upgrades, machines, piles, time, done, benches, ovens and feasts where there are some; open, layouts, place and places if needed
 view(S) → S without `_` fields, numbers rounded to 2 decimals   // what clients get
 awayCoins(S, seconds) → integer    // modest; 0 without helpers; capped at 2 h; does not mutate
 ```
@@ -256,6 +261,6 @@ coins, carried stacks, emotes. Menus, wallet, buttons, joystick and toasts are D
 index.html, style.css, main.js, net.js, rooms.js, input.js, hud.js, audio.js, closet.js, wardrobe.js, keep.js. `tests/fixtures.js` has ready-made views.
 - `rooms.js`: the room list of the start screen, making and deleting rooms, and the invitation. An invitation link offers its room first.
 - "Melhorias" is orange while some upgrade is affordable, else cream; the first time on a phone, after the first steps, a hint points at it.
-- localStorage: `closet` `{shells, owned, look, seen, helped}`, `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others), `celebratedPlace:<place>:<room id>`,
+- localStorage: `closet` `{shells, owned, look, seen, helped}`, `prizes` (the ids of the prizes won, once more: a page of an older version drops clothes it doesn't know from `closet`; ids are only ever added), `closetSeen` (the wardrobe was opened), `kept` (see Wardrobe), `upgradesSeen` (that hint is over), `id`, `name`, `color`, `guideDone`, `room` `{id, code}` the last room joined, `celebrated` (first room), `celebrated:<room id>` (others), `celebratedPlace:<place>:<room id>`,
   `guideDone:<place>`, `guideNote:<place>:<thing>` (hints told), `beachSeen`, `visitedSummer`; other places than spring are remembered in `closet.helpedIn` (`<place>:<room id>`)
 - "Invite" opens `https://wa.me/?text=…`: the only address outside the game, and only when somebody taps it.
