@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { registerHooks } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COLORS, PLACES, SPAWN, STATIONS, UNLOCKS } from '../shared/config.js';
 import { AFTER, CLOTHES, DREAM, JOBS, PRIZE, SLOTS, cleanLook, shellsFor } from '../shared/wardrobe.js';
 import * as sim from '../shared/sim.js';
@@ -254,4 +256,71 @@ for (const [name, open, secure] of [['at home', home, false], ['in public', (t) 
   assert.equal((await request(port, 'DELETE', '/api/keep')).status, 405);
   assert.deepEqual((await request(port, 'GET', '/api/keep', { headers: { Cookie: 'keep=a%3Bb' } })).json, { data: null });
   for (const file of await fs.readdir(dataDir, { recursive: true, withFileTypes: true })) if (file.isFile()) assert.ok(!(await fs.readFile(path.join(file.parentPath, file.name), 'utf8')).includes(data), file.name);
+});
+
+// ---- The prize of autumn on the phone -----------------------------------------------------
+// The pages' own closet and safety copy, of this version and of the one before autumn, on one storage.
+async function phone(t) {
+  const root = fileURLToPath(new URL('..', import.meta.url)); await fs.mkdir(path.join(root, 'tests/out'), { recursive: true });
+  const dir = await fs.mkdtemp(path.join(root, 'tests/out/closet-')), data = new Map(), saved = new Map(); t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', 'f819965', 'shared', 'client/closet.js', 'client/keep.js', 'package.json'], { cwd: root, maxBuffer: 2 ** 26, timeout: 30_000 }), timeout: 30_000 });
+  const cookie = { data: null }, answer = (body) => ({ ok: true, status: 200, json: async () => body });
+  const fake = {
+    localStorage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k), key: (i) => [...data.keys()][i] ?? null, get length() { return data.size; } },
+    document: { hidden: false, addEventListener() {} }, fetch: async (_, { method, body } = {}) => { if (method === 'POST') cookie.data = JSON.parse(body).data; return answer({ data: cookie.data }); },
+    setTimeout: () => 0, // the page's own copying comes only when a test asks for it
+  };
+  for (const name in fake) { saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name)); Object.defineProperty(globalThis, name, { value: fake[name], configurable: true, writable: true }); }
+  const putAway = () => { for (const [name, was] of saved) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name]; };
+  t.after(putAway);
+  const hooks = registerHooks({ resolve: (id, ctx, next) => next(id.startsWith('/shared/') ? pathToFileURL(path.join(ctx.parentURL?.startsWith(pathToFileURL(dir).href) ? dir : root, id)).href : id, ctx) });
+  const pages = {};
+  try { for (const [name, base] of [['now', root], ['old', dir]]) pages[name] = { ...await import(pathToFileURL(path.join(base, 'client/closet.js'))), ...await import(pathToFileURL(path.join(base, 'client/keep.js'))) }; } finally { hooks.deregister(); }
+  const unpacked = (text) => JSON.parse(Buffer.from(text, 'base64url'));
+  return { ...pages, data, cookie, putAway, copy: (page) => { cookie.data = page.pack(); return unpacked(cookie.data); }, closet: () => JSON.parse(data.get('closet')) };
+}
+const HAT = PLACES.autumn.prize, helpedAt = (closet, n, room) => closet.collect([{ n, amount: 50, open: 3, place: 'autumn' }], room, 'autumn');
+
+test('the hat of autumn is given once, waits for who helped, and lies in the safety copy', async (t) => {
+  const p = await phone(t), closet = new p.now.Closet(); assert.equal(HAT, 'pizza');
+  helpedAt(closet, 'a', 'farm1'); assert.deepEqual([closet.helpedIn, closet.owns(HAT)], [['autumn:farm1'], false]); assert.deepEqual(p.copy(p.now).i, ['autumn:farm1'], 'waits in the copy too');
+  p.data.clear(); assert.equal(await p.now.restore(), true); assert.deepEqual(new p.now.Closet().helpedIn, ['autumn:farm1'], 'also when Safari forgot everything');
+  const back = new p.now.Closet(); assert.equal(back.give(HAT), true); assert.equal(back.give(HAT), false); assert.equal(new p.now.Closet().give(HAT), false, 'also in another tab');
+  helpedAt(back, 'b', 'farm2'); assert.deepEqual([back.owned, back.helpedIn], [[HAT], []], 'who has it waits for nothing');
+  assert.deepEqual(p.copy(p.now).o, [HAT]); p.data.clear(); assert.equal(await p.now.restore(), true); const again = new p.now.Closet(); assert.ok(again.owns(HAT)); assert.equal(again.give(HAT), false);
+});
+
+test('a page of the version before, on the same phone, costs nobody a hat', async (t) => {
+  const p = await phone(t); let closet = new p.now.Closet(); closet.shells = 500; closet.owned = ['cap', 'sandcastle']; closet.store(); closet.give(HAT); closet.toggle(HAT); assert.equal(closet.look.hat, HAT);
+  const old = new p.old.Closet(); assert.equal(old.owns(HAT), false, 'it knows no such hat'); assert.equal(old.buy('frog'), true); assert.deepEqual(p.closet().owned, ['cap', 'sandcastle', 'frog'], 'and writes the closet without it');
+  assert.ok(!p.copy(p.old).o.includes(HAT));
+  assert.ok(p.copy(p.now).o.includes(HAT), 'the copy is whole again before anything else is written');
+  closet = new p.now.Closet(); assert.deepEqual([closet.owned.toSorted(), closet.shells], [['cap', 'frog', 'pizza', 'sandcastle'], 100]); assert.equal(closet.give(HAT), false); assert.ok(p.closet().owned.includes(HAT), 'stored again at once');
+  // Who helped and has not got it yet still waits, whatever the old page does meanwhile.
+  p.data.clear(); helpedAt(new p.now.Closet(), 'c', 'farm1'); new p.old.Closet().give('beach'); assert.deepEqual(p.copy(p.old).i, ['autumn:farm1']); assert.deepEqual(new p.now.Closet().helpedIn, ['autumn:farm1']);
+  // A copy brought back is as safe as a hat just won.
+  p.data.clear(); p.cookie.data = Buffer.from(JSON.stringify({ o: [HAT], l: {} })).toString('base64url'); await p.now.restore(); new p.now.Closet(); new p.old.Closet().give('beach'); assert.deepEqual(new p.now.Closet().owned.toSorted(), ['beach', HAT]);
+  // The same for a prize only a later version knows: this one keeps it, and wears or shows nothing it cannot draw.
+  p.data.set('prizes', JSON.stringify([HAT, 'snowman', 7, 'a b', null])); closet = new p.now.Closet(); closet.give('sandcastle'); assert.ok(!closet.owned.includes('snowman')); assert.deepEqual(JSON.parse(p.data.get('prizes')), [HAT, 'snowman', 'beach', 'sandcastle']);
+  assert.ok(p.copy(p.now).o.includes('snowman')); for (const odd of ['{', '7', '"pizza"', 'null']) { p.data.set('prizes', odd); assert.ok(new p.now.Closet().owns(HAT), odd); }
+});
+
+test('pages from before autumn are asked to reload: they would confirm its payments and forget who helped', async (t) => {
+  const p = await phone(t), old = new p.old.Closet(); assert.equal(helpedAt(old, 'a', 'farm1'), 50); assert.deepEqual(old.helpedIn, []); p.putAway();
+  const { port } = await startPublic(t, { sim }), room = await make(port), c = await connect(port); c.join('player-ana', room, { v: 9 });
+  assert.equal((await c.until((m) => m.t === 'err')).code, 'version');
+});
+
+test('in the page: who was away at the end of autumn finds the hat, once, and no visitor does', async () => {
+  const [{ setup }, { early }] = await Promise.all([import('./ui-helpers.js'), import('./fixtures.js')]);
+  const c = await setup({ stubWorld: true, welcomeState: () => ({ ...early(), doneIn: ['spring', 'summer', 'autumn'], done: true, unlocked: { statue: true }, trip: null }) }), { page } = c;
+  const closet = () => page.evaluate(() => JSON.parse(localStorage.getItem('closet'))), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), sure = async (check, what) => { for (let i = 0; i < 300; i++) { if (await check()) return; await wait(25); } assert.fail(what); };
+  const store = async (helpedIn) => { await page.evaluate((text) => localStorage.setItem('closet', text), JSON.stringify({ shells: 1, owned: [], look: {}, seen: [], helped: [], helpedIn })); await page.reload(); await c.join(); await wait(200); };
+  try {
+    await store(['autumn:otherroom']); assert.deepEqual((await closet()).owned, []);
+    await store(['autumn:first']); await sure(async () => (await closet()).owned.includes(HAT), 'the hat'); assert.deepEqual((await closet()).owned, [HAT]);
+    await sure(async () => (await page.locator('#toast').textContent()) === 'Vocês terminaram! Seu Chapéu de pizza está no guarda-roupa', 'said');
+    await sure(() => c.kept && JSON.parse(Buffer.from(c.kept, 'base64url')).o.includes(HAT), 'copied');
+    c.snap([{ e: 'done' }]); await wait(200); assert.equal((await closet()).owned.filter((id) => id === HAT).length, 1); assert.deepEqual(c.errors, []);
+  } finally { await c.close(); }
 });

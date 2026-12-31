@@ -5,9 +5,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as realSim from '../shared/sim.js';
 import { COLORS, PLACES, PROTOCOL, TRIP_SECONDS, UNLOCKS } from '../shared/config.js';
+import { patched } from '../shared/patch.js';
 import { createGameServer } from '../server/app.js';
 import { createRoom } from '../server/room.js';
-import { connect, enter, exists, readJson, sleep, start as startPublic, tempDir, until, within, writeRoom } from './public-helpers.js';
+import { NAME, connect, enter, exists, readJson, sleep, start as startPublic, tempDir, until, within, writeRoom } from './public-helpers.js';
 
 const ID = 'abcdefgh12345678';
 const { summer } = PLACES;
@@ -23,7 +24,7 @@ const all = (part) => part.wallet + Object.values(part.piles).reduce((a, b) => a
 // The real game on a short way; `states`: every state it ever made.
 function quickSim(seconds = 0.3) {
   const states = [];
-  return { ...realSim, states, createState: (saved) => { const S = realSim.createState(saved); states.push(S); return S; },
+  return { ...realSim, states, createState: (...from) => { const S = realSim.createState(...from); states.push(S); return S; },
     startTrip: (S, pid, to) => { const goes = realSim.startTrip(S, pid, to); if (goes) S.trip.left = seconds; return goes; } };
 }
 async function home(t, { state, dataDir, sim = quickSim() } = {}) {
@@ -205,4 +206,51 @@ test('a damaged beach in the file of a room is no reason to refuse it, or its sp
   assert.deepEqual((await fs.readdir(dataDir)).filter((name) => name.includes('corrupt')), []);
   ana.send({ t: 'travel', to: 'spring' });
   assert.equal(all((await ana.until(isAt('spring'), 'back')).S), 2345);
+});
+
+// ---- Rooms from before autumn: their arrangement is drawn on the first journey there ------------
+const BOTH = { ...FINISHED, layouts: { summer: '3.7' }, places: { summer: { wallet: 70, earned: 70, unlocked: Object.fromEntries(Object.keys(summer.unlocks).map((id) => [id, true])) } } };
+const DRAWN = /^\d+\.\d+$/;
+// Comes in like a page that is told only what changed, and puts it together again.
+async function visit(port, room) {
+  const c = await connect(port), id = 'player-ana';
+  c.send({ t: 'join', v: PROTOCOL, id, name: NAME, color: COLORS[0], patches: true, ...(room && { room }) });
+  c.msg = await c.until((m) => m.t === 'welcome', 'welcome');
+  c.views = () => { let S = c.msg.S; return c.seen.filter((m) => m.t === 'snap').map((m) => ({ S: S = patched(S, m.D), ev: m.ev })); };
+  c.go = async (to) => { c.send({ t: 'travel', to }); return until(() => c.views().find(({ S }) => S.place === to), `at ${to}`); };
+  return c;
+}
+const servers = {
+  'the first room at home': { room: null, dir: '.', start: (t, dataDir) => home(t, { dataDir }) },
+  'another room at home': { room: 'abcd1234', dir: 'rooms/abcd1234', start: (t, dataDir) => home(t, { dataDir }) },
+  'a public room': { room: ID, dir: `rooms/${ID}`, start: (t, dataDir) => startPublic(t, { sim: quickSim(), dataDir }) },
+};
+for (const [name, { room, dir, start }] of Object.entries(servers)) test(`${name} from before autumn draws once, and no save, crash or restart loses or changes it`, async (t) => {
+  const dataDir = await tempDir(), file = (what) => path.join(dataDir, dir, what), saves = async () => (await Promise.all(['save.json', 'save.bak.json'].map(async (what) => await exists(file(what)) && (await readJson(file(what))).state))).filter(Boolean);
+  await fs.mkdir(file('.'), { recursive: true });
+  const info = room && JSON.stringify({ version: 1, id: room, name: 'Spring da Lua Cheia', code: null, madeAt: Date.now() - 1000, layouts: { summer: '3.7' } });
+  if (room) await fs.writeFile(file('room.json'), info);
+  const { layouts, ...older } = BOTH; await fs.writeFile(file('save.json'), JSON.stringify(envelope(room ? BOTH : older)));
+  const known = room ? { summer: '3.7' } : {}, whole = async (label) => { for (const state of await saves()) assert.equal('autumn' in (state.places ?? {}), 'autumn' in (state.layouts ?? {}), `${label}: the layout and the progress there are saved together`); };
+
+  // The server stops before the arrival is on the disk: nothing was there yet, and nothing is lost.
+  const early = await fs.readFile(file('save.json'), 'utf8'); let srv = await start(t, dataDir), ana = await visit(srv.port, room); assert.deepEqual(ana.msg.S.layouts, known);
+  const there = await ana.go('autumn'), { autumn: drawn } = there.S.layouts; assert.match(drawn, DRAWN); assert.ok(there.ev.some((e) => e.e === 'arrive'), 'with the first view of the farm'); assert.deepEqual(there.S.layouts, { ...known, autumn: drawn });
+  assert.ok(ana.views().every(({ S }) => S.layouts.autumn === (S.place === 'autumn' ? drawn : undefined)));
+  await until(async () => (await saves())[0].place === 'autumn', 'saved at once'); await whole('right after the arrival'); assert.equal((await saves())[0].layouts.autumn, drawn);
+  const crashed = await tempDir(); await fs.cp(dataDir, crashed, { recursive: true }); // as a crash right now would leave it
+  const other = await start(t, crashed); assert.equal((await visit(other.port, room)).msg.S.layouts.autumn, drawn); await within(other.srv.close(), 5000, 'close');
+  await fs.rm(crashed, { recursive: true }); await fs.cp(dataDir, crashed, { recursive: true }); await fs.rm(path.join(crashed, dir, 'save.bak.json'), { force: true }); await fs.writeFile(path.join(crashed, dir, 'save.json'), early);
+  const again = await start(t, crashed), leo = await visit(again.port, room); assert.deepEqual(leo.msg.S.layouts, known); assert.match((await leo.go('autumn')).S.layouts.autumn, DRAWN); await within(again.srv.close(), 5000, 'close');
+
+  // Everybody leaves, in public the state is let go; somebody comes back, travels, and the server starts anew twice.
+  await ana.leave(); await sleep(150); await whole('left');
+  ana = await visit(srv.port, room); assert.deepEqual([ana.msg.S.place, ana.msg.S.layouts.autumn], ['autumn', drawn]); if (srv.sim.states && name.includes('public')) assert.equal(srv.sim.states.length, 2, 'it had been let go');
+  assert.equal((await ana.go('spring')).S.layouts.autumn, drawn); await within(srv.srv.close(), 5000, 'close'); await whole('closed');
+  for (const damaged of [false, true]) { // the second time only the backup is left
+    if (damaged) await fs.writeFile(file('save.json'), '{');
+    srv = await start(t, dataDir); ana = await visit(srv.port, room); assert.equal(ana.msg.S.layouts.autumn, drawn); assert.equal((await ana.go(ana.msg.S.place === 'autumn' ? 'spring' : 'autumn')).S.layouts.autumn, drawn);
+    await within(srv.srv.close(), 5000, 'close'); await whole('restarted'); for (const state of await saves()) assert.equal(state.layouts.autumn, drawn);
+  }
+  if (room) assert.equal(await fs.readFile(file('room.json'), 'utf8'), info, 'room.json is written once');
 });

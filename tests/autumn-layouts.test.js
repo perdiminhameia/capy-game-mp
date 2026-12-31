@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAYOUTS, PAD_RADIUS, PLACES, PLAYER_RADIUS, placeOf } from '../shared/config.js';
+import { LATE_LAYOUTS, LAYOUTS, PAD_RADIUS, PLACES, PLAYER_RADIUS, TRIP_SECONDS, placeOf } from '../shared/config.js';
 import { distanceTo, resolve } from '../shared/move.js';
-import { createState, step } from '../shared/sim.js';
+import { addPlayer, createState, serialize, startTrip, step, view } from '../shared/sim.js';
 import { play } from '../scripts/balance.mjs';
 
 const { autumn } = PLACES, parts = LAYOUTS.autumn, dt = 1 / 24, eps = 1e-8;
@@ -234,4 +234,48 @@ test('a solo practice player reaches forno in about the same time with each part
     times.push(time);
   }
   t.diagnostic(`${times.length} rooms, ${Math.min(...times).toFixed(1)}–${Math.max(...times).toFixed(1)} s; 0.0: ${first.time.toFixed(1)} s`);
+});
+
+// ---- Rooms from before there was autumn ------------------------------------------------
+const done = place => Object.fromEntries(Object.keys(PLACES[place].unlocks).map(id => [id, true]));
+const before = (more = {}) => JSON.parse(JSON.stringify({ unlocked: done('spring'), places: { summer: { unlocked: done('summer') } }, ...more }));
+function travel(S, to, rng) {
+  if (!S.players.p1) addPlayer(S, { id: 'p1', name: 'Ana' });
+  assert.ok(startTrip(S, 'p1', to)); const events = [];
+  for (let i = 0; i < (TRIP_SECONDS + 1) * 24 && S.place !== to; i++) events.push(...step(S, dt, rng));
+  assert.equal(S.place, to); return events;
+}
+
+test('a room from before autumn draws its arrangement at the first journey there, by chance, once and for good', () => {
+  assert.deepEqual(LATE_LAYOUTS, ['autumn']);
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    const value = (i + 0.5) / 400, S = createState(before()); travel(S, 'autumn', () => value); seen.add(S.layouts.autumn); assert.ok(all.includes(S.layouts.autumn));
+  }
+  assert.ok(seen.size > 9, `${seen.size}`);
+  for (const layouts of [undefined, { summer: '3.7' }]) {
+    let S = createState(before({ layouts }), 'spring', layouts), n = 0; const rng = () => [0.31, 0.77][n++ % 2];
+    travel(S, 'summer', rng); assert.deepEqual(S.layouts, layouts ?? {}, 'never at the beach'); assert.equal(placeOf(S), layouts ? placeOf({ place: 'summer', layouts }) : PLACES.summer);
+    assert.deepEqual(serialize(S).layouts, layouts, 'nothing before the first journey');
+    assert.ok(travel(S, 'autumn', rng).some(e => e.e === 'arrive')); const { autumn: drawn } = S.layouts; assert.deepEqual(view(S).layouts, { ...layouts, autumn: drawn }, 'told with the arrival');
+    assert.equal(placeOf(S), at(drawn)); assert.notEqual(placeOf(S), autumn);
+    for (const to of ['spring', 'autumn', 'summer', 'autumn']) { travel(S, to, Math.random); assert.equal(S.layouts.autumn, drawn); }
+    for (const where of ['autumn', 'spring', 'summer']) {
+      if (S.place !== where) travel(S, where);
+      const save = JSON.parse(JSON.stringify(serialize(S))); assert.deepEqual(save.layouts, { ...layouts, autumn: drawn });
+      S = createState(save, 'spring', layouts); assert.equal(S.layouts.autumn, drawn, 'what the room was made with says nothing about autumn');
+    }
+  }
+});
+
+test('no room that has a layout or progress on the farm draws another', () => {
+  const never = () => 0.99;
+  for (const farm of [{}, { wallet: 7, earned: 900, unlocked: { vine2: true } }]) {
+    const S = createState(before({ places: { summer: { unlocked: done('summer') }, autumn: farm } })); travel(S, 'autumn', never);
+    assert.deepEqual(S.layouts, {}); assert.equal(placeOf(S), autumn, 'the test game stands as ever'); assert.equal('layouts' in serialize(S), false);
+  }
+  const begun = createState(undefined, 'autumn'); addPlayer(begun, { id: 'p1' }); travel(begun, 'summer', never); travel(begun, 'autumn', never); assert.deepEqual(begun.layouts, {});
+  for (const layout of ['0.0', '4.2', '99.99']) { const S = createState(before(), 'spring', { summer: '1.1', autumn: layout }); travel(S, 'autumn', never); assert.equal(S.layouts.autumn, layout); }
+  // Nonsense in what the room was made with is not a layout, and doesn't take away the one in the save.
+  for (const odd of [7, null, '', 'a b', {}]) { const S = createState(before({ layouts: { autumn: '4.2' } }), 'spring', { summer: '1.1', autumn: odd }); assert.deepEqual(S.layouts, { autumn: '4.2', summer: '1.1' }); }
 });

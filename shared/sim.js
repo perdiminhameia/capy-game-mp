@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
-  HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  benchNeeds, feastNeeds, isOpen, padLimit, padPieces, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed,
+  HELPER_REST, HELPER_SPEED_PER_LEVEL, LATE_LAYOUTS, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
+  benchNeeds, feastNeeds, isOpen, newLayout, padLimit, padPieces, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
 import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
@@ -24,7 +24,9 @@ const MAX_PAY = 50;            // payments waiting for a phone to say it has the
 const MAX_COINS = Number.MAX_SAFE_INTEGER;
 const HOME = 'spring';         // where every room begins, and whose progress stands at the top of a save
 const CALM = 5;                // seconds after somebody said no in which nobody can ask for a trip again
-// What a save keeps of a place, and of one with a kitchen also `benches` and `ovens` (`keeps` in its rules).
+const FIRST_BELL = 5;          // seconds from the unlock of a feast to its first order
+const MOST_PARTS = 3;          // of one kind that a feast ever needs
+// What a save keeps of a place, and of one with a kitchen also `benches`, `ovens` and `feasts` (`keeps` in its rules).
 const PROGRESS = ['wallet', 'earned', 'unlocked', 'pads', 'upgrades', 'machines', 'piles', 'time', 'done'];
 // The places with their stations sorted, once for each layout. `goods`: whatever hands out what nobody made; helpers only know the `sources` among them.
 const RULES = new Map();
@@ -32,7 +34,7 @@ function sorted(place) {
   const all = Object.entries(place.stations), of = (...types) => all.filter(([, s]) => types.includes(s.type));
   // A dish and everything it is made of, one thing after the other.
   const madeOf = item => [item, ...of('machine').filter(([, m]) => m.to === item).flatMap(([, m]) => madeOf(m.from))];
-  return { ...place, all, keeps: [...PROGRESS, ...(of('bench').length ? ['benches'] : []), ...(of('oven').length ? ['ovens'] : [])], goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
+  return { ...place, all, keeps: [...PROGRESS, ...(of('bench').length ? ['benches'] : []), ...(of('oven').length ? ['ovens'] : []), ...(of('feast').length ? ['feasts'] : [])], goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
     benches: of('bench'), ovens: of('oven'), feasts: of('feast'), paySpots: of('pool', 'feast'),
     shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks), tips: Object.entries(place.unlocks).filter(([, u]) => u.tips),
     // `scarce`: what a dish that begins on a truck is made of; there is only so much of it.
@@ -75,8 +77,7 @@ function readyStations(S) {
   for (const [id] of machines) if (isOpen(S, id) && !S.machines[id]) S.machines[id] = { in: 0, out: 0, p: 0 };
   for (const [id] of benches) if (isOpen(S, id)) S.benches[id] ??= { for: null, has: [], out: null };
   for (const [id] of ovens) if (isOpen(S, id)) S.ovens[id] ??= { in: [], out: [], p: 0 };
-  // A fresh feast starts here. Loading can replace its cart state after stations are ready.
-  for (const [id, s] of feasts) if (isOpen(S, id)) S.feasts[id] ??= { st: 'away', need: {}, has: {}, x: s.cart.start, p: 0, left: 5 };
+  for (const [id, s] of feasts) if (isOpen(S, id)) S.feasts[id] ??= { st: 'away', need: {}, has: {}, x: s.cart.start, p: 0, left: FIRST_BELL };
   for (const [id] of paySpots) if (isOpen(S, id)) S.piles[id] ??= 0;
 }
 
@@ -108,6 +109,30 @@ function loadOven({ raw }, { maxIn, maxOut }, entry) {
   return { in: input, out: listed(own(entry, 'out'), item => pizzas.includes(item), maxOut), p: input.length ? number(own(entry, 'p'), 1) : 0 };
 }
 
+// An order in progress comes back where it was; its guests come again with the first step (feasts()). Whatever is wrong is put right for that state alone,
+// so that somebody can always go on: nothing is needed that no open source has, and where all parts were given they still are.
+function loadFeast(S, { cart, pause }, entry) {
+  const saved = own(entry, 'st'), x = own(entry, 'x'), left = own(entry, 'left'), longest = pause / PACE;
+  const between = (a, b, or) => Number.isFinite(x) && x >= a && x <= b ? x : or;
+  const away = left => ({ st: 'away', need: {}, has: {}, x: between(cart.oven, cart.table, cart.start), p: 0, left });
+  if (saved === 'eat') return away(longest); // paid: progress() never writes it before
+  const need = {}, has = {}, ordered = feastOrder(S), known = ['order', 'toOven', 'bake', 'toTable'].includes(saved);
+  for (const part in ordered) {
+    const n = count(own(own(entry, 'need'), part), MOST_PARTS);
+    if (n) need[part] = n;
+  }
+  // A state nobody knows, but parts are needed: what was given counts, and everybody goes on from there.
+  if (saved === 'away' || !known && !Object.keys(need).length) return away(Number.isFinite(left) ? number(left, longest) : FIRST_BELL);
+  if (!Object.keys(need).length) Object.assign(need, ordered);
+  const st = known ? saved : 'order';
+  for (const part in need) {
+    const n = st === 'order' ? count(own(own(entry, 'has'), part), need[part]) : need[part];
+    if (n) has[part] = n;
+  }
+  return { st, need, has, x: { order: cart.start, toOven: between(cart.oven, cart.start, cart.start), bake: cart.oven, toTable: between(cart.oven, cart.table, cart.oven) }[st],
+    p: st === 'bake' ? number(own(entry, 'p'), 1) : st === 'toTable' ? 1 : 0, left: 0 };
+}
+
 function addHelper(S, id, role) {
   const { pad } = rules(S).unlocks[id], { x, z } = resolve(S, pad.x, pad.z, NPC_RADIUS);
   S.helpers.push({ id: `h-${id}`, role, x, z, ry: 0, moving: false, carry: [], rest: role === 'puller', _cool: 0, _job: null });
@@ -115,7 +140,7 @@ function addHelper(S, id, role) {
 
 // One place as its progress tells it: every field of a state that belongs to the place and not to the room.
 function load(place, saved, layouts) {
-  const { vendors, trucks, shades, machines, benches, ovens, pools, pads: unlocks, upgrades, ending } = rules({ place, layouts });
+  const { vendors, trucks, shades, machines, benches, ovens, feasts, paySpots, pads: unlocks, upgrades, ending } = rules({ place, layouts });
   const S = {
     place, layouts, time: number(own(saved, 'time'), MAX_SAVED_TIME), wallet: count(own(saved, 'wallet')), earned: count(own(saved, 'earned')),
     unlocked: {}, pads: {}, upgrades: {}, helpers: [], guests: [], sources: {}, machines: {}, piles: {}, ...(vendors.length + trucks.length && { movers: {} }), ...(shades.length && { shades: {} }), done: false,
@@ -149,7 +174,8 @@ function load(place, saved, layouts) {
   }
   for (const [id] of benches) if (S.benches[id]) S.benches[id] = loadBench(pizzaKitchen(S), own(own(saved, 'benches'), id));
   for (const [id, oven] of ovens) if (S.ovens[id]) S.ovens[id] = loadOven(pizzaKitchen(S), oven, own(own(saved, 'ovens'), id));
-  for (const [id] of pools) if (id in S.piles) {
+  for (const [id, feast] of feasts) if (S.feasts[id]) S.feasts[id] = loadFeast(S, feast, own(own(saved, 'feasts'), id));
+  for (const [id] of paySpots) if (id in S.piles) {
     S.piles[id] = count(own(own(saved, 'piles'), id), MAX_COINS - accounted);
     accounted += S.piles[id];
   }
@@ -170,8 +196,8 @@ export function createState(saved, begins = HOME, layouts = {}) {
   for (const id of open) if (isPlace(id) && PLACES[id].after && !open.includes(PLACES[id].after)) open.push(PLACES[id].after);
   // What belongs to the room, wherever it is. `open`: places that need not be earned. `_kept`: the progress of the places it is not in, untouched as it was saved.
   const S = {
-    // Also those this version doesn't know.
-    layouts: Object.fromEntries(Object.entries({ ...(known && own(saved, 'layouts')), ...layouts }).filter(([id, name]) => /^[a-z]+$/.test(id) && /^[\w.]{1,20}$/.test(typeof name === 'string' ? name : ''))),
+    // Also those this version doesn't know. What the room was made with counts, but only where it says something: a layout drawn later is only in the save.
+    layouts: Object.fromEntries([known && own(saved, 'layouts'), layouts].flatMap((from) => Object.entries(from || {}).filter(([id, name]) => /^[a-z]+$/.test(id) && /^[\w.]{1,20}$/.test(typeof name === 'string' ? name : '')))),
     players: Object.create(null), doneIn: [], open: Object.keys(PLACES).filter(id => PLACES[id].after && open.includes(id)), trip: null,
     _left: Object.create(null), _run: Math.random().toString(36).slice(2, 10), _events: [], _guestId: 0, _padRotation: 0, _calm: 0, _kept: {},
     // Places of a later version, after going back to this one: kept as they are.
@@ -204,10 +230,12 @@ function enter(S, id) {
   S._events.push(..._events);
 }
 
-function arrive(S) {
+function arrive(S, rng) {
   const { to } = S.trip, before = S.time;
   S.trip = null;
   S._kept[S.place] = progress(S);
+  // The room was made before this place was there, and has never been in it: now it gets a layout like all new rooms, for good.
+  if (LATE_LAYOUTS.includes(to) && !Object.hasOwn(S.layouts, to) && !S._kept[to]) S.layouts = { ...S.layouts, [to]: newLayout(to, rng) };
   event(S, 'arrive', PLACES[to].spawn, { place: to });
   enter(S, to);
   for (const p of Object.values(S.players)) Object.assign(p, resolve(S, rules(S).spawn.x, rules(S).spawn.z), {
@@ -569,18 +597,24 @@ function trucks(S, dt) {
 
 const beside = (p, x, z, reach) => (p.x - x) ** 2 + (p.z - z) ** 2 <= (reach + EPS) ** 2;
 
-function ringBell(S, id, s, f, rng) {
-  const { goods, gate, guests: kinds } = rules(S);
-  let kindsOpen = 0;
-  for (const [src, source] of goods) if (source.part && isOpen(S, src) && !f.need[source.item]) {
-    f.need[source.item] = 2;
-    kindsOpen++;
-  }
-  if (kindsOpen < 4) for (const part in f.need) f.need[part] = 3;
-  f.st = 'order'; f.left = 0;
+// What a feast needs that is ordered now.
+function feastOrder(S) {
+  const need = {};
+  for (const [id, s] of rules(S).goods) if (s.part && isOpen(S, id)) need[s.item] = 2;
+  if (Object.keys(need).length < 4) for (const part in need) need[part] = MOST_PARTS;
+  return need;
+}
+
+function inviteParty(S, id, s, rng) {
+  const { gate, guests: kinds } = rules(S);
   const size = s.seats.length, group = `g${S._guestId + 1}`;
   for (let seat = 0; seat < size; seat++) S.guests.push({ id: `g${++S._guestId}`, kind: kinds[Math.floor(rng() * kinds.length)] || kinds[0],
     pool: id, seat, group, x: gate.x + (seat - (size - 1) / 2) * 0.7, z: gate.z, ry: Math.PI, st: 'walk', want: null, mood: 1 });
+}
+
+function ringBell(S, id, s, f, rng) {
+  f.need = feastOrder(S); f.st = 'order'; f.left = 0;
+  inviteParty(S, id, s, rng);
   event(S, 'bell', s, { id });
 }
 
@@ -611,6 +645,8 @@ function feasts(S, players, dt, rng) {
   const { stations, dishes, recipes } = rules(S);
   for (const id in S.feasts) {
     const f = S.feasts[id], s = stations[id], { cart } = s;
+    // Guests are not in saves: those of a loaded order come again.
+    if (f.st !== 'away' && f.st !== 'eat' && !S.guests.some(g => g.pool === id)) inviteParty(S, id, s, rng);
     if (f.st === 'away') {
       f.x = toward(f.x, cart.start, cart.speed * PACE * 2 * dt);
       f.left = f.left > dt + EPS ? f.left - dt : 0;
@@ -1105,7 +1141,7 @@ function helperAction(S, h, dt, rng) {
 
 function advance(S, dt, rng) {
   // A trip that is due begins a step: what happened before belongs to the place that was left, and the server can still tell it.
-  if (S.trip?.left === 0) arrive(S);
+  if (S.trip?.left === 0) arrive(S, rng);
   else if (S.trip) S.trip.left = S.trip.left > dt + EPS ? S.trip.left - dt : 0;
   S._calm -= Math.min(S._calm, dt);
   S.time += dt;
@@ -1152,12 +1188,16 @@ export function step(S, dt, rng = Math.random) {
   return events;
 }
 
+// At the table, but not paid yet (the last guests may still be on their way): a save has the cart arrive once more, as `eat` in it means paid.
+const unpaid = (S, id) => S.feasts[id].st === 'eat' && S.guests.some(g => g.pool === id && g.id === g.group && ['walk', 'sit', 'wait'].includes(g.st));
+
 const progress = S => ({
   wallet: S.wallet, earned: S.earned, unlocked: { ...S.unlocked }, pads: { ...S.pads }, upgrades: { ...S.upgrades },
   machines: Object.fromEntries(Object.entries(S.machines).map(([id, m]) => [id, { ...m }])),
   piles: { ...S.piles }, time: S.time, done: S.done,
   ...(S.benches && { benches: Object.fromEntries(Object.entries(S.benches).map(([id, b]) => [id, { ...b, has: [...b.has] }])) }),
   ...(S.ovens && { ovens: Object.fromEntries(Object.entries(S.ovens).map(([id, o]) => [id, { ...o, in: [...o.in], out: [...o.out] }])) }),
+  ...(S.feasts && { feasts: Object.fromEntries(Object.entries(S.feasts).map(([id, f]) => [id, { ...f, st: unpaid(S, id) ? 'toTable' : f.st, need: { ...f.need }, has: { ...f.has } }])) }),
 });
 
 // Spring's progress stays at the top, wherever the room is: saves without places are read, and read this, as ever.

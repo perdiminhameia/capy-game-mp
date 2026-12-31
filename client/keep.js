@@ -2,7 +2,7 @@
 // pages store after a week without a visit; the copy lies in a cookie set by the server (/api/keep), which stays.
 // `kept` in localStorage says that this storage and the copy have met. Without it the storage is new or was erased: the copy is
 // fetched and joined with what there is before anything is written over it.
-import { cleanLook } from '/shared/wardrobe.js';
+import { cleanLook, clothes } from '/shared/wardrobe.js';
 import { PLACES } from '/shared/config.js';
 
 const SAVE_AFTER = 1000, TRY_AGAIN = 30000, PATIENCE = 2500;
@@ -17,13 +17,20 @@ export function pendingHelpedIn(value, owned = [], limit = 20) {
   const counts = {}, seen = new Set();
   return eligible.reverse().filter(key => { if (seen.has(key)) return false; seen.add(key); const id = key.split(':')[0]; return (counts[id] = (counts[id] || 0) + 1) <= limit; }).reverse();
 }
+// The prizes once more, on their own: a page of an older version leaves clothes it doesn't know out of `closet`, and a prize comes only once.
+// Nothing is ever taken from this list, also not those that this version doesn't know.
+export const prizes = () => list(read('prizes', [])).filter((id) => typeof id === 'string' && /^[a-zA-Z]{1,20}$/.test(id));
+export function rememberPrizes(owned) {
+  const had = prizes(), more = owned.filter((id) => clothes(id)?.prize && !had.includes(id));
+  if (more.length) localStorage.setItem('prizes', JSON.stringify([...had, ...more]));
+}
 const encode = data => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 export function pack() {
-  const closet = read('closet', {}), get = (key) => localStorage.getItem(key);
-  const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: closet.owned, l: closet.look, h: list(closet.helped).slice(-4), r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
+  const closet = read('closet', {}), get = (key) => localStorage.getItem(key), owned = [...new Set([...list(closet.owned), ...prizes()])];
+  const data = { id: get('id'), n: get('name'), c: get('color'), s: closet.shells, o: owned, l: closet.look, h: list(closet.helped).slice(-4), r: list(read('myRooms', [])).map((room) => room?.id).filter((id) => ROOM_ID.test(id)) };
   // Keep the old spring history and room list intact if the cookie is already nearly full.
-  const here = pendingHelpedIn(closet.helpedIn, closet.owned, 4);
+  const here = pendingHelpedIn(closet.helpedIn, owned, 4);
   while (here.length) {
     const copy = encode({ ...data, i: here });
     if (copy.length <= 900) return copy;
