@@ -98,6 +98,7 @@ export class HUD {
   setPlace(S, roomId) {
     const id = placeId(S);
     if (this.roomId === roomId && this.config === placeOf(S)) return;
+    this.cancelCelebration();
     this.roomId = roomId;
     this.place = id;
     const { stations, unlocks, upgrades, first } = this.config = placeOf(S);
@@ -250,6 +251,12 @@ export class HUD {
       if (message && !$('toast').classList.contains('travel-message')) this.toast(message, false, event.e === 'bell' ? 3000 : 3500);
     }
   }
+  cancelCelebration() {
+    clearTimeout(this.celebrationTimer);
+    this.celebrationTimer = null;
+    if (this.celebrationTap) document.removeEventListener('pointerdown', this.celebrationTap, true);
+    this.celebrationTap = null;
+  }
   // Once per phone for each room and place.
   celebrate(S) {
     const key = this.place !== 'spring' ? `celebratedPlace:${this.place}:${this.roomId}` : this.roomId !== 'first' ? `celebrated:${this.roomId}` : 'celebrated';
@@ -274,10 +281,19 @@ export class HUD {
       for (const id of ['sheet', 'roomSheet', 'emotes']) $(id).hidden = true;
       this.onParty();
     }
-    $('celebration').hidden = false;
-    $('keep').focus({ preventScroll: true });
+    const show = () => {
+      this.cancelCelebration();
+      $('celebration').hidden = false;
+      $('keep').focus({ preventScroll: true });
+    };
+    if (this.place === 'autumn') {
+      this.celebrationTap = show;
+      document.addEventListener('pointerdown', show, true);
+      this.celebrationTimer = setTimeout(show, 8000);
+    } else show();
   }
   update(S, pid, world, dt, moved) {
+    if (S.trip && this.celebrationTimer) this.cancelCelebration();
     const player = S.players[pid];
     if (!player) return;
     this.amount += (S.wallet - this.amount) * Math.min(1, dt * 6);
