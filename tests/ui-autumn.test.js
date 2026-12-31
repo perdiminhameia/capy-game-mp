@@ -341,3 +341,139 @@ test('helping many farms cannot evict beach history from the safety copy', () =>
   c.kept=copy; await p.evaluate(()=>localStorage.clear()); await p.reload(); await c.join();
   await until(async () => p.evaluate(()=>JSON.parse(localStorage.getItem('closet')||'{}').owned?.includes('sandcastle')), 'restored hat');
 }));
+
+test("cart marker follows all four edges without covering controls", () => using({ welcomeState:autumn }, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+  await p.evaluate(async S => {
+    const { HUD } = await import("/hud.js");
+    window.markerHud = new HUD(()=>{}, {muted:true}); markerHud.setPlace(S,"marker");
+  }, c.state);
+  for (const [width,height] of [[390,844],[320,568],[844,390]]) {
+    await p.setViewportSize({width,height});
+    for (const [edge,x,y] of [["left",-100,height/2],["right",width+100,height/2],["top",width/2,-100],["bottom",width/2,height+100]]) {
+      await p.evaluate(({x,y,S}) => { S.feasts={festa:{st:"order",x:0}}; markerHud.updateCartMarker(S,{screenOf:()=>({x,y,visible:true})}); }, {x,y,S:c.state});
+      const marker=p.locator(".cart-marker").last(); assert.equal(await marker.isVisible(),true);
+      const box=await marker.boundingBox();
+      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=width && box.y+box.height<=height, JSON.stringify(box));
+      for (const control of await p.locator("#game button:visible, #game .wallet:visible").all()) {
+        const b=await control.boundingBox();
+        assert.ok(!b || box.x+box.width<=b.x || b.x+b.width<=box.x || box.y+box.height<=b.y || b.y+b.height<=box.y, `${edge} overlaps ${await control.getAttribute("id")}`);
+      }
+      await picture(p,`marker-${width}x${height}-${edge}`);
+    }
+  }
+  assert.equal(await p.locator(".cart-marker").last().getAttribute("aria-hidden"),"true");
+  assert.equal(await p.locator(".cart-marker").last().locator("svg").count(),1);
+  for (const st of ["away","bake","eat","order"]) {
+    await p.evaluate(({S,st})=>{S.feasts={festa:{st,x:0}};markerHud.updateCartMarker(S,{screenOf:()=>({x:50,y:50,visible:true})});},{S:c.state,st});
+    assert.equal(await p.locator(".cart-marker").last().isVisible(),false);
+  }
+  await p.evaluate(S=>markerHud.updateCartMarker(S,{screenOf:()=>({x:-100,y:0,visible:true})}),c.state);
+  assert.equal(await p.locator(".cart-marker").last().isVisible(),false);
+}));
+
+test("new farm hints wait for news, put the cart first, and are read once", () => using({welcomeState:autumn, viewport:{width:320,height:568}}, async (c,p) => {
+  await p.addInitScript(() => { const later=window.setTimeout; window.setTimeout=(fn,ms,...args)=>later(fn,ms===5000?650:ms===3000?350:ms,...args); });
+  await p.evaluate(()=>{localStorage.setItem("guideDone:autumn","1"); for(const n of ["pot","bench","oven","table","bed","savings"]) localStorage.setItem(`guideNote:autumn:${n}`,"1");});
+  await p.reload(); await c.join(); await until(async()=>!await visible(p,"#arrival"),"arrived");
+  Object.assign(c.state.unlocked,{festa:true,banana:true,calabresa:true,burrinho:true});
+  c.state.feasts={festa:{st:"toOven",x:0,need:{},has:{},p:0,left:0}};
+  c.snap([{e:"bell",id:"festa"}]);
+  await until(async()=>await read(p,"#toast")==="O sino tocou: pizza gigante!","bell toast");
+  const entries=[["cart","Andem ao lado do carrinho!"],["longTable","Quando o sino tocar, levem os ingredientes ao carrinho!"],["bananaTree","Banana com canela! Pegue as bananas no pé"],["smokehouse","Calabresa e cebola fazem uma pizza caprichada"],["burrinho","O burrinho chegou! Ele ajuda a levar o carrinho"]];
+  for (const [key,message] of entries) {
+    await until(async()=>await read(p,"#toast")===message,key,15000);
+    const toast=await p.locator("#toast").boundingBox(), wallet=await p.locator(".wallet").boundingBox();
+    assert.ok(toast.x>=0 && toast.x+toast.width<=320 && toast.y>=wallet.y+wallet.height);
+    for (const b of await p.locator("#game button:visible").all()) {const r=await b.boundingBox(); assert.ok(!r || toast.y+toast.height<=r.y || r.y+r.height<=toast.y || toast.x+toast.width<=r.x || r.x+r.width<=toast.x);}
+    await picture(p,`hint-${key}-320`);
+    await until(()=>p.evaluate(k=>localStorage.getItem(`guideNote:autumn:${k}`)==="1",key),`${key} stored`);
+  }
+  c.snap([{e:"feast",id:"festa",amount:100}]); await until(async()=>await read(p,"#toast")==="Pizza gigante! Todos felizes!","feast toast");
+  await p.reload(); await c.join(); await wait(1000);
+  assert.ok(!entries.some(([,message])=>message===""));
+  assert.ok(!entries.map(([,message])=>message).includes(await read(p,"#toast")),"already read");
+}));
+
+test("farm bell, rolling wheels, feast and oven use distinct quiet and loud sounds", () => using({}, async (c,p) => {
+  const result=await p.evaluate(async()=>{
+    const {Audio}=await import("/audio.js"), a=new Audio(), tones=[];
+    const effect=()=>({connect(){},disconnect(){}});
+    a.ctx={state:"running",destination:{},createGain:effect,suspend(){this.state="suspended";return Promise.resolve();},resume(){this.state="running";return Promise.resolve();}};
+    a.effects=effect(); a.place="autumn"; a.muted=false; a.tone=(...args)=>tones.push(args);
+    a.special({e:"bell",id:"festa"}); const bell=tones.splice(0);
+    a.special({e:"made",at:"oven"}); const oven=tones.splice(0);
+    a.special({e:"made",at:"festa"}); const giant=tones.splice(0);
+    a.special({e:"feast",id:"festa"}); const feast=tones.splice(0);
+    const S={feasts:{festa:{st:"toOven",x:0}}}, near={x:0,z:0};
+    a.nearCart(S,near,0); S.feasts.festa.x=.1; a.nearCart(S,near,100);
+    S.feasts.festa.x=.2; a.nearCart(S,near,300); S.feasts.festa.x=.3; a.nearCart(S,near,600);
+    S.feasts.festa.x=.4; a.nearCart(S,{x:100,z:0},1200);
+    S.feasts.festa.st="bake"; S.feasts.festa.x=.5; a.nearCart(S,near,1800);
+    const wheels=tones.splice(0); a.toggle(); a.last={}; a.special({e:"bell"});
+    S.feasts.festa.st="toTable"; a.nearCart(S,near,2000); S.feasts.festa.x=.6; a.nearCart(S,near,2600);
+    const muted=tones.splice(0);
+    return {bell,oven,giant,feast,wheels,muted};
+  });
+  assert.equal(result.bell.length,6); assert.deepEqual([...new Set(result.bell.map(t=>t[3]))],[0,.28,.56]);
+  assert.equal(Math.max(...result.bell.map(t=>t[2])),.055);
+  assert.deepEqual(result.oven.map(t=>t[0]),[1047,2094]); assert.ok(result.giant[0][2]>result.oven[0][2]);
+  assert.equal(result.feast.length,3); assert.equal(result.wheels.length,2); assert.ok(result.wheels.every(t=>t[2]<.01));
+  assert.deepEqual(result.muted,[]);
+}));
+
+test("farm dance schedules its own soft accordion and is cancelled on mute and journey", () => using({}, async (c,p) => {
+  const result=await p.evaluate(async()=>{
+    const {Audio}=await import("/audio.js"), a=new Audio(), scheduled=[], cleared=[], notes=[];
+    const oldSet=window.setTimeout, oldClear=window.clearTimeout;
+    const effect=()=>({connect(){},disconnect(){}});
+    a.ctx={state:"running",destination:{},createGain:effect,suspend(){this.state="suspended";return Promise.resolve();},resume(){this.state="running";return Promise.resolve();}};
+    a.effects=effect(); a.place="autumn"; a.muted=false; a.accordion=(...args)=>notes.push(args);
+    try {
+      window.setTimeout=(fn,ms)=>{const id=scheduled.length+1; scheduled.push({id,fn,ms});return id;};
+      window.clearTimeout=id=>cleared.push(id);
+      a.special({e:"done"}); const first=scheduled.slice(); first[0].fn();
+      const duration=Math.max(...first.map(t=>t.ms)); const count=first.length;
+      a.toggle(); const cancelledByMute=first.every(t=>cleared.includes(t.id));
+      a.toggle(); a.last={}; scheduled.length=0; cleared.length=0;
+      a.special({e:"done"}); const second=scheduled.slice(); a.tone=()=>{}; a.events([{e:"trip"}],"p1");
+      const cancelledByTrip=second.every(t=>cleared.includes(t.id));
+      return {duration,count,notes,cancelledByMute,cancelledByTrip};
+    } finally {window.setTimeout=oldSet;window.clearTimeout=oldClear;}
+  });
+  assert.ok(result.duration>=13000 && result.duration<=14000); assert.ok(result.count>=40);
+  assert.ok(result.notes.length>=3 && result.notes.every(n=>n[2]<.01));
+  assert.equal(result.cancelledByMute,true); assert.equal(result.cancelledByTrip,true);
+}));
+
+test("farm card waits eight seconds, can be opened by touch, and cancels on a trip", () => using({welcomeState:autumn}, async (c,p) => {
+  await c.join(); await until(async()=>!await visible(p,"#arrival"),"arrived");
+  c.state.unlocked.forno=true; c.state.done=true; c.state.doneIn.push("autumn"); c.snap([{e:"done"}]);
+  await wait(1200); assert.equal(await visible(p,"#celebration"),false,"the view stays free");
+  await until(()=>visible(p,"#celebration"),"after eight seconds",9000);
+  assert.match(await read(p,"#celebrationPrize"),/Vocês ganharam o Chapéu de pizza!/);
+  await wait(650); await picture(p,"ending-eight-seconds");
+  await p.evaluate(()=>localStorage.removeItem("celebratedPlace:autumn:first")); await p.reload(); await c.join();
+  await until(async()=>!await visible(p,"#arrival"),"arrived again"); c.snap([{e:"done"}]);
+  await wait(300); assert.equal(await visible(p,"#celebration"),false);
+  await p.mouse.click(180,300); await until(()=>visible(p,"#celebration"),"tap opens card");
+  await p.evaluate(()=>localStorage.removeItem("celebratedPlace:autumn:first")); await p.reload(); await c.join();
+  await until(async()=>!await visible(p,"#arrival"),"arrived third time"); c.snap([{e:"done"}]); await wait(300);
+  c.state.trip={to:"summer",by:me(c).id,left:8}; c.snap([{e:"trip",pid:me(c).id,to:"summer"}]);
+  await wait(500); await p.mouse.click(180,300); await wait(200);
+  assert.equal(await visible(p,"#celebration"),false,"no pending card after the trip");
+}));
+
+test("accordion voices are detuned saws through a low pass with a soft swell", () => using({}, async (c,p) => {
+  const result=await p.evaluate(async()=>{
+    const {Audio}=await import("/audio.js"), a=new Audio(), oscillators=[], filters=[], ramps=[];
+    const param={setValueAtTime(v,t){ramps.push(["set",v,t]);},exponentialRampToValueAtTime(v,t){ramps.push(["ramp",v,t]);}};
+    const link=()=>({connect(n){return n;}});
+    a.ctx={state:"running",currentTime:1,createBiquadFilter(){const n={...link(),frequency:{value:0}};filters.push(n);return n;},createGain(){return {...link(),gain:param};},createOscillator(){const n={...link(),frequency:{setValueAtTime(v){n.pitch=v;}},start(){},stop(){}};oscillators.push(n);return n;}};
+    a.effects={};a.muted=false;a.accordion(440,.4,.003);
+    return {oscillators:oscillators.map(o=>({type:o.type,pitch:o.pitch})),filters:filters.map(f=>({type:f.type,frequency:f.frequency.value})),ramps};
+  });
+  assert.equal(result.oscillators.length,2); assert.ok(result.oscillators.every(o=>o.type==="sawtooth"));
+  assert.ok(result.oscillators[0].pitch<440 && result.oscillators[1].pitch>440);
+  assert.deepEqual(result.filters,[{type:"lowpass",frequency:1450}]); assert.ok(result.ramps.some(r=>r[0]==="ramp" && r[1]===.003 && r[2]>1));
+}));

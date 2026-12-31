@@ -398,6 +398,8 @@ function frame(now) {
   const trying = wardrobe.isOpen;
   world.closeUp = trying ? wardrobe.free : null;
   if (trying) Object.assign(V.players[pid], { look: wardrobe.look, carry: [], emote: null, ry: moving ? predictor.ry : Math.sin(now / 1500) * 0.7 });
+  // A countdown can also arrive in a snapshot after its event was missed.
+  audio.syncTrip(V);
   // A fault in drawing one frame must not end the game loop's work for the interface.
   try {
     if (events.length) {
@@ -411,6 +413,7 @@ function frame(now) {
   }
   hud.update(trying ? { ...V, players: { ...V.players, [pid]: { ...V.players[pid], carry: me.carry } } } : V, pid, world, dt, moved);
   audio.nearVendor(V, V.players[pid], now);
+  audio.nearCart(V, V.players[pid], now);
   if (arrivalPending) {
     arrivalPending = false;
     $("arrival").classList.add("leaving");

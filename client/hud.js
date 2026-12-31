@@ -14,11 +14,16 @@ const guides = {
 };
 // Said once per phone when the thing is there, by what it looks like: a station's model, the animal that helps, or the savings box.
 const notes = {
+  cart: 'Andem ao lado do carrinho!',
   pot: 'Leve pinhão à panela e sirva quentinho!',
   bench: 'Traga o que falta para montar a pizza',
   oven: 'Leve a pizza ao forno. Ela nunca queima!',
   table: 'A mesa toda divide uma pizza',
   bed: 'Com tomate sai pizza marguerita!',
+  longTable: 'Quando o sino tocar, levem os ingredientes ao carrinho!',
+  bananaTree: 'Banana com canela! Pegue as bananas no pé',
+  smokehouse: 'Calabresa e cebola fazem uma pizza caprichada',
+  burrinho: 'O burrinho chegou! Ele ajuda a levar o carrinho',
   vendor: 'Pare ao lado do vendedor para pegar biscoitos!',
   freezer: 'Leve cocos à máquina para fazer picolés!',
   acaiBar: 'Açaí! Pegue a tigela e leve às frutas!',
@@ -45,6 +50,12 @@ export class HUD {
     this.farmSeen = localStorage.getItem('farmSeen') === '1';
     this.visitedSummer = localStorage.getItem('visitedSummer') === '1';
     this.names = new Map();
+    this.cartMarker = document.createElement('div');
+    this.cartMarker.className = 'cart-marker';
+    this.cartMarker.setAttribute('aria-hidden', 'true');
+    this.cartMarker.hidden = true;
+    this.cartMarker.innerHTML = `<span class="cart-direction"></span>${icon('pizza')}`;
+    $('names').append(this.cartMarker);
     this.upgradeRows = new Map();
     this.roomId = 'first';
     this.notes = [];
@@ -87,6 +98,7 @@ export class HUD {
   setPlace(S, roomId) {
     const id = placeId(S);
     if (this.roomId === roomId && this.config === placeOf(S)) return;
+    this.cancelCelebration();
     this.roomId = roomId;
     this.place = id;
     const { stations, unlocks, upgrades, first } = this.config = placeOf(S);
@@ -100,6 +112,7 @@ export class HUD {
     this.firstPad = pad;
     // A truck that is still on its way is not there yet.
     const things = [
+      ...(id === 'autumn' ? [['cart', S => ['toOven', 'toTable'].includes(S.feasts?.festa?.st)]] : []),
       ...Object.entries(stations).map(([stationId, s]) => [s.model, S => isOpen(S, stationId) && S.movers?.[stationId]?.here !== false]),
       ...Object.entries(unlocks).filter(([, u]) => u.helper).map(([unlockId, u]) => [this.config.helpers[u.helper], S => !!S.unlocked[unlockId]]),
       // not before people know what coins are for
@@ -122,6 +135,7 @@ export class HUD {
     this.amount = S.wallet;
     text('wallet', S.wallet.toLocaleString('pt-BR'));
     text('upgradePlace', this.config.name);
+    this.cartMarker.hidden = true;
     for (const node of this.names.values()) node.remove();
     this.names.clear();
     for (const id of ['guide', 'guideArrow', 'toss', 'carry', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
@@ -229,11 +243,19 @@ export class HUD {
         unlock: unlocks[event.id] && `Novidade: ${unlocks[event.id].name}`,
         upgrade: upgrades[event.id] && `Melhorou: ${upgrades[event.id].name}`,
         piece: pieceText[this.place],
+        bell: this.place === 'autumn' && 'O sino tocou: pizza gigante!',
+        feast: this.place === 'autumn' && 'Pizza gigante! Todos felizes!',
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];
-      if (message && !$('toast').classList.contains('travel-message')) this.toast(message);
+      if (message && !$('toast').classList.contains('travel-message')) this.toast(message, false, event.e === 'bell' ? 3000 : 3500);
     }
+  }
+  cancelCelebration() {
+    clearTimeout(this.celebrationTimer);
+    this.celebrationTimer = null;
+    if (this.celebrationTap) document.removeEventListener('pointerdown', this.celebrationTap, true);
+    this.celebrationTap = null;
   }
   // Once per phone for each room and place.
   celebrate(S) {
@@ -259,10 +281,19 @@ export class HUD {
       for (const id of ['sheet', 'roomSheet', 'emotes']) $(id).hidden = true;
       this.onParty();
     }
-    $('celebration').hidden = false;
-    $('keep').focus({ preventScroll: true });
+    const show = () => {
+      this.cancelCelebration();
+      $('celebration').hidden = false;
+      $('keep').focus({ preventScroll: true });
+    };
+    if (this.place === 'autumn') {
+      this.celebrationTap = show;
+      document.addEventListener('pointerdown', show, true);
+      this.celebrationTimer = setTimeout(show, 8000);
+    } else show();
   }
   update(S, pid, world, dt, moved) {
+    if (S.trip && this.celebrationTimer) this.cancelCelebration();
     const player = S.players[pid];
     if (!player) return;
     this.amount += (S.wallet - this.amount) * Math.min(1, dt * 6);
@@ -304,6 +335,7 @@ export class HUD {
     this.updateNotes(S);
     this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
+    this.updateCartMarker(S, world);
   }
   // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
   // sideways phone, where that space is missing, in the free part of the bottom row. Only the tap throws things away.
@@ -418,6 +450,29 @@ export class HUD {
     const arrow = guide ? element : element.firstElementChild;
     arrow.style.transform = `rotate(${angle}deg)`;
     if (guide) element.classList.toggle('on-screen', onScreen);
+  }
+  updateCartMarker(S, world) {
+    const cart = S.feasts?.festa, marker = this.cartMarker;
+    if (this.place !== 'autumn' || !cart || !['order', 'toOven', 'toTable'].includes(cart.st)) { marker.hidden = true; return; }
+    const point = world.screenOf(cart.x, 0, 0);
+    if (point.visible && point.x >= 0 && point.x <= innerWidth && point.y >= 0 && point.y <= innerHeight) { marker.hidden = true; return; }
+    marker.hidden = false;
+    this.positionArrow(marker, point, false);
+    // Leave the controls and any hint legible, even when the cart is beyond a corner.
+    const x = parseFloat(marker.style.left), preferred = Math.max(88, Math.min(innerHeight - 88, parseFloat(marker.style.top)));
+    const obstacles = document.querySelectorAll('#game button, #game .wallet, #guide, #toast');
+    let y = preferred;
+    for (let step = 0; step < Math.ceil(innerHeight / 44); step++) {
+      y = Math.max(22, Math.min(innerHeight - 22, preferred + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 44));
+      let clear = true;
+      for (const obstacle of obstacles) {
+        if (!obstacle.getClientRects().length || (obstacle.id === 'toast' && !obstacle.textContent)) continue;
+        const b = obstacle.getBoundingClientRect();
+        if (x + 21 > b.left && x - 21 < b.right && y + 21 > b.top && y - 21 < b.bottom) { clear = false; break; }
+      }
+      if (clear) break;
+    }
+    marker.style.top = y + 'px';
   }
   updateNames(S, pid, world) {
     const active = new Set();

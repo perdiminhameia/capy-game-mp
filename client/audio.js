@@ -1,6 +1,18 @@
 import { placeOf } from '/shared/config.js';
 
 const FIREWORKS = [0.3, 2.2, 4.0, 6.4, 8.8, 11.6, 14.4, 17];   // seconds after the beach's ending
+// A little original farm dance in 3/4, at 230 ms per beat, with a final held chord.
+const FARM_DANCE = [
+  [0, 392], [1, 494], [2, 440], [3, 392], [4, 330], [5, 392],
+  [6, 440], [7, 523], [8, 494], [9, 440], [10, 392], [11, 330],
+  [12, 349], [13, 440], [14, 523], [15, 494], [16, 440], [17, 349],
+  [18, 392], [19, 494], [20, 587], [21, 523], [22, 494], [23, 392],
+  [24, 330], [25, 392], [26, 440], [27, 494], [28, 392], [29, 330],
+  [30, 349], [31, 440], [32, 494], [33, 523], [34, 440], [35, 349],
+  [36, 392], [37, 494], [38, 440], [39, 392], [40, 330], [41, 294],
+  [42, 330], [43, 392], [44, 494], [45, 440], [46, 392], [47, 330],
+  [48, 392], [51, 330], [54, 262], [57, 262],
+];
 
 export class Audio {
   constructor() {
@@ -32,6 +44,7 @@ export class Audio {
     if (this.place === place) return;
     this.place = place;
     this.last = {};
+    this.cartX = undefined;
     this.streak = this.streakAt = 0;
     this.later.forEach(clearTimeout); // the party stays at the place where it was
     this.later = [];
@@ -84,13 +97,36 @@ export class Audio {
       break;
     }
   }
+  syncTrip(S) {
+    if (S.trip && !this.inTrip) this.stopParty();
+    this.inTrip = !!S.trip;
+  }
+  nearCart(S, player, now) {
+    const cart = this.place === 'autumn' && S.feasts?.festa;
+    if (!cart || !['toOven', 'toTable'].includes(cart.st)) { this.cartX = undefined; return; }
+    const rolling = this.cartX !== undefined && Math.abs(cart.x - this.cartX) > 0.0001;
+    this.cartX = cart.x;
+    if (rolling && player && Math.hypot(player.x - cart.x, player.z) <= 5 && now - (this.last.wheel ?? -Infinity) >= 500 && this.playing) {
+      this.last.wheel = now;
+      this.tone(150, 0.08, 0.004, 0, 'triangle');
+    }
+  }
+  // Cancel the whole party, including Web Audio nodes that were scheduled a little ahead.
+  stopParty() {
+    this.later.forEach(clearTimeout);
+    this.later = [];
+    if (!this.ctx || !this.effects) return;
+    this.effects.disconnect();
+    this.effects = this.ctx.createGain();
+    this.effects.connect(this.ctx.destination);
+  }
   get playing() { return this.ctx?.state === 'running' && !this.muted && !document.hidden; }
   toggle() {
     this.muted = !this.muted;
     localStorage.setItem('muted', this.muted ? '1' : '0');
     if (this.ambienceGain) this.ambienceGain.gain.value = this.muted ? 0 : this.ambienceVolume;
     if (this.ctx) {
-      if (this.muted) this.ctx.suspend().catch(() => {});
+      if (this.muted) { this.stopParty(); this.ctx.suspend().catch(() => {}); }
       else this.resume();
     }
     return this.muted;
@@ -148,7 +184,39 @@ export class Audio {
     [523, 659, 784].forEach((note, i) => this.tone(note, 0.22, 0.03, 0.26 + i * 0.09));
   }
   wood() { this.tone(220, 0.12, 0.018, 0, 'triangle'); }
-  bell() { this.tone(1047, 0.45, 0.014); this.tone(2094, 0.25, 0.004); }
+  ding(full = false) { this.tone(1047, 0.45, full ? 0.019 : 0.014); this.tone(2094, 0.25, full ? 0.008 : 0.004); }
+  bell() {
+    for (const delay of [0, 0.28, 0.56]) {
+      this.tone(1047, 0.48, 0.055, delay, 'sine');
+      this.tone(1568, 0.33, 0.045, delay, 'triangle');
+    }
+  }
+  feast() { [523, 659, 784].forEach((n, i) => this.tone(n, 0.55, 0.012, i * 0.06, 'triangle')); }
+  accordion(frequency, duration, volume) {
+    if (!this.playing || !this.effects) return;
+    const c = this.ctx, time = c.currentTime, filter = c.createBiquadFilter(), gain = c.createGain();
+    filter.type = 'lowpass'; filter.frequency.value = 1450;
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(volume, time + 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    filter.connect(gain).connect(this.effects);
+    for (const detune of [-4, 4]) {
+      const osc = c.createOscillator(); osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(frequency * 2 ** (detune / 1200), time);
+      osc.connect(filter); osc.start(time); osc.stop(time + duration + 0.01);
+    }
+  }
+  farmDance() {
+    this.later.forEach(clearTimeout);
+    this.later = FARM_DANCE.map(([beat, pitch]) => setTimeout(() => {
+      this.accordion(pitch, beat >= 48 ? 0.65 : 0.19, 0.0035);
+      if (beat % 3 === 0) {
+        const root = [131, 175, 196, 131][Math.floor(beat / 12) % 4];
+        this.accordion(root, 0.36, 0.0025);
+        this.accordion(root * 1.5, 0.36, 0.0015);
+      }
+    }, beat * 230));
+  }
   sizzle() { this.hiss(0.9, 0.012, { from: 3800, crackle: true, attack: 0.08 }); }
   // Soft rockets while the sky is lit: a whoosh going up and a little sparkle.
   fireworks() {
@@ -162,13 +230,15 @@ export class Audio {
   // What has a sound of its own.
   special(event) {
     const station = this.place === 'autumn' ? placeOf({ place: this.place }).stations[event.at] : null;
-    const sound = event.e === 'made' && station?.type === 'bench' ? 'wood' : event.e === 'made' && station?.type === 'oven' ? 'bell' : event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
-      : event.e === 'done' && this.place === 'summer' ? 'fireworks' : null;
+    const sound = event.e === 'made' && station?.type === 'bench' ? 'wood' : event.e === 'made' && event.at === 'festa' && this.place === 'autumn' ? 'fullDing' : event.e === 'made' && station?.type === 'oven' ? 'ding' : (event.e === 'bell' || event.e === 'feast') && this.place === 'autumn' ? event.e : event.e === 'honk' || event.e === 'piece' ? event.e : event.e === 'made' && (event.at === 'grill' || event.at === 'fryer') ? 'sizzle'
+      : event.e === 'done' && this.place === 'summer' ? 'fireworks' : event.e === 'done' && this.place === 'autumn' ? 'farmDance' : null;
     if (!sound) return false;
+    if (!this.playing || (event.e === 'done' && this.inTrip)) return true;
     const now = performance.now();
     if (now - (this.last[sound] || -Infinity) >= 900) {
       this.last[sound] = now;
-      this[sound]();
+      if (sound === 'fullDing') this.ding(true);
+      else this[sound]();
     }
     return true;
   }
@@ -176,6 +246,7 @@ export class Audio {
     // Handle local events first so a simultaneous helper cannot suppress them.
     const ordered = [...events].sort((a, b) => Number(b.pid === pid) - Number(a.pid === pid));
     for (const event of ordered) {
+      if (event.e === 'trip' || event.e === 'arrive') this.stopParty();
       if (this.special(event)) continue;
       const now = performance.now();
       const local = event.pid === pid;
