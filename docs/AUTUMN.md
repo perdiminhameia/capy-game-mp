@@ -5,8 +5,8 @@ Everything in `docs/SPEC.md` holds; this says what is new. When autumn is finish
 Never harder by speed. Nothing burns, spoils or is lost. Everything works for one person alone.
 
 ## Stages
-- **Taste** (now): place, travel, juice, pinhão, muçarela, marguerita; unlocks up to `cutia`, and the capybara oven as savings box.
-- **Rest** (later): banana, calabresa, giant pizza with cart, burrinho, second bench, more seats, layouts, ending, hat.
+- **Taste** (done, commit f8fe304, played and liked by the person): place, travel, juice, pinhão, muçarela, marguerita; unlocks up to `cutia`, and the capybara oven as savings box.
+- **Rest** (now, see "The rest"): banana, calabresa, giant pizza with cart, burrinho, second bench, more seats, layouts, ending, hat.
 Data of the rest is not added before it works.
 
 ## Drawing budget (hard)
@@ -74,3 +74,58 @@ Guests: `sheep owl deer squirrel porcupine guineafowl`. Helpers: cashier `gralha
 ## Files
 `shared/autumn.js` data · `client/world/autumn-creatures.js` · `autumn-goods.js` · `autumn-counters.js` (press, pot, dough, dairy, bed, bench, oven) · `autumn-stations.js` (vine, araucaria, tub, table, capybara oven) · `autumn-paint.js` (pictures for the atlas) · `autumn.js` (scenery) · `autumn-life.js` (what moves and glows).
 Exports, in the shape of the beach's: `AUTUMN_CREATURES`, `AUTUMN_TOP`, `AUTUMN_GOODS`, `AUTUMN_COUNTERS` and `AUTUMN_MODELS` (each `{ model: [make, rigged] }`), `COUNTER_SLOTS` and `AUTUMN_SLOTS` (per source model where its goods lie, `[[x, y, z]…]`), `AUTUMN_PAINT`, `class Autumn`, `class AutumnLife`, `forno(from, to, base)` like `castle`.
+
+## The rest
+Measured after the taste: 70 of 120 draw calls, 67k of 150k triangles. The whole farm may take at most 110 calls and 130k triangles.
+First real player: 587 s on the farm, 522 coins earned, vine2, tubB and pinhao opened, no pizza yet. People are two to three times slower than practice players, and pizza is the star:
+`pinhao` costs about 100 and `pizza` about 200, so that a practice player has it by 3:30 and a slow person by about 7 minutes.
+
+### New things
+| unlock, in this order after `cutia` | brings |
+|---|---|
+| `festa` Mesa da pizza gigante | station `festa` (type `feast`, model `longTable`, 6 seats) and its cart |
+| `gamba` Gambá garçom | waiter |
+| `benchB` Segunda bancada | second bench, so two people build at once |
+| `banana` Banana com canela | `bananas` (source, `part`, model `bananaTree`, 1.4 x 1.4) |
+| `tubC` Mais uma tina | seats |
+| `burrinho` Burrinho do carrinho | helper `puller` |
+| `calabresa` Pizza calabresa | `smokehouse` (source of `calabresa`, `part`, 2.0 x 1.8) and `onions` (source of `cebola`, `part`, model `bed`, 2.2 x 1.4) |
+| `tableC` Mais uma mesa | seats |
+| `gamba2` Gambá garçonete | waiter |
+| `cutia2` Cutia ajudante | picker |
+| `dairy2` Mais uma vaquinha | second dairy |
+| `luzes` Varal de luzinhas | lanterns over the whole farm; only cozy, and every tip a little larger (`tips: 0.15` of the price, added like the shade's) |
+| `forno` Forno-capivara | the ending; `fills` names all 21 others, 22 pieces |
+Items: `banana` Banana, `calabresa` Calabresa, `cebola` Cebola 0; `cruaBanana`/`pizzaBanana` Pizza de banana com canela (parts massa, mussarela, banana), `cruaCalabresa`/`pizzaCalabresa` Pizza calabresa (massa, mussarela, calabresa, cebola). Harder pays more.
+`pizzaGigante` Pizza gigante: ordered only at `festa`, never carried.
+
+### The giant pizza (`S.feasts[id]`, only in places with a `feast`)
+`{ st, need: {part: n}, has: {part: n}, x, p, left }`. The cart rolls on the line z = 0; `x` is where it is. Stops: start x = -1, oven x = -6.6, table x = 5.6. Not solid; it never pushes anybody.
+- `away`: nobody at the table; after `pause` (about 80 s / PACE; the first time 5 s after the unlock) it becomes `order`.
+- `order`: event `bell {id}` (loud, the same everywhere, like the truck's horn: the only loud sound of autumn). Six guests come and sit; the first has `want` {item: 'pizzaGigante', qty: 1, got: 0}, all have `group`.
+  `need`: of every part whose source is open 2, or 3 while fewer than four kinds are open (one quarter for each flavour there is). Whoever stands within 1.6 m of the cart gives the parts it still needs, in any order, everybody together (event `put`, a useful job).
+- `toOven`: everything is there. The cart rolls while somebody who plays is within 2.2 m of it, walking or standing, with anything in the hands: 1.1 m/s times PACE, twice as fast with two or more. Alone it stands still and waits. There is no exact spot.
+- `bake`: at the oven by itself, about 6 s / PACE, then event `made`. The ordinary oven goes on as ever.
+- `toTable`: rolls the same way.
+- `eat`: event `feast {id, amount}`; the coins with a tip by mood go to the table's pile; all six are happy, leave, and it is `away` again.
+It waits for ever, never spoils, holds up nobody: other guests, benches and the oven go on. The helper `burrinho` counts as one who walks beside it, only in `toOven` and `toTable`, and rests after each arrival (Zz). Helpers never bring parts.
+Worth it: for one player alone, doing the giant pizzas brings 10 to 20 % more than leaving them, for two more than that.
+`handsStuck` knows the cart. In saves: `feasts` like benches (state, `has`, `x`); the guests of an order in progress come again after loading. Pictures: the round board on the cart fills quarter by quarter; above it a board
+with every part it needs, how many are missing, ticks; an arrow along the lane while it wants to roll, and a hint 'Andem ao lado do carrinho!'.
+
+### Arrangements
+`LAYOUTS.autumn`: two lists as at the beach, at least 100 combinations, number 0 = as in `shared/autumn.js`. Fixed: gate, start, `oven`, `festa`, the lane, `forno`, compost, pads of helpers. Everything else moves. A part list may be the back garden (z < -4) and the front (z > 1.5), seats in both, so that guests spread.
+Conditions as in tests/places-layouts.test.js: 1 m between solids, counters out of reach of each other, free marks, pads, coins; nothing to read behind a tree; every seat, pad and counter reachable; dough, a dairy, a bench and the oven never farther apart than they are at the beginning plus 30 %.
+Practice players: none slower or faster than the first by more than 12 %.
+**Rooms that exist already** draw one at their first journey to autumn: in the simulation, when a room arrives at a place that has layouts, has no layout for it and has no progress there. (`S.layouts` is saved at the arrival; `room.json` stays as it is and does not name autumn, so the save's counts.) Rooms made from now on get it when they are made.
+The beach's rule for old rooms stays as it is.
+
+### The ending and the hat
+When `forno` is finished: evening comes in 3 s and stays about 20 s, the lanterns and windows shine, the capybara oven's mouth glows and opens, a pizza as large as the long table appears there, all guests cheer, heart-shaped smoke, fireflies, a short happy accordion tune
+(own melody, made with the audio code there is). For the first 8 s the camera looks at the capybara oven, walking brings it back. No fireworks: that is the beach. Afterwards the lanterns stay lit and play goes on.
+Hat `pizza`, "Chapéu de pizza": a little pizza worn tilted, with melting cheese; `prize: true`, `AUTUMN.prize = 'pizza'`; its picture by scripts/shot-art.mjs. The capybara oven's face: a flatter, broader capybara muzzle, so nobody takes it for a pig.
+
+### Goals of the whole farm (practice players, as for the beach)
+Alone about 50 min (46 to 55), two about 30 (at least 25 % sooner); the last wait, for `forno`, about 6 min alone; something new about every two minutes, no wait over 165 s before the last; every new dish raises income by 12 % or more;
+helpers alone earn less than 45 % of what they and one player earn; saving early costs at most 10 min.
+
