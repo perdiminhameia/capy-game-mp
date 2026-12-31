@@ -49,7 +49,7 @@ test('the whole farm has the contracted items, recipes, and equipment', () => {
   const { pile, ...festa } = AUTUMN_STATIONS.festa;
   assert.deepEqual(festa, { type: 'feast', model: 'longTable', x: 5.6, z: -2.6, solid: { w: 5.6, d: 1.8 }, reach: 1.3,
     seats: [[-2.25,-0.55],[-1.35,-0.55],[-0.45,-0.55],[0.45,-0.55],[1.35,-0.55],[2.25,-0.55]], group: true,
-    menu: ['pizzaGigante'], pause: 80, cart: { z: 0, start: -1, oven: -6.6, table: 5.6, reach: 1.6, walk: 2.2, speed: 1.1, bake: 6 }, unlock: 'festa' });
+    menu: ['pizzaGigante'], pays: AUTUMN_STATIONS.festa.pays, pause: 80, cart: { z: 0, start: -1, oven: -6.6, table: 5.6, reach: 1.6, walk: 2.2, speed: 1.1, bake: 6 }, unlock: 'festa' });
   assert.equal(AUTUMN.prize, 'pizza');
 });
 

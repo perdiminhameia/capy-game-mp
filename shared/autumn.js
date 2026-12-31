@@ -40,7 +40,7 @@ export const AUTUMN_STATIONS = {
   tableC: pool('table', 2.8, -15.5, { x: 2.8, z: -13.5 }, pizzas, 'tableC'),
   festa: { type: 'feast', model: 'longTable', x: 5.6, z: -2.6, solid: { w: 5.6, d: 1.8 }, reach: 1.3,
     seats: [[-2.25, -0.55], [-1.35, -0.55], [-0.45, -0.55], [0.45, -0.55], [1.35, -0.55], [2.25, -0.55]], group: true,
-    pile: { x: 6.2, z: -0.85 }, menu: ['pizzaGigante'], pause: 80, cart: { z: 0, start: -1, oven: -6.6, table: 5.6, reach: 1.6, walk: 2.2, speed: 1.1, bake: 6 }, unlock: 'festa' },
+    pile: { x: 6.2, z: -0.85 }, menu: ['pizzaGigante'], pays: 3.55, pause: 80, cart: { z: 0, start: -1, oven: -6.6, table: 5.6, reach: 1.6, walk: 2.2, speed: 1.1, bake: 6 }, unlock: 'festa' },
   forno: { type: 'decor', model: 'forno', x: -3.2, z: 8.6, solid: { w: 2.4, d: 2.2 }, reach: 0 },
   compost: { type: 'compost', model: 'compost', x: -8.85, z: 12.35, solid: { w: 1.3, d: 1.3 }, reach: 1.2 },
 };

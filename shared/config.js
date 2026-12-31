@@ -187,11 +187,24 @@ export function benchNeeds(S, id) {
   return b.has.length ? parts.filter(part => !b.has.includes(part)) : parts;
 }
 
+// Read-only list of the parts this cart still takes, with their missing counts.
+export function feastNeeds(S, id) {
+  const f = S.feasts?.[id];
+  if (f?.st !== 'order') return NO_PARTS;
+  const missing = [];
+  for (const part in f.need) {
+    const n = f.need[part] - (f.has[part] || 0);
+    if (n > 0) missing.push([part, n]);
+  }
+  return missing;
+}
+
 // Hands full, and neither a guest nor a kitchen station takes any of it right now.
 export const handsStuck = (S, p) => p.carry.length >= playerCapacity(S)
   && !S.guests.some((g) => g.st === 'wait' && g.want && p.carry.includes(g.want.item))
   && !Object.keys(S.machines).some((id) => S.machines[id].in < placeOf(S).stations[id].maxIn && p.carry.includes(placeOf(S).stations[id].from))
   && !(S.benches && Object.keys(S.benches).some(id => benchNeeds(S, id).some(part => p.carry.includes(part))))
+  && !(S.feasts && Object.keys(S.feasts).some(id => feastNeeds(S, id).some(([part]) => p.carry.includes(part))))
   && !(S.ovens && Object.keys(S.ovens).some(id => S.ovens[id].in.length < placeOf(S).stations[id].maxIn && p.carry.some(item => Object.hasOwn(pizzaKitchen(S).raw, item))));
 
 // Per-level production and service effects (+ means additive to the base multiplier).

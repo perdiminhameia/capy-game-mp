@@ -1,4 +1,4 @@
-import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, benchNeeds, handsStuck, isOpen, padLimit, padVisible, pizzaKitchen, placeOf, playerCapacity, playerSpeed } from '../shared/config.js';
+import { COLORS, ITEMS, PACE, PLACES, SHADE, SOIL_RATE_PER_LEVEL, UNLOCKS, benchNeeds, feastNeeds, handsStuck, isOpen, padLimit, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed } from '../shared/config.js';
 import { distanceTo, resolve, walk } from '../shared/move.js';
 import { addPlayer, buyUpgrade, createState, dropCarry, gotShells, movePlayer, step } from '../shared/sim.js';
 
@@ -49,7 +49,7 @@ function navigator() {
     const layout = Object.keys(S.unlocked).sort().join(',');
     if (key !== layout) { key = layout; graph = null; }
     // Walking past changes nothing in the hands, but where we stop nothing else should be within reach.
-    const allowed = action.type === 'pick' || action.type === 'put' ? action.id : '';
+    const allowed = action.type === 'pick' || action.type === 'gather' || action.type === 'put' ? action.id : '';
     const quiet = goals.filter(g => still.every(([id, s]) => id === allowed || !isOpen(S, id) || distanceTo(id, g.x, g.z, at) >= s.reach + 0.03));
     if (quiet.length) goals = quiet;
     const pass = (a, b) => ray(S, a, b);
@@ -108,6 +108,8 @@ function valid(S, bot, p) {
     const { x, mark } = S.shades[id];
     return Math.abs(x - mark) > 0.06 && (bot.at < bot.path.length || distance(p, markOf(S, id)) <= SHADE.reach);
   }
+  if (type === 'cart') return feastNeeds(S, id).some(([part]) => p.carry.includes(part));
+  if (type === 'roll') return S.feasts[id].st === target;
   if (type === 'put') return p.carry.includes(item) && (
     S.benches?.[id] ? benchNeeds(S, id).includes(item)
       : S.ovens?.[id] ? S.ovens[id].in.length < at[id].maxIn : S.machines[id].in < at[id].maxIn);
@@ -116,11 +118,12 @@ function valid(S, bot, p) {
       && (S.benches?.[id]?.out === item || S.ovens?.[id]?.out[0] === item);
   }
   if (type === 'serve') return S.guests.some(g => g.st === 'wait' && g.pool === id && g.want && p.carry.includes(g.want.item));
+  if (type === 'gather' && !feastNeeds(S, a.feastId).some(([part, n]) => part === item && itemCount(p.carry, part) < n)) return false;
   if (type === 'pick' && at[id].part && !Object.keys(S.benches).some(bench => benchNeeds(S, bench).includes(item))) return false;
   return p.carry.length < playerCapacity(S) && itemCount(p.carry, item) < target && (at[id].type === 'net' || S.sources[id]?.n || S.machines[id]?.out);
 }
 
-function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
+function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves, feast) {
   const { plan, at, unlocks, upgrades, pads, supply, machines, recipes } = guide(S);
   const p = S.players[bot.id], cap = playerCapacity(S);
   const others = bots.filter(b => b !== bot);
@@ -129,7 +132,7 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
   const shaded = id => S.shades?.[id]?.ok ? 1 + at[id].tip / 1.5 : 1;
   const claimed = (type, id) => others.some(b => b.action?.type === type && b.action.id === id && valid(S, b, S.players[b.id]));
   const poolDemand = {}, need = {}, gifts = {}, teammate = {}, waiting = {};
-  for (const g of S.guests) if (g.st === 'wait' && g.want) {
+  for (const g of S.guests) if (g.st === 'wait' && g.want && !S.feasts?.[g.pool]) {
     const n = g.want.qty - g.want.got, item = g.want.item;
     poolDemand[g.pool] ??= {};
     poolDemand[g.pool][item] = (poolDemand[g.pool][item] || 0) + n;
@@ -162,11 +165,11 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
     return { type: 'pad', id, goals: [unlocks[id].pad] };
   }
   let best = -Infinity, action;
-  function offer(type, id, value, g, item, target, wait = 0) {
-    if (claimed(type, id)) return;
+  function offer(type, id, value, g, item, target, wait = 0, feastId) {
+    if (type !== 'cart' && type !== 'roll' && (claimed(type, id) || type === 'gather' && claimed('pick', id) || type === 'pick' && S.feasts && claimed('gather', id))) return;
     const cost = 0.9 + wait + Math.min(...g.map(pos => distance(p, pos))) / playerSpeed(S);
     const score = value / cost;
-    if (score > best) { best = score; action = { type, id, goals: g, item, target }; }
+    if (score > best) { best = score; action = { type, id, goals: g, item, target, feastId }; }
   }
   for (const [id, n] of Object.entries(S.piles)) if (n && (!S.unlocked[plan.cashier] || n >= 24)) {
     offer('pile', id, !S.unlocked[plan.cashier] ? n * 1.1 : n * 0.24, [at[id].pile]);
@@ -183,6 +186,36 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
   }
   if (tends) for (const [id, shade] of Object.entries(S.shades ?? {})) if (Math.abs(shade.x - shade.mark) > SHADE.near * 0.8) {
     offer('shade', id, at[id].tip * S.guests.reduce((n, g) => n + (g.st === 'wait' && g.pool === id && g.want ? ITEMS[g.want.item].price * g.want.qty : 0), 0), [markOf(S, id)]);
+  }
+  if (feast) for (const id in S.feasts) {
+    const f = S.feasts[id], { cart } = at[id], center = point(f.x, cart.z);
+    if (f.st === 'toOven' || f.st === 'toTable') {
+      offer('roll', id, 140, [center], undefined, f.st);
+      continue;
+    }
+    const needs = feastNeeds(S, id);
+    if (!needs.length) continue;
+    let have = 0, left = 0;
+    for (const [part, n] of needs) {
+      have += Math.min(n, itemCount(p.carry, part));
+      left += n;
+    }
+    const value = 110 + needs.length * 19;
+    let gathering = false;
+    for (const [src, source] of supply) {
+      const item = source.item, missing = source.part && needs.find(([part]) => part === item)?.[1];
+      if (!missing || !S.sources[src]?.n) continue;
+      const own = itemCount(p.carry, item);
+      const canPick = Math.min(missing - own - (teammate[item] || 0), partLimit(S) - own, cap - p.carry.length, S.sources[src].n);
+      if (canPick <= 0 || claimed('gather', src)) continue;
+      gathering = true;
+      offer('gather', src, value * (0.8 + 0.35 * canPick), goals(S, src), item, own + canPick, 0, id);
+    }
+    if (have) {
+      // Make a round of the garden before returning, unless the rest is already in other hands.
+      const worth = value * (have === left || !gathering || p.carry.length >= cap ? 2 : 0.48 + 0.24 * have);
+      offer('cart', id, worth, [center, point(f.x + 0.9, cart.z), point(f.x - 0.9, cart.z)]);
+    }
   }
   if (S.benches) {
     const { raw, dishes } = pizzaKitchen(S);
@@ -257,10 +290,11 @@ const roomAt = (place, saved, layout) => place === 'spring' ? saved
 
 const at = (S, id) => guide(S).at[id];
 
-// layout: how the place stands, one of LAYOUTS; saved: the progress to start with; padsToo: false: nothing is unlocked on the way; shade: 'push' as people do, 'never' (nor do helpers), or 'always' there by itself; saves: fill the savings box whenever it takes something
-export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upgrades = true, padsToo = true, shade = 'push', saves = false, limit = 7200, debug = false } = {}) {
+// feast: false leaves the giant pizza alone; layout: how the place stands, one of LAYOUTS; saved: the progress to start with; padsToo: false: nothing is unlocked on the way; shade: 'push' as people do, 'never' (nor do helpers), or 'always' there by itself; saves: fill the savings box whenever it takes something
+export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upgrades = true, padsToo = true, shade = 'push', saves = false, feast = true, limit = 7200, debug = false } = {}) {
   const S = createState(roomAt(place, saved, layout)), rng = rngOf(seed), nav = navigator(), purchases = [], shells = [], income = {}, dishes = {}, tips = {};
   let tosses = 0;
+  const bells = {}, feastTimes = [];
   const bots = Array.from({ length: count }, (_, i) => ({ id: `bot${i + 1}`, ready: i * 0.12, at: 0, path: [] }));
   for (const [i, bot] of bots.entries()) addPlayer(S, { id: bot.id, name: `Bot ${i + 1}`, color: COLORS[i] });
   if (shade !== 'push') S.helpers = S.helpers.filter(h => h.role !== 'shader');
@@ -271,12 +305,21 @@ export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upg
       if (!valid(S, b, p)) {
         if (b.action) { b.action = null; b.ready = S.time + 0.075; }
         if (S.time + 1e-6 < b.ready) continue;
-        b.action = choose(S, b, bots, upgrades, padsToo, shade === 'push', saves);
+        b.action = choose(S, b, bots, upgrades, padsToo, shade === 'push', saves, feast);
         if (!b.action) { b.ready = S.time + 0.25; continue; }
         b.path = nav(S, p, b.action.goals, b.action); b.at = 0; b.layout = Object.keys(S.unlocked).length;
         b.until = S.time + (at(S, b.action.id)?.type === 'net' ? 30 : 15);
       } else if (b.layout !== Object.keys(S.unlocked).length) {
         b.path = nav(S, p, b.action.goals, b.action); b.at = 0; b.layout = Object.keys(S.unlocked).length;
+      }
+      if (b.action.type === 'roll') {
+        const { id, target } = b.action, f = S.feasts[id], { cart } = at(S, id);
+        const aim = point(f.x, cart.z);
+        if (distance(p, aim) < cart.walk - 0.15 && ray(S, p, aim)) {
+          b.path = [point(f.x + (target === 'toOven' ? -0.35 : 0.35), cart.z)]; b.at = 0;
+        } else if (!(S.time < b.look)) {
+          b.path = nav(S, p, [aim], b.action); b.at = 0; b.look = S.time + 0.5;
+        }
       }
       // A vendor walks on until somebody comes close.
       const m = b.action.type === 'pick' && at(S, b.action.id).type === 'vendor' && S.movers[b.action.id];
@@ -296,7 +339,12 @@ export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upg
     for (const e of step(S, dt, rng)) {
       if (e.e === 'unlock' || e.e === 'upgrade') purchases.push({ time: S.time, ...e });
       if (e.e === 'pay') income[e.pool] = (income[e.pool] || 0) + e.amount, tips[e.pool] = (tips[e.pool] || 0) + e.tip;
-      if (e.e === 'serve') dishes[e.item] = (dishes[e.item] || 0) + 1;
+      if (e.e === 'bell') bells[e.id] = S.time;
+      if (e.e === 'feast') feastTimes.push(S.time - bells[e.id]);
+      if (e.e === 'serve' || e.e === 'feast') {
+        const item = e.item ?? 'pizzaGigante';
+        dishes[item] = (dishes[item] || 0) + 1;
+      }
     }
     const paid = Object.values(S.players).filter(p => p.pay.length);
     if (paid.length) shells.push({ time: S.time, amount: paid[0].pay[0].amount, pids: paid.map(p => p.id) });
@@ -309,7 +357,7 @@ export function play({ place = 'spring', layout, saved, count = 1, seed = 1, upg
   }
   let prev = 0, gap = 0;
   for (const p of purchases) { gap = Math.max(gap, p.time - prev); prev = p.time; }
-  return { S, time: S.time, purchases, shells, income, tips, dishes, tosses, gap: Math.max(gap, S.time - prev) };
+  return { S, time: S.time, purchases, shells, income, tips, dishes, tosses, ...(S.feasts && { feastTimes }), gap: Math.max(gap, S.time - prev) };
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
