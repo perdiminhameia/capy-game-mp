@@ -202,29 +202,22 @@ test('the regular guests occupy all seats and the cashiers, pickers and waiters 
   }
 });
 
-test('all six feast guests can walk from the gate to their seats and back in every combination', () => {
+test('at the bell six guests find their seats, eat and find the way back in every combination', () => {
   for (const layout of all) {
-    const S = room(layout), { stations, gate } = at(layout), { festa } = stations;
-    // Exercise the real guest navigator without depending on the feast/cart lifecycle.
-    S._arrival = Infinity;
-    const guests = festa.seats.map((_, i) => ({ id: `party${i}`, group: 'test-party', pool: 'festa', seat: i, x: gate.x + (i - 2.5) * 0.7,
-      z: gate.z, ry: Math.PI, st: 'walk', want: null, mood: 1 }));
-    S.guests.push(...guests);
-    for (let i = 0; i < 18 * 24 && guests.some(g => g.st === 'walk'); i++) {
+    const S = room(layout), { stations, gate } = at(layout), { festa } = stations, f = S.feasts.festa;
+    S._arrival = Infinity; S.guests.length = 0; f.left = 0; step(S, dt, () => 0.75);
+    const guests = [...S.guests]; assert.equal(guests.length, 6, `${layout}: the bell`);
+    for (let i = 0; i < 18 * 24 && !guests.some(g => g.want); i++) {
       step(S, dt, () => 0.75);
       for (const g of guests) if (g.st === 'walk') outside(layout, g, stations);
     }
-    for (const g of guests) {
-      const [x, z] = festa.seats[g.seat];
-      assert.equal(g.st, 'sit', `${layout}: feast seat ${g.seat}`);
-      assert.deepEqual([g.x, g.z], [festa.x + x, festa.z + z]);
-      g.st = 'happy'; g._happyUntil = S.time;
-    }
-    for (let i = 0; i < 18 * 24 && S.guests.length; i++) {
+    for (const g of guests) assert.deepEqual([g.st, g.x, g.z], [g.id === g.group ? 'wait' : 'sit', festa.x + festa.seats[g.seat][0], festa.z + festa.seats[g.seat][1]], `${layout}: feast seat ${g.seat}`);
+    f.x = festa.cart.table; f.st = 'eat';
+    for (let i = 0; i < 26 * 24 && S.guests.length; i++) {
       step(S, dt, () => 0.75);
       for (const g of S.guests) if (g.st === 'leave') outside(layout, g, stations);
     }
-    assert.equal(S.guests.length, 0, `${layout}: all feast guests left`);
+    assert.equal(S.guests.length, 0, `${layout}: all feast guests left`); assert.ok(S.earned > 0);
     for (const g of guests) assert.deepEqual([g.x, g.z], [gate.x, gate.z], `${layout}: feast guest ${g.id} reached the gate`);
   }
 });
