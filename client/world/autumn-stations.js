@@ -532,11 +532,13 @@ function ovenDoor(b, frame) {
       for (let i = 1; i < back.length - 1; i++) faces.push(0, i + 1, i);
       b.add(mesh(back, faces), COAL);
     } else {
+      // The lower lip opens on an invisible hinge towards the back of the hearth.
       for (let i = 0; i < outer.length; i++) {
-        const j = (i + 1) % outer.length;
+        const j = (i + 1) % outer.length, lower = i === outer.length - 1;
+        const rig = lower ? { b: B.spinX, v: [0, 1.02, 0.56] } : undefined;
         b.add(mesh([outer[i], outer[j], lip[j], lip[i]], [0, 2, 1, 0, 3, 2]),
-          [LITE, CLAY, 0xf1af77, TOAST][i % 4]);
-        b.add(mesh([lip[i], lip[j], back[j], back[i]], [0, 2, 1, 0, 3, 2]), i === outer.length - 1 ? BRICK : 0x683530);
+          [LITE, CLAY, 0xf1af77, TOAST][i % 4], rig);
+        b.add(mesh([lip[i], lip[j], back[j], back[i]], [0, 2, 1, 0, 3, 2]), lower ? BRICK : 0x683530, rig);
       }
     }
   });

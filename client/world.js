@@ -21,8 +21,8 @@ import { Autumn, AUTUMN_LIGHT } from './world/autumn.js';
 import { AutumnLife, autumnInSlot, autumnOutSlot, autumnWater, autumnSteam } from './world/autumn-life.js';
 import { AUTUMN_CREATURES, AUTUMN_TOP } from './world/autumn-creatures.js';
 import { AUTUMN_GOODS } from './world/autumn-goods.js';
-import { AUTUMN_COUNTERS, COUNTER_SLOTS } from './world/autumn-counters.js';
-import { AUTUMN_MODELS, AUTUMN_SLOTS, tubGeometry, WATER_Y as TUB_Y, TABLE_SEAT_Y, forno } from './world/autumn-stations.js';
+import { AUTUMN_COUNTERS, COUNTER_SLOTS, onionBed } from './world/autumn-counters.js';
+import { AUTUMN_MODELS, AUTUMN_SLOTS, tubGeometry, WATER_Y as TUB_Y, TABLE_SEAT_Y, FEAST_SEAT_Y, FEAST_SEATS, forno } from './world/autumn-stations.js';
 import { Atlas, Sprites, PAD_ICON, UPRIGHT } from './world/sprites.js';
 import { Particles, Flights } from './world/effects.js';
 
@@ -41,8 +41,11 @@ const SOURCE = {
   dough: { count: 0.75, y: 0.34, scale: 1.14, upright: true },
   dairy: { count: 0.92, y: 0.39, scale: 1.16, upright: true },
   bed: { count: 0.75, y: 0.25, scale: 1.21, upright: true },
+  onionBed: { count: 0.75, y: 0.25, scale: 1.21, upright: true },
+  bananaTree: { leaves: [1.8, 1.5, 1.7, 0.75, 1.25], canopy: 2.75, scale: 1.25, upright: true },
+  smokehouse: { count: 0.91, y: 0.3, scale: 1.36, upright: true },
 };
-const AUTUMN_ICONS = { vine2: 'vine', pinhao: 'pot', pizza: 'pizzaMucarela', araucaria2: 'araucaria', tomate: 'pizzaMarguerita' };
+const AUTUMN_ICONS = { vine2: 'vine', pinhao: 'pot', pizza: 'pizzaMucarela', araucaria2: 'araucaria', tomate: 'pizzaMarguerita', festa: 'longTable', banana: 'bananaTree', calabresa: 'smokehouse', luzes: 'lights' };
 const SCENES = {
   spring: { Scenery: Garden, sky: 0xd4eabf, grounds: 0xa3ae8c, hot: true, waterGeometry, waterMaterial, waterY: WATER_Y,
     creatures: null, tops: GUEST_TOP, helperTops: HELPER_TOP, goods: null, models: STATION_MODELS, slots: SLOTS, padIcon: PAD_ICON },
@@ -54,9 +57,9 @@ const SCENES = {
     south: (V, me) => (V.unlocked?.truck && me ? 1.2 * clamp((me.x - 0.5) / 3, 0, 1) : 0), show: [6, 4] },
   autumn: { Scenery: Autumn, ...AUTUMN_LIGHT, hot: true, movingSteam: true, steamMaterial: autumnSteam, waterGeometry: tubGeometry, waterMaterial: autumnWater, waterY: TUB_Y, wet: TUB_WET,
     creatures: AUTUMN_CREATURES, tops: AUTUMN_TOP, helperTops: AUTUMN_TOP, goods: AUTUMN_GOODS,
-    models: { compost: STATION_MODELS.compost, ...AUTUMN_COUNTERS, ...AUTUMN_MODELS }, slots: { ...AUTUMN_SLOTS, ...COUNTER_SLOTS },
+    models: { compost: STATION_MODELS.compost, ...AUTUMN_COUNTERS, ...AUTUMN_MODELS, onionBed: [onionBed, false] }, slots: { ...AUTUMN_SLOTS, ...COUNTER_SLOTS, onionBed: COUNTER_SLOTS.bed },
     padIcon: (id, u, stations, cfg) => u.helper ? cfg.helpers[u.helper] : AUTUMN_ICONS[id] || stations[id]?.model || 'spark',
-    Life: AutumnLife, paint: 'autumn', drawSeat: (life, V, id, see, grow) => life.table(V, id, see, grow), seating: { table: { y: TABLE_SEAT_Y, hop: 0.62, table: true } }, piece: ['fornoPiece', () => forno(0, 0, false, false)], building: 'forno',
+    Life: AutumnLife, paint: 'autumn', drawSeat: (life, V, id, see, grow) => life.table(V, id, see, grow), seating: { table: { y: TABLE_SEAT_Y, hop: 0.62, table: true }, longTable: { y: FEAST_SEAT_Y, seats: FEAST_SEATS, hop: 0.62, table: true } }, piece: ['fornoPiece', () => forno(0, 0, false, false)], building: 'forno',
     show: [6, 4], machineIn: autumnInSlot, machineOut: autumnOutSlot, machineSize: [0.91, 1.03], countStyle: [0.33, 0.78], carrySize: 1.1, pileSize: 1.13 },
 };
 const TOWELS = [0xf2657a, 0x4aa3d8, 0x6bbf59, 0xffb52e, 0x9a7ad0].map((h) => new THREE.Color(h));
@@ -130,16 +133,16 @@ export class World {
     this.padIcons = Object.fromEntries(this.padIds.map((id) => [id, spec.padIcon(id, cfg.unlocks[id], cfg.stations, cfg)]));
     const counts = Object.create(null); let pools = 0;
     for (const id of this.stationIds) {
-      const s = cfg.stations[id], model = (this.models[id] = s.model || modelOf(id));
+      const s = cfg.stations[id], model = (this.models[id] = s.model === 'bed' && s.item === 'cebola' ? 'onionBed' : s.model || modelOf(id));
       if (spec.models[model]) counts[model] = (counts[model] || 0) + 1;
       this.places[id] = { open: false, age: 9, hit: 9, phase: seedOf(id) * 6, work: 0, clearance: 1 };
-      if (s.type === 'pool') { this.piles[id] = { hit: 9 }; if (!spec.seating?.[model]) pools++; }
+      if (s.pile) this.piles[id] = { hit: 9 };
+      if (s.type === 'pool' && !spec.seating?.[model]) pools++;
     }
     for (const id in spec.models) { const [make, rig] = spec.models[id]; if (counts[id]) add(id, make(), counts[id], { rig }); }
     if (spec.piece) add(spec.piece[0], spec.piece[1](), 1, { rig: true });
     if (!spec.building && cfg.stations[cfg.ending]?.type === 'decor') add('gold', capybara({ gold: true }), 1, { rig: true });
     for (const id of this.padIds) this.pads[id] = { age: 0, fill: 0, on: false, hit: 9, aside: 0 };
-    this.batchList = Object.values(B); clearKit();
     this.water = new THREE.InstancedMesh(spec.waterGeometry(), spec.waterMaterial(look.time, look.dusk), pools);
     this.water.count = 0; this.water.frustumCulled = false; this.water.renderOrder = 2; land.add(this.water);
     this.steam = null;
@@ -147,10 +150,11 @@ export class World {
       // Room for eight puffs per bath and four over a working machine.
       const puff = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); puff.index = q.index; puff.setAttribute('position', q.attributes.position);
       this.seeds = new THREE.InstancedBufferAttribute(new Float32Array((pools * 8 + 4) * 4), 4); puff.setAttribute('iSeed', this.seeds); puff.instanceCount = 0;
-      this.steam = new THREE.Mesh(puff, (spec.steamMaterial || steamMaterial)(look.time)); this.steam.frustumCulled = false; this.steam.renderOrder = 3; land.add(this.steam);
+      this.steam = new THREE.Mesh(puff, (spec.steamMaterial || steamMaterial)(look.time, look.dusk)); this.steam.frustumCulled = false; this.steam.renderOrder = 3; land.add(this.steam);
     } else this.seeds = null;
     const atlas = (this.atlas = new Atlas(cfg.unlocks, spec.paint)); this.onGround = new Sprites(land, atlas, 260, true); this.overlay = new Sprites(land, atlas, 700, false);
-    if (spec.Life) this.life = new spec.Life(this);
+    if (spec.Life) this.life = new spec.Life(this, add);
+    this.batchList = Object.values(B); clearKit();
     this.reset();
   }
   // Each place owns a subtree. Only the two lit materials, the rig depth material and travelling models are shared.
@@ -202,8 +206,8 @@ export class World {
     return { x: (v.x * 0.5 + 0.5) * this.w, y: (0.5 - v.y * 0.5) * this.h, visible: v.z > -1 && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
   }
   // Is a thing of about `r` metres around (x, z) worth drawing?
-  sees(x, z, r) {
-    const e = this.vp.elements, y = 0.6, w = e[3] * x + e[7] * y + e[11] * z + e[15]; if (w <= 0) return false;
+  sees(x, z, r, y = 0.6) {
+    const e = this.vp.elements, w = e[3] * x + e[7] * y + e[11] * z + e[15]; if (w <= 0) return false;
     const px = Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) / w, py = Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) / w;
     return px < 1 + (2 * r) / this.viewW && py < 1 + (2.4 * r) / this.viewH;
   }
@@ -291,7 +295,8 @@ export class World {
     const WORLD = this.cfg.world, lx = Math.max(0, WORLD.maxX + 0.9 - this.viewW / 2), k = this.fresh ? 1 : 1 - Math.exp(-dt * 6);
     const lo = Math.min(-3, WORLD.minZ + this.reach * 0.66), hi = Math.max(-3, WORLD.maxZ - this.reach * 0.55 + (this.spec.south?.(V, me) || 0));
     let gx = soft(me ? me.x : this.cfg.spawn.x, Math.min(0, WORLD.minX - 0.9 + this.viewW / 2), lx, 0.7), gz = soft(me ? me.z : -2, lo, hi, 1.4);
-    const gaze = this.life && !this.closeUp ? this.life.gaze?.(dt) : 0; if (gaze) { gx += (clamp(gx, -lx, Math.min(lx, 1.5)) - gx) * gaze; gz += (lo - gz) * gaze; }
+    const gaze = this.life && !this.closeUp ? this.life.gaze?.(dt, V) : 0;
+    if (gaze) { const target = this.life.gazeTarget; gx += ((target?.x ?? clamp(gx, -lx, Math.min(lx, 1.5))) - gx) * gaze; gz += ((target?.z ?? lo) - gz) * gaze; }
     this.at.x += (gx - this.at.x) * k; this.at.z += (gz - this.at.z) * k;
     const cam = this.camera, c0 = this.near, c1 = (this.near = this.closeUp && me ? (this.fresh ? 1 : Math.min(1, c0 + dt / 0.45)) : this.fresh ? 0 : Math.max(0, c0 - dt / 0.35)), n = c1 * c1 * (3 - 2 * c1);
     let pitch = PITCH, dist = this.dist, x = this.at.x, y = 0.5, z = this.at.z;
@@ -319,6 +324,7 @@ export class World {
     const B = this.batches, p = this.places[id];
     if (open && !p.open) p.age = this.fresh ? 9 : 0; p.open = open; p.age += dt; p.hit += dt; if (!open) return;
     if (s.type === 'vendor') { this.drawVendor(V, id, s, dt); return; }
+    if (s.type === 'feast') { this.life.feast.table(s, p, dt); return; }
     if (s.type === 'truck') { this.life?.truck(V, id, s, p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, dt); return; }
     const see = this.sees(s.x, s.z, 2.6) && !this.inTheWay(s.x, s.z), model = this.models[id], grow = p.age < 1 ? 1 - Math.exp(-p.age * 6) * Math.cos(p.age * 13) : 1, hit = p.hit > 0 && p.hit < 0.5 ? Math.sin(p.hit * 20) * Math.exp(-p.hit * 8) * 0.1 : 0;
     const sx = grow * (1 - hit * 0.6), batch = B[model], canopy = SOURCE[model]?.canopy;
@@ -336,7 +342,7 @@ export class World {
       const src = own(V.sources, id), slots = this.spec.slots[model], q = this.focus, style = SOURCE[model], leaves = style?.leaves;
       // Lift foliage where it would cover the local capybara; the trunks and goods stay put.
       const lift = leaves && q ? leaves[4] * clamp(leaves[0] - Math.abs(q.x - s.x), 0, 1) * clamp(leaves[1] - Math.abs(s.z - q.z - leaves[2]) * leaves[3], 0, 1) : 0;
-      p.phase += dt * 3.2; if (batch.a) batch.anim(p.phase, 1, 0, 0, 0, lift); if (!src || !slots) return;
+      p.phase += dt * 3.2; if (batch.a) batch.anim(p.phase, 1, 0, 0, 0, lift); this.life?.source?.(model, s, grow); if (!src || !slots) return;
       for (let i = 0; i < slots.length && i <= src.n; i++) {
         const ripe = i < src.n, k = ripe ? 1 : clamp(src.p || 0, 0, 1) * 0.75; if (k < 0.2) continue; const at = slots[i], x = at[0], y = at[1], z = at[2];
         const liftY = (style?.liftY || 0) * (1 - k) + (style?.bob ? Math.sin(this.time * 1.6 + i * 2) * 0.012 : 0);
@@ -487,9 +493,10 @@ export class World {
   }
   moveGuest(q, dt) {
     const top = this.cfg.guests.includes(q.kind) && own(this.spec.tops, q.kind); if (!top) return null; const pool = own(this.cfg.stations, q.pool), a = this.actor(this.guests, q.id, q, top, dt); if (!a) return null;
-    const inside = pool && pool.type === 'pool' && Math.abs(q.x - pool.x) < pool.solid.w / 2 - 0.25 && Math.abs(q.z - pool.z) < pool.solid.d / 2 - 0.25;
+    const seat = this.spec.seating?.[pool?.model];
+    const inside = pool && (pool.type === 'pool' || seat?.seats?.[q.seat]) && Math.abs(q.x - pool.x) < pool.solid.w / 2 - 0.25 && Math.abs(q.z - pool.z) < pool.solid.d / 2 - 0.25;
     // `wet` is how far a guest has settled in: in the water, or on a chair or stool.
-    if (inside) { a.seat = this.spec.seating?.[pool.model]; a.chair = !!a.seat; }
+    if (inside) { a.seat = seat; a.chair = !!a.seat; }
     if (a.wet < 0) a.wet = inside && a.age > 8 ? 1 : 0; const was = a.wet; a.wet = clamp(a.wet + (inside ? dt : -dt) / 0.34, 0, 1);
     if (was < 0.8 && a.wet >= 0.8 && inside) { this.particles.burst(a.chair ? 'pop' : 'splash', a.x, 0.35, a.z); a.hit = 0; }
     const walking = (q.st === 'walk' || q.st === 'leave') && a.wet < 0.5; a.walk += ((walking && Math.hypot(a.vx, a.vz) > 0.25 ? 1 : 0) - a.walk) * (1 - Math.exp(-dt * 10));
@@ -498,9 +505,9 @@ export class World {
   drawGuest(q, a, dt) {
     if (!this.sees(a.x, a.z, 1.2) || this.inTheWay(a.x, a.z)) return;
     const batch = this.batches[q.kind], top = a.top, w = a.wet, chair = a.chair, wet = this.spec.wet || SPRING_WET;
-    const hop = w > 0 && w < 1 ? Math.sin(w * Math.PI) * (a.seat?.hop ?? wet.hop) : 0, joy = q.st === 'happy' ? 1 : 0;
+    const cheer = this.life?.feast?.guestHop(q, a) || 0, hop = w > 0 && w < 1 ? Math.sin(w * Math.PI) * (a.seat?.hop ?? wet.hop) : 0, joy = q.st === 'happy' || cheer > 0 ? 1 : 0;
     const s = this.spring(a), hit = a.hit < 0.6 ? Math.sin(a.hit * 20) * Math.exp(-a.hit * 7) * 0.14 : 0, step = Math.sin(a.phase), bob = chair ? 0 : Math.sin(this.time * 1.5 + a.seed * 12) * 0.022 * w;
-    const y = (a.y = (chair ? a.seat.y * w : wet.y * w * w) + hop + bob + Math.abs(step) * 0.07 * a.walk), sit = chair && w > 0.5;
+    const y = (a.y = (chair ? a.seat.y * w : wet.y * w * w) + hop + bob + cheer + Math.abs(step) * 0.07 * a.walk), sit = chair && w > 0.5;
     batch.push(a.x, y, a.z, a.ry, sit ? -0.22 * w : 0.05 * a.walk, step * 0.09 * a.walk + (joy ? Math.sin(this.time * 5 + a.seed * 9) * 0.07 : 0), s * (1 - hit * 0.5), s * (1 + hit), s * (1 - hit * 0.5));
     const blink = Math.max(0, Math.sin(this.time * 1.2 + a.seed * 40) * 30 - 29.2) * 0.62;
     batch.anim(sit ? 0 : a.phase, sit ? -w : a.walk, hop > 0 ? 0.8 : sit ? 0.12 : 0, sit ? 0.12 : -0.3 * w - 0.06, joy || Math.min(0.5, blink), Math.sin(this.time * 0.6 + a.seed * 20) * 0.22 * (1 - a.walk));
@@ -515,7 +522,8 @@ export class World {
   // What a guest is waiting for: the item, how many are left, and the mood as a ring that slowly empties.
   // Under a beach chair's guest it hangs the other way up: behind the chairs are the parasol, its mark and who pushes.
   bubble(a, want, m, top, y, low, x = a.x, atZ = a.z, size = low ? 1.14 : 1.24, single = false) {
-    if (!Object.hasOwn(this.goods, want.item)) return; const icon = this.atlas.at[want.item], left = whole(want.qty - (want.got || 0)); if (!left) return;
+    if (!Object.hasOwn(this.goods, want.item) && !(this.place === 'autumn' && want.item === 'pizzaGigante')) return; const icon = this.atlas.at[want.item], left = whole(num(want.qty, single ? 1 : 0) - (want.got || 0)); if (!left) return;
+    if (!icon) return;
     const o = this.overlay, at = this.atlas.at, by = low ? y + 0.55 : y + top + 0.3, z = low ? atZ + 0.4 : atZ, k = m < 0.5 ? m * 2 : m * 2 - 1, c0 = RING[m < 0.5 ? 0 : 1], c1 = RING[m < 0.5 ? 1 : 2]; for (let i = 0; i < 3; i++) mood[i] = c0[i] + (c1[i] - c0[i]) * k;
     const s = size * (a.hit < 0.4 ? 1 + Math.sin(a.hit * 8) * 0.16 : 1), up = 0.72 * s * 0.905 * (low ? -1 : 1), tag = low ? up - 0.32 * s : 0.33 * s;
     o.push(at.bubble, x, by, z, 0, (low ? -0.5 : 0.5) * s * (152 / 132), s, s * (152 / 132), null, 1, 0, low ? Math.PI : 0); o.push(at.ring, x, by, z, 0, up, s * 0.822, s * 0.822, mood, 1, 1.04 + m * 0.96);
@@ -544,6 +552,7 @@ export class World {
     if (a) { a.hide = Math.max(0, a.hide - (f.kind === 'pick' ? 1 : 0)); a.hit = 0; }
     if (f.kind === 'serve' && a) this.particles.burst('heart', a.x, a.y + a.top + 0.2, a.z);
     else if (f.kind === 'coin') this.particles.burst('coin', a ? a.x : f.x, a ? a.y + 1 : f.y, a ? a.z : f.z, 2);
+    else if (f.kind === 'festa') this.particles.burst('flour', a.x, a.y + a.hand, a.z, 2);
     else if (f.kind === 'put') this.particles.burst('pop', f.x, f.y, f.z, 2);
   }
   // Called just before render(V) of the same V, so everybody in V counts, also those not drawn yet.
@@ -572,6 +581,7 @@ export class World {
         who.hide++; F.add(ev.item, fx, fy, fz, who, 0, 0, 0, { dur: 0.3, arc: 0.7, kind: 'pick' }); break;
       }
       case 'put': {
+        if (this.life?.feast?.put(ev, V, who)) break;
         const s = own(this.cfg.stations, ev.to); if (!who || !Object.hasOwn(this.goods, ev.item)) break; let tx = x, ty = 0.7, tz = z;
         if (s && this.life?.kitchenSlot?.(V, ev.to, s, true, slot, ev.item)) { tx = slot[0]; ty = slot[1]; tz = slot[2]; }
         else if (s && s.type === 'machine') { (this.spec.machineIn || inSlot)(Math.max(0, ((V.machines?.[ev.to]?.in || 1) - 1) % 12), slot, this.models[ev.to]); tx = s.x + slot[0]; ty = slot[1]; tz = s.z + slot[2]; }
@@ -583,6 +593,7 @@ export class World {
       }
       case 'serve': { if (!Object.hasOwn(this.goods, ev.item)) break; const q = find(V.guests || NOTHING, ev.guest); if (this.life?.serve?.(ev.item, q, who, x, z)) break; const top = q && own(this.spec.tops, q.kind), g = top ? this.actor(this.guests, q.id, q, top, 0) : null; F.add(ev.item, who ? who.x : x, who ? who.y + who.hand : 1.4, who ? who.z : z, g || null, x, 1, z, { dur: 0.4, arc: 1, kind: 'serve' }); break; }
       case 'pay': {
+        if (ev.pool === 'festa' && this.life?.feast) { this.life.feast.coins(V, ev.amount); break; }
         const s = own(this.cfg.stations, ev.pool); if (!s || !s.pile) break; const n = clamp(Math.ceil(num(ev.amount, 1) / 6), 2, 6);
         for (let i = 0; i < n; i++) F.add('coin', s.group ? s.x : x, s.group ? 1.05 : 0.8, s.group ? s.z + 0.38 : z, null, s.pile.x, 0.3, s.pile.z, { dur: 0.5, arc: 1.5, delay: i * 0.06, kind: i ? '' : 'coin' }); if (ev.tip > 0) P.burst('spark', x, 1.1, z, 4); this.piles[ev.pool].hit = -0.45; break;
       }
@@ -598,9 +609,10 @@ export class World {
       }
       case 'upgrade': for (const id in V.players) { const a = this.players.get(id); if (a) { P.burst('spark', a.x, 0.6, a.z, 10, 1.2); a.hit = 0; } } break;
       case 'emote': if (who) { who.hit = 0; if (ev.k === 'heart') P.burst('heart', who.x, 1.7, who.z, 4); } break;
+      case 'bell': case 'feast': this.life?.feast?.event(ev, V); break;
       case 'honk': this.life?.honk?.(); break;
       // at the beach the fireworks are the show: only a little confetti there
-      case 'done': if (this.life?.celebrate()) break; this.party = this.life ? 1.2 : 6; for (let i = 0; i < 5; i++) P.burst('confetti', this.at.x + (i - 2) * 1.8, 0.5, this.at.z + (i % 2) * 3 - 1, this.life ? 9 : 30, 1.5, i * 0.12); break;
+      case 'done': if (this.life?.celebrate(V, ev)) break; this.party = this.life ? 1.2 : 6; for (let i = 0; i < 5; i++) P.burst('confetti', this.at.x + (i - 2) * 1.8, 0.5, this.at.z + (i % 2) * 3 - 1, this.life ? 9 : 30, 1.5, i * 0.12); break;
       case 'arrive': if (ev.place === this.place) P.burst('spark', x, 0.5, z, 12, 1.8); break;
       case 'trip': case 'stay': break; // the trip countdown and cancellation are HUD, not scenery
       case 'join': case 'leave': P.burst('puff', x, 0.4, z, 8, 1.5); if (ev.e === 'join') P.burst('spark', x, 0.9, z, 8, 1.4); break;

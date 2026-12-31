@@ -121,6 +121,35 @@ export class Atlas {
         box(g, 9, 8, 238, 58, 13, '#fff4db', 3, '#d89b58');
         for (const x of [13, 243]) for (const y of [12, 61]) oval(g, x, y, 3, 3, '#e6b96d', 0);
       });
+      this.icon('goCartLeft', (g) => { g.translate(128, 0); g.scale(-1, 1); AUTUMN_PAINT.goCart(g, TOOLS); });
+      const sign = (id, w, h, wide) => this.paint(id, w, h, (g) => {
+        box(g, 3, 3, w - 6, h - 6, 15, '#8b5434', 4);
+        box(g, 8, 8, w - 16, h - 16, 12, '#fff4db', 3, '#d89b58');
+        box(g, 10, 10, wide - 10, h - 20, 9, '#f8dfaa', 0);
+        g.fillStyle = '#d59a68'; g.fillRect(wide, 13, 2, h - 26);
+      });
+      sign('feastBoard', 256, 80, 75); sign('feastBoardTall', 224, 112, 64);
+      sign('benchBoardTall', 168, 96, 57);
+      this.icon('cartRing', (g) => {
+        g.lineWidth = 4; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.setLineDash([7, 7]);
+        g.beginPath(); g.arc(64, 64, 61.7, 0, TAU); g.stroke(); g.setLineDash([]);
+        g.fillStyle = 'rgba(255,255,255,.1)'; g.fill();
+        for (let i = 0; i < 8; i++) {
+          g.save(); g.translate(64, 64); g.rotate(i * TAU / 8); g.translate(0, -51);
+          oval(g, 0, 1, 4.9, 3.4, '#fff', 0); for (const x of [-4, 0, 4]) oval(g, x, -4, 1.7, 1.7, '#fff', 0);
+          g.restore();
+        }
+      });
+      this.paint('firefly', 36, 36, (g) => {
+        const q = g.createRadialGradient(18, 18, 0, 18, 18, 18);
+        q.addColorStop(0, '#fff'); q.addColorStop(0.22, 'rgba(255,255,255,.92)'); q.addColorStop(0.43, 'rgba(255,255,255,.23)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = q; g.fillRect(0, 0, 36, 36);
+      });
+      this.paint('heartSmoke', 64, 64, (g) => {
+        const q = g.createRadialGradient(31, 26, 9, 32, 32, 34);
+        q.addColorStop(0, 'rgba(255,255,255,.81)'); q.addColorStop(1, 'rgba(255,255,255,.12)');
+        heart(g, 32, 33, 27); g.fillStyle = q; g.fill();
+      });
       this.icon('hearth', (g) => {
         const grad = g.createLinearGradient(0, 18, 0, 123); grad.addColorStop(0, '#ffa439'); grad.addColorStop(0.59, '#ff8722'); grad.addColorStop(1, '#c14024');
         g.beginPath(); g.moveTo(11, 110); g.quadraticCurveTo(5, 84, 29, 65); g.quadraticCurveTo(42, 85, 53, 45); g.quadraticCurveTo(60, 31, 57, 13);
