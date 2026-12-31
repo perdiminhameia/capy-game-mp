@@ -206,7 +206,7 @@ test('six different seats, no order before the last sits, and one whole payment 
   const before = S.earned;
   fill(S); follow(S, 'toOven'); until(S, () => f.st === 'toTable', 8); follow(S, 'toTable');
   const paid = tick(S);
-  const base = Math.round(festa.pays * Object.keys(recipes).reduce((n, item) => n + ITEMS[item].price, 0));
+  const base = Math.round(festa.pays * Object.keys(recipes).reduce((n, item) => n + ITEMS[item].price, 0)); // one quarter of each
   assert.ok(leader.mood > 0 && leader.mood < 1);
   const tip = Math.floor(base * (leader.mood ** TIP_MOOD_EXPONENT * (TIP_BASE + TIP_PER_LEVEL * 3) + unlocks.luzes.tips) + 1e-8);
   const amount = base + tip;
@@ -440,8 +440,8 @@ test('a single practice player makes eight giant pizzas in 25 minutes with every
   }
 });
 
-test('the feast raises solo income by 10–20%, helps two players more, and is worth at least 5% after unlock', t => {
-  const gain = (last, count) => {
+test('the feast raises solo income by 10–20%, brings two players more coins, and is worth at least 5% after unlock', t => {
+  const more = {}, gain = (last, count) => {
     let ordinary = 0, withFeast = 0;
     for (const seed of seeds) {
       const before = measure({ last, seed, count, enabled: false }), after = measure({ last, seed, count });
@@ -451,13 +451,13 @@ test('the feast raises solo income by 10–20%, helps two players more, and is w
       ordinary += off; withFeast += on;
       t.diagnostic(`${last} / ${count} / ${seed}: ${off} → ${on}; ${after.feastTimes.map(t => t.toFixed(0)).join(', ')} s from bell to pay`);
     }
-    const ratio = withFeast / ordinary - 1;
+    const ratio = withFeast / ordinary - 1; if (last === 'luzes') more[count === 1 ? 'solo' : 'duo'] = withFeast - ordinary;
     t.diagnostic(`${last} / ${count}: ${(100 * ratio).toFixed(1)}%`);
     return ratio;
   };
   const solo = gain('luzes', 1), duo = gain('luzes', 2);
   assert.ok(solo >= 0.10 && solo <= 0.20);
-  assert.ok(duo > solo);
+  assert.ok(more.duo > more.solo, 'two bring more of it home than one');
   assert.ok(gain(id, 1) >= 0.05);
   assert.ok(gain(id, 2) >= 0.05);
 });

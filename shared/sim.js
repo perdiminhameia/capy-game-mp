@@ -628,8 +628,10 @@ function feasts(S, players, dt, rng) {
     } else if (f.st === 'eat') {
       const leader = S.guests.find(g => g.pool === id && g.group === g.id);
       if (leader?.st === 'wait') {
+        // Worth its four quarters: the pizzas there are, over again while there are fewer.
+        const kinds = dishes.filter(dish => Object.hasOwn(recipes, dish.item) && dishOpen(S, dish));
         let value = 0;
-        for (const dish of dishes) if (Object.hasOwn(recipes, dish.item) && dishOpen(S, dish)) value += ITEMS[dish.item].price;
+        for (let i = 0; i < 4; i++) value += ITEMS[kinds[i % kinds.length].item].price;
         reward(S, leader, 'pizzaGigante', Math.round(s.pays * value), rng, true);
       } else if (!leader && !S.guests.some(g => g.pool === id)) {
         f.st = 'away'; f.need = {}; f.has = {}; f.p = 0; f.left = s.pause / PACE;
