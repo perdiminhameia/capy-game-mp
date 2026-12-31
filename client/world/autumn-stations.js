@@ -545,8 +545,8 @@ const ear = (b, x) => b.add(blob(0.118, 0.125, 0.09, small), TOAST, { p: [x, 1.9
 // The capybara's bridge ends in a single broad chisel, not a separate snout button.
 function muzzle() {
   const points = [], faces = [];
-  for (const [z, w, lo, hi, c] of [[0.22, 0.555, 1.41, 1.817, 0.128], [0.66, 0.58, 1.465, 1.728, 0.114],
-    [0.977, 0.552, 1.524, 1.723, 0.070], [1.075, 0.494, 1.564, 1.665, 0.038]]) {
+  for (const [z, w, lo, hi, c] of [[0.22, 0.547, 1.41, 1.817, 0.128], [0.66, 0.538, 1.437, 1.748, 0.10],
+    [0.958, 0.511, 1.474, 1.746, 0.068], [1.075, 0.465, 1.521, 1.719, 0.051]]) {
     points.push([-w + c, lo, z], [w - c, lo, z], [w, lo + c, z], [w, hi - c, z], [w - c, hi, z],
       [-w + c, hi, z], [-w, hi - c, z], [-w, lo + c, z]);
   }
@@ -581,19 +581,42 @@ const fornoDetails = {
   7: (b) => b.add(blob(0.069, 0.073, 0.03, { w: 5, h: 3 }), DARK, { p: [-0.45, 1.947, -0.181], r: [-0.56, -0.25, 0.14] }),
   8: (b) => b.add(blob(0.069, 0.073, 0.03, { w: 5, h: 3 }), DARK, { p: [0.45, 1.947, -0.181], r: [-0.56, 0.25, -0.14] }),
   9: (b) => {
-    // Carved sleepy eyes follow the forward-facing slope of the cheeks.
-    const eye = mesh([[-0.106, 0, 0], [-0.062, 0.043, 0.007], [0.003, 0.052, 0.009], [0.066, 0.028, 0.003], [0.106, -0.022, 0],
-      [0.05, -0.003, 0.014], [-0.003, 0.016, 0.023], [-0.06, 0.011, 0.019]], [0, 7, 1, 1, 7, 6, 1, 6, 2, 2, 6, 3, 3, 6, 5, 3, 5, 4]);
-    b.pair(eye, DARK, { p: [0.496, 1.803, 0.388], r: [-0.80, 0.51, -0.20, 'YXZ'] });
-    b.pair(blob(0.051, 0.036, 0.016, { w: 5, h: 3 }), 0x49302c,
-      { p: [0.49, 1.806, 0.402], r: [-0.80, 0.51, -0.20, 'YXZ'] });
+    // Low, heavy lids above round dark pupils, like the farm's capybara.
+    const eye = mesh([[-0.126, -0.01, 0], [-0.073, 0.044, 0.008], [0.002, 0.05, 0.01], [0.076, 0.031, 0.007], [0.124, -0.029, 0],
+      [0.067, -0.008, 0.027], [0.005, 0.008, 0.032], [-0.07, 0.004, 0.022]], [0, 7, 1, 1, 7, 6, 1, 6, 2, 2, 6, 3, 3, 6, 5, 3, 5, 4]);
+    b.pair(eye, 0x503029, { p: [0.494, 1.814, 0.398], r: [-0.80, 0.51, -0.20, 'YXZ'] });
+    b.pair(blob(0.066, 0.049, 0.025, { w: 4, h: 3 }), 0x382523,
+      { p: [0.496, 1.799, 0.413], r: [-0.80, 0.51, -0.20, 'YXZ'] });
+    b.pair(disc(0.011, 3), 0xe2b99a, { p: [0.495, 1.81, 0.439], r: [-0.80, 0.51, -0.20, 'YXZ'] });
+  },
+  10: (b) => {
+    // Follow the bevel of the muzzle so this stays a stain in the clay, not a pink bead.
+    for (const side of [-1, 1]) {
+      const center = 1.698, near = 0.763;
+      const onCheek = (y, z) => [side * (2.186 + (z - 0.66) * 0.01 - y + 0.0035), y, z];
+      const points = [onCheek(center, near)], faces = [];
+      for (let i = 0; i < 5; i++) {
+        const a = i * TAU / 5, n = (i + 1) % 5;
+        points.push(onCheek(center + 0.037 * Math.sin(a), near + 0.088 * Math.cos(a)));
+        faces.push(0, (side > 0 ? n : i) + 1, (side > 0 ? i : n) + 1);
+      }
+      b.add(mesh(points, faces), (x, y, z) => Math.hypot((y - center) * 2, z - near) < 0.02 ? 0xe49c86 : 0xd29671);
+    }
   },
   11: (b) => ovenDoor(b, false),
   12: (b) => ovenDoor(b, true),
-  13: (b) => b.add(mesh([[-0.432, 1.725, 0.973], [-0.29, 1.727, 0.87], [0.29, 1.727, 0.87], [0.432, 1.725, 0.973],
-    [0.326, 1.666, 1.077], [-0.326, 1.666, 1.077], [-0.33, 1.726, 0.977], [0.33, 1.726, 0.977]], [0, 5, 6, 6, 5, 4, 6, 4, 7, 7, 4, 3, 0, 6, 1, 1, 6, 7, 1, 7, 2, 2, 7, 3]),
-    (x, y) => y > 1.72 ? 0xbc855e : 0xac7855),
-  14: (b) => b.pair(blob(0.056, 0.024, 0.012, { w: 5, h: 3 }), DARK, { p: [0.276, 1.683, 1.055], r: [-0.91, 0, -0.17] }),
+  13: (b) => {
+    // A dark, rounded trapezoid follows the turn from the top to the flat front.
+    // The upper band is long enough to read from the overhead camera.
+    const edge = [[0.159, 1.751, 0.874], [0.220, 1.750, 0.958], [0.194, 1.720, 1.077], [0.151, 1.667, 1.077]];
+    const points = edge.flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]]), faces = [];
+    for (let i = 2; i < points.length; i += 2) faces.push(i - 2, i, i - 1, i, i + 1, i - 1);
+    b.add(mesh(points, faces), (x, y) => y > 1.718 ? 0x855637 : 0x734931);
+    b.add(mesh([[-0.013, 1.667, 1.077], [0.013, 1.667, 1.077], [0.006, 1.581, 1.077], [-0.006, 1.581, 1.077]],
+      [0, 2, 1, 0, 3, 2]), 0x956240);
+  },
+  14: (b) => b.pair(blob(0.046, 0.024, 0.014, { w: 5, h: 3 }), 0x38251e,
+    { p: [0.103, 1.738, 1.034], r: [-1.04, 0, -0.08] }),
   16: (b) => {
     b.add(rbox(0.42, 0.095, 0.40, 0.035), TOAST, { p: [0.033, 2.09, -0.52], r: [0, -0.1, 0] });
     b.add(box(0.248, 0.014, 0.23), COAL, { p: [0.033, 2.139, -0.52], r: [0, -0.1, 0] });
