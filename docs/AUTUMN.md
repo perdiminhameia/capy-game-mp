@@ -109,7 +109,7 @@ Items: `banana` Banana, `calabresa` Calabresa, `cebola` Cebola 0; `cruaBanana`/`
 - `toOven`: everything is there. The cart rolls while somebody who plays is within 2.2 m of it, walking or standing, with anything in the hands: 1.1 m/s times PACE, twice as fast with two or more. Alone it stands still and waits. There is no exact spot.
 - `bake`: at the oven by itself, about 6 s / PACE, then event `made`. The ordinary oven goes on as ever.
 - `toTable`: rolls the same way.
-- `eat`: event `feast {id, amount}`; the coins with a tip by mood go to the table's pile; all six are happy, leave, and it is `away` again.
+- `eat`: event `feast {id, amount}`; the coins with a tip by mood go to the table's pile; all six are happy, leave, and it is `away` again. Worth `pays` times the prices of its four quarters: the pizzas that can be ordered, over again while there are fewer than four.
 It waits for ever, never spoils, holds up nobody: other guests, benches and the oven go on. The helper `burrinho` counts as one who walks beside it, only in `toOven` and `toTable`, and rests after each arrival (Zz). Helpers never bring parts.
 Worth it: for one player alone, doing the giant pizzas brings 10 to 20 % more than leaving them, for two more than that.
 `handsStuck` knows the cart. In saves: `feasts` like benches (state, `has`, `x`); the guests of an order in progress come again after loading. Pictures: the round board on the cart fills quarter by quarter; above it a board
@@ -119,14 +119,13 @@ with every part it needs, how many are missing, ticks; an arrow along the lane w
 `LAYOUTS.autumn` has eleven back gardens and eleven fronts (121 combinations in `shared/autumn-layouts.js`); both entries numbered 0 are as in `shared/autumn.js`. The gate, start, `oven`, `festa`, cart lane, `forno`, compost and helper pads are fixed. New back parts keep solids and coins at z < -4; new front parts at z > 1.5. The original press and smokehouse sit just outside their respective parts but still work with every opposite part. Both halves have tubs and tables. The lights pad moves with the front; other movable pads stay on their stations.
 `tests/autumn-layouts.test.js` checks all combinations: at least 1 m between solids, counters out of reach of each other, free marks, pads and coins, a wide gate approach, no boards hidden by tall things, and every seat, pad and counter reachable. The dough–dairy–tomatoes–bench–oven trip and the late ingredients' distance to a bench are at most 30 % longer than in `0.0`. Each new entry differs from every other entry in its part by more than 3 m at four or more stations.
 `scripts/arrange.mjs` searches for parts with a seed and checks solo practice times. Each part on its own and fifteen mixed combinations must reach `forno` within 12 % of `0.0` for both seeds, 1 and 2.
-New rooms draw both layouts at creation. A room with no autumn layout uses `0.0`; assigning layouts to pre-existing rooms on their first eligible autumn trip is a separate change. The beach's rule for old rooms stays as it is.
+New rooms draw both layouts at creation. Rooms from before draw them when they first arrive at the farm (`LATE_LAYOUTS`, docs/SPEC.md); one that has progress there and no layout stays `0.0`. The beach's rule for old rooms stays as it is.
 
 ### The ending and the hat
 When `forno` is finished: evening comes in 3 s and stays about 20 s, the lanterns and windows shine, the capybara oven's mouth glows and opens, a pizza as large as the long table appears there, all guests cheer, heart-shaped smoke, fireflies, a short happy accordion tune
 (own melody, made with the audio code there is). For the first 8 s the camera looks at the capybara oven, walking brings it back. No fireworks: that is the beach. Afterwards the lanterns stay lit and play goes on.
 Hat `pizza`, "Chapéu de pizza": a little pizza worn tilted, with melting cheese; `prize: true`, `AUTUMN.prize = 'pizza'`; its picture by scripts/shot-art.mjs. The capybara oven's face: a flatter, broader capybara muzzle, so nobody takes it for a pig.
 
-### Goals of the whole farm (practice players, as for the beach)
-Alone about 50 min (46 to 55), two about 30 (at least 25 % sooner); the last wait, for `forno`, about 6 min alone; something new about every two minutes, no wait over 165 s before the last; every new dish raises income by 12 % or more;
+### Goals of the whole farm (practice players; tests/autumn-balance.test.js)
+Alone about 46 min (42 to 51), two at least 25 % sooner (now about 29 min); the last wait, for `forno`, about 6 min alone; something new about every two minutes, no wait over 175 s before the last; every new dish raises income by 12 % or more;
 helpers alone earn less than 45 % of what they and one player earn; saving early costs at most 10 min.
-
