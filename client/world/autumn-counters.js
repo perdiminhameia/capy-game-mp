@@ -55,6 +55,7 @@ function pot() {
   return finish(b, true);
 }
 export const COUNTER_SLOTS = {
+  smokehouse: [[-0.65,0.75,0.65],[0,0.75,0.65],[0.65,0.75,0.65],[-0.65,0.75,0.2],[0,0.75,0.2],[0.65,0.75,0.2]],
   dough: [[-0.65,0.7,0.4],[0,0.7,0.4],[0.65,0.7,0.4],[-0.65,0.7,-0.05],[0,0.7,-0.05],[0.65,0.7,-0.05]],
   dairy: [[-0.8,0.75,0.55],[0,0.75,0.55],[0.8,0.75,0.55],[-0.8,0.75,0.1],[0,0.75,0.1],[0.8,0.75,0.1]],
   bed: [[-0.7,0.31,0.38],[0,0.31,0.38],[0.7,0.31,0.38],[-0.7,0.31,-0.12],[0,0.31,-0.12],[0.7,0.31,-0.12]],
@@ -169,4 +170,35 @@ function oven() {
   b.add(blob(.12,.13,.025,{w:7,h:4}),LIGHT,{p:[1.06,.14,-.1]});
   return finish(b);
 }
-export const AUTUMN_COUNTERS = { press: [press, true], pot: [pot, true], dough: [dough, false], dairy: [dairy, true], bed: [bed, false], bench: [bench, false], oven: [oven, false] };
+// The shelter and its goods face the customer, towards +z.
+function smokehouse() {
+  const b = new Builder();
+  block(b,1.9,.55,1.7,0,.275,0,0x995943);
+  block(b,1.8,1.08,.82,0,1.09,-.45,W);
+  // The gabled roof is carried only over the rear half.
+  for (const k of [-1,1]) b.add(box(1.02,.1,.88),0x684637,{p:[k*.47,1.85,-.43],r:[0,0,-k*.43]});
+  for (const x of [-.85,.85]) block(b,.1,1.15,.1,x,1.23,.05,DARK);
+  block(b,1.9,.08,.68,0,.71,.49,LIGHT);
+  b.details();
+  for (const k of [-1,1]) for (const t of [.24,.5,.76]) b.add(box(.018,.016,.84),0x9a6b50,{p:[k*t,2.08-t*.46,-.43],r:[0,0,-k*.43]});
+  for (const k of [-1,1]) for (const z of [-.68,-.28]) b.add(box(.95,.018,.018),0x9a6b50,{p:[k*.47,1.91,z],r:[0,0,-k*.43]});
+  for (const x of [-.68,-.34,0,.34,.68]) block(b,.018,1.02,.018,x,1.09,-.027,DARK);
+  for (const y of [.14,.32,.49]) for(const x of [-.68,-.23,.23,.68]) block(b,.36,.014,.015,x,y,.85,0xc58467);
+  for (const x of [-.31,.31]) block(b,.08,.39,.025,x,.28,.86,0xe0a17a);
+  block(b,.7,.07,.025,0,.49,.86,0xe0a17a);
+  block(b,.52,.32,.02,0,.28,.85,0x30231f);
+  block(b,.36,.13,.025,0,.22,.86,0xf07c2e);
+  block(b,.18,.08,.03,0,.23,.87,0xffc04c);
+  // Crooked chimney stays inside the roof's footprint.
+  b.add(box(.18,.4,.18),0x704538,{p:[-.63,2.05,-.57],r:[0,0,-.14]});
+  block(b,.25,.06,.25,-.66,2.24,-.57,0x4d3932);
+  block(b,1.58,.045,.045,0,1.66,.04,DARK);
+  const rig = { b:B.sway, v:[0,1.64,.04] };
+  for (const x of [-.57,-.25,.07,.39]) {
+    b.add(torus(.105,.035,8,3),0x88372f,{p:[x,1.47,.08],s:[.78,1.65,1],...rig});
+    b.add(cyl(.012,.012,.08,4),CREAM,{p:[x,1.61,.08],...rig});
+  }
+  for (const x of [.59,.68,.77]) b.add(blob(.045,.13,.035,{w:5,h:3}),0x669450,{p:[x,1.47,.08],r:[0,0,(x-.68)*2],...rig});
+  return finish(b,true);
+}
+export const AUTUMN_COUNTERS = { smokehouse: [smokehouse, true], press: [press, true], pot: [pot, true], dough: [dough, false], dairy: [dairy, true], bed: [bed, false], bench: [bench, false], oven: [oven, false] };

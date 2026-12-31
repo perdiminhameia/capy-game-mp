@@ -13,6 +13,7 @@ export const CLOTHES = {
   crown:     { slot: 'hat',   name: 'Coroa do Rei Capi',  price: 3000 },
   beach:     { slot: 'hat',   name: 'Chapéu de praia',    prize: true },
   sandcastle: { slot: 'hat',  name: 'Castelinho de areia', prize: true },
+  pizza:     { slot: 'hat',   name: 'Chapéu de pizza',     prize: true },
   striped:   { slot: 'shirt', name: 'Camiseta listrada',  price: 0 },
   hawaii:    { slot: 'shirt', name: 'Camisa havaiana',    price: 150 },
   kimono:    { slot: 'shirt', name: 'Quimono florido',    price: 400 },

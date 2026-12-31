@@ -101,6 +101,20 @@ const make = {
     b.add(blob(0.034, 0.018, 0.02, T), 0xff9f9a, H({ p: [-0.09, 1.33, 0.272] }));
   },
 
+  // A whole pizza, tilted over one ear; all parts follow the head.
+  pizza(b) {
+    b.group([.08,1.42,0],[.1,0,.26],1,g => {
+      g.add(cyl(.35,.33,.065,14),0xc67b35,H());
+      g.add(torus(.32,.045,14,4),0xe5a94e,H({p:[0,.04,0],r:[FLAT,0,0]}));
+      g.add(cyl(.29,.29,.02,14),0xffdb75,H({p:[0,.07,0]}));
+      for (const [x,z] of [[-.14,-.12],[.13,-.12],[-.12,.12],[.13,.13]]) g.add(cyl(.065,.065,.015,8),0xa73b30,H({p:[x,.088,z]}));
+      for (const [x,z] of [[-.14,-.12],[.13,-.12],[-.12,.12],[.13,.13]]) g.add(disc(.018,4),0xdb7960,H({p:[x,.097,z],r:[-FLAT,0,0]}));
+      for (const [x,z,r] of [[-.08,.02,.5],[.05,-.02,-.7]]) g.add(blob(.05,.014,.085,S6),0x4e9d4a,H({p:[x,.1,z],r:[0,r,0]}));
+      g.add(torus(.026,.009,8,3),0x393329,H({p:[.04,.105,.08],r:[FLAT,0,0]}));
+      for (const [x,h] of [[-.2,.1],[0,.19],[.2,.14]]) g.add(blob(.05,h,.025,S6),0xffdb75,H({p:[x,-h*.30,.31]}));
+    });
+  },
+
   striped(b) {
     shirt(b, 0xfffaf0); sleeves(b, 0x3d7fc4);
     for (const [y, r] of [[0.4, 0.44], [0.535, 0.437], [0.67, 0.398]]) ring(b, y, r, 0.038, 0x3d7fc4, 0.985);
@@ -166,6 +180,6 @@ const make = {
 };
 export const clothesGeometry = (id) => { const b = new Builder(); make[id](b); return b.build({ rig: true }); };
 // Where a tray rests on each hat, or on the bare head.
-export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58, sandcastle: 1.81 };
+export const HAT_TOP = { orange: 1.6, towel: 1.49, cap: 1.52, frog: 1.62, pineapple: 1.98, ducks: 2.2, crown: 1.66, beach: 1.58, sandcastle: 1.81, pizza: 1.6 };
 export const BARE_TOP = 1.44;
 export const DUCKS = { n: 3, y: 1.32, step: 0.285, size: 1 };

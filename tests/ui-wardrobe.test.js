@@ -46,6 +46,10 @@ test('shells come in, a hat is tried on, bought and worn; others hear only of wh
   await c.page.locator('[data-id=beach]').click();
   assert.equal(await c.page.locator('#closetAction').textContent(), 'Terminem a Primavera para ganhar');
   assert.equal(await c.page.locator('#closetAction').isDisabled(), true);
+  await c.page.locator('[data-id=pizza]').click();
+  assert.equal(await c.page.locator('#closetAction').textContent(), 'Terminem o Outono para ganhar');
+  assert.ok((await c.page.locator('[data-id=pizza]').textContent()).includes('Prêmio'));
+  await c.page.screenshot({ path: 'tests/out/pizza-wardrobe.png' });
   await c.page.locator('[data-id=cap]').click();
   assert.equal(await c.page.locator('#closetAction').textContent(), 'Comprar por 150');
   await wait(200);
