@@ -29,7 +29,7 @@ try {
   await page.goto(url);
   await page.evaluate(paint);
   await mkdir(out, { recursive: true });
-  for (const [id, suffix] of [['estacoes', ''], ['etapas', '-forno']]) {
+  for (const [id, suffix] of [['estacoes', ''], ['etapas', '-forno'], ['festa', '-festa'], ['pizza', '-pizza'], ['luzes', '-luzes'], ['rosto', '-rosto']]) {
     const file = `${out}autumn-stations${suffix}${engine === 'webkit' ? '' : '-' + engine}.png`;
     await page.locator(`#${id}`).screenshot({ path: file, timeout: 30000 });
     console.log(file);
@@ -41,16 +41,22 @@ async function paint() {
   const THREE = await import('three');
   const { Batch, Builder, blob, cyl, clearKit } = await import('/world/kit.js');
   const { makeLook, waterMaterial } = await import('/world/shading.js');
-  const { guest } = await import('/world/animals.js');
-  const { AUTUMN_MODELS, AUTUMN_SLOTS, TUB_SEATS, TABLE_SEATS, TABLE_SEAT_Y, TABLE_PIZZA, WATER_Y, tubGeometry, forno } = await import('/world/autumn-stations.js');
+  const { guest, capybara } = await import('/world/animals.js');
+  const { AUTUMN_CREATURES } = await import('/world/autumn-creatures.js');
+  const { AUTUMN_GOODS } = await import('/world/autumn-goods.js');
+  const { Autumn, AUTUMN_LIGHT } = await import('/world/autumn.js');
+  const { AUTUMN } = await import('/shared/autumn.js');
+  const { AUTUMN_MODELS, AUTUMN_SLOTS, TUB_SEATS, TABLE_SEATS, TABLE_SEAT_Y, TABLE_PIZZA, WATER_Y, tubGeometry, forno,
+    FEAST_SEATS, FEAST_SEAT_Y, FEAST_PIZZA, CART_TOP, CART_WHEELS, giantPizza, lanternStrings } = await import('/world/autumn-stations.js');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setClearColor(0, 0); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), look = makeLook();
-  const sun = new THREE.DirectionalLight(0xffe3b9, 2.45);
-  sun.position.set(-0.8, 0.53, 0.32).normalize().multiplyScalar(32); sun.castShadow = true;
+  const sun = new THREE.DirectionalLight(AUTUMN_LIGHT.sunColor, AUTUMN_LIGHT.sunIntensity);
+  sun.position.set(-0.42, 0.82, 0.4).normalize().lerp(new THREE.Vector3(-0.8, 0.43, 0.32).normalize(), AUTUMN_LIGHT.low)
+    .normalize().multiplyScalar(32); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 16, bottom: -16, near: 1, far: 70 });
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 2.2;
-  scene.add(new THREE.HemisphereLight(0xfdf3e8, 0xb2a789, 2.05), sun);
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 2.2 + 2.6 * AUTUMN_LIGHT.low;
+  scene.add(new THREE.HemisphereLight(AUTUMN_LIGHT.skyColor, AUTUMN_LIGHT.grounds, AUTUMN_LIGHT.skyIntensity), sun);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.ShadowMaterial({ opacity: 0.19, color: 0x745533 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.009; ground.receiveShadow = true; scene.add(ground);
   const PITCH = 52 * Math.PI / 180, FOV = 36, DIST = (9.6 * 844 / 390) / 2 / Math.tan(FOV * Math.PI / 360);
@@ -71,13 +77,15 @@ async function paint() {
     pizza.add(cyl(0.043, 0.043, 0.012, 6), 0xbe4f35, { p: [x, 0.07, z] });
   const props = { vine: new Batch(scene, grapes.build(), look, 5, { cast: false }),
     araucaria: new Batch(scene, cone.build(), look, 5, { cast: false }), table: new Batch(scene, pizza.build(), look, 1, { cast: false }) };
+  props.bananaTree = new Batch(scene, AUTUMN_GOODS.banana(), look, 6, { cast: false });
   look.time.value = 1.1;
 
   const section = (id) => { const s = document.createElement('section'); s.id = id; document.body.append(s); return s; };
-  const cell = (row, width, height, zoom, yaw = 0, label = '', rise = 0) => {
+  const cell = (row, width, height, zoom, yaw = 0, label = '', rise = 0, target = [0, zoom === 1 ? 0.5 : 1.05, 0]) => {
+    camera.far = DIST / zoom + 70;
     camera.setViewOffset(390, 844, (390 - width) / 2, (844 - height) / 2 - rise, width, height);
-    const d = DIST / zoom, at = zoom === 1 ? 0.5 : 1.05;
-    camera.position.set(0, at + Math.sin(PITCH) * d, Math.cos(PITCH) * d); camera.lookAt(0, at, 0);
+    const d = DIST / zoom, [x, y, z] = target;
+    camera.position.set(x, y + Math.sin(PITCH) * d, z + Math.cos(PITCH) * d); camera.lookAt(...target);
     scene.rotation.y = yaw;
     // The water shader reads its instance transform directly, not the parent scene's turn.
     if (water.visible) {
@@ -89,11 +97,13 @@ async function paint() {
     g.drawImage(renderer.domElement, 0, 0, width, height);
     if (!label) { row.append(canvas); return; }
     const frame = document.createElement('figure'), title = document.createElement('figcaption');
-    title.textContent = label; frame.append(canvas, title); row.append(frame);
+    title.textContent = label; frame.style.width = `${width}px`; frame.append(canvas, title); row.append(frame);
   };
-  const place = (geometry, rig) => {
-    const b = new Batch(scene, geometry, look, 1, { rig });
-    b.begin(); b.push(0, 0, 0); b.end();
+  const place = (geometry, rig, p = [0, 0, 0], scale = 1, cast = true, angle = 0, color) => {
+    const b = new Batch(scene, geometry, look, 1, { rig, cast });
+    b.begin(); b.push(...p, angle, 0, 0, scale);
+    if (color) b.color(new THREE.Color(color));
+    b.end();
     return () => { scene.remove(b.mesh); b.mesh.dispose(); geometry.dispose(); };
   };
   const fill = (id, show) => {
@@ -115,13 +125,13 @@ async function paint() {
   };
   const stations = section('estacoes'), header = document.createElement('header'); stations.append(header);
   for (const label of ['Jogo · 52°', 'Em uso · 52°', 'De perto · 52°']) { const p = document.createElement('span'); p.textContent = label; header.append(p); }
-  for (const [id, label] of [['vine', 'Parreira'], ['araucaria', 'Araucária'], ['tub', 'Banho de barril'], ['table', 'Mesa da fazenda'], ['forno', 'Forno de capivara']]) {
+  for (const [id, label] of [['vine', 'Parreira'], ['araucaria', 'Araucária'], ['tub', 'Banho de barril'], ['table', 'Mesa da fazenda'], ['bananaTree', 'Bananeira'], ['forno', 'Forno de capivara']]) {
     const row = document.createElement('article'); stations.append(row);
     const [make, rig] = AUTUMN_MODELS[id], remove = place(make(), rig); water.visible = id === 'tub';
-    const pine = id === 'araucaria';
-    cell(row, 200, 192, 1, 0, label, pine ? 62 : 0);
-    fill(id, true); cell(row, 200, 192, 1, 0, '', pine ? 62 : 0);
-    cell(row, 280, 192, pine ? 1.17 : 1.45, -0.25, '', pine ? 58 : 0);
+    const pine = id === 'araucaria', banana = id === 'bananaTree';
+    cell(row, 200, 192, 1, 0, label, pine ? 62 : banana ? 22 : 0);
+    fill(id, true); cell(row, 200, 192, 1, 0, '', pine ? 62 : banana ? 22 : 0);
+    cell(row, 280, 192, pine ? 1.17 : 1.45, -0.25, '', pine ? 58 : banana ? 20 : 0);
     fill(id, false); remove();
   }
   const stages = section('etapas');
@@ -133,5 +143,58 @@ async function paint() {
   const standing = place(forno(0, 21), true), flying = new Batch(scene, forno(21, 22), look, 1, { rig: true });
   flying.begin(); flying.push(0, 0.16, 0); flying.end();
   cell(stages, 132, 116, 1, 0, 'Última peça', 12); standing();
-  clearKit(); renderer.dispose();
+  scene.remove(flying.mesh);
+
+  const full = ['Marguerita', 'Mucarela', 'Calabresa', 'Banana'];
+  const states = [[Array(4).fill(null), false, 'Só a massa'], [[full[0], null, null, full[3]], false, 'Dois sabores'], [full, true, 'Assada']];
+  const article = (s) => { const r = document.createElement('article'); s.append(r); return r; };
+  const feast = section('festa'), feastTable = place(AUTUMN_MODELS.longTable[0](), true);
+  cell(article(feast), 390, 220, 1, 0, 'Mesa da festa', 18);
+  for (const [i, id] of ['sheep', 'owl', 'deer', 'squirrel', 'porcupine', 'guineafowl'].entries()) {
+    const b = new Batch(scene, AUTUMN_CREATURES[id](), look, 1, { rig: true });
+    const [x, z] = FEAST_SEATS[i];
+    b.begin(); b.push(x, FEAST_SEAT_Y, z, 0, -0.22); b.anim(i, -1, 0.12, 0.12); b.end();
+    visitors.push(b);
+  }
+  for (const [quarters, baked, label] of states) {
+    const remove = place(giantPizza(quarters, baked), false, FEAST_PIZZA, 0.62, false);
+    const row = article(feast);
+    cell(row, 322, 205, 1, 0, label, 18);
+    cell(row, 370, 238, 1.34, -0.16, 'De perto', 24);
+    remove();
+  }
+  feastTable(); visitors.forEach((b) => scene.remove(b.mesh));
+
+  const pizzas = section('pizza');
+  for (const [quarters, baked, label] of [...states, [full, false, 'Quatro sabores, antes de assar']]) {
+    const remove = place(giantPizza(quarters, baked), false), r = article(pizzas);
+    cell(r, 145, 122, 1, 0, label);
+    cell(r, 310, 236, 2.85, 0, 'De perto', 0, [0, 0.15, 0]);
+    remove();
+  }
+  const cart = place(AUTUMN_MODELS.cart[0](), true);
+  const wheels = CART_WHEELS.map((p) => place(AUTUMN_MODELS.cartWheel[0](), false, p));
+  for (const withPie of [false, true]) {
+    const r = article(pizzas), remove = withPie ? place(giantPizza(full, true), false, CART_TOP, 0.81, false) : () => {};
+    cell(r, 145, 122, 1, 0, withPie ? 'Carrinho com pizza' : 'Carrinho');
+    cell(r, 280, 200, 2.32, 0.92, 'De perto', 0, [0, 0.39, 0]);
+    remove();
+  }
+  cart(); wheels.forEach((remove) => remove());
+
+  const faces = section('rosto'), face = article(faces);
+  const oven = place(forno(), true, [-1.07, 0, 0]);
+  const capy = place(capybara(), true, [0.7, 0, 0.15], 1, true, 0, 0xd2904e);
+  cell(face, 208, 180, 1, 0, 'O forno e a capivara');
+  cell(face, 390, 252, 2.10, -0.25, 'De perto', 6, [-0.28, 1.0, 0]);
+  cell(article(faces), 390, 241, 2.2, 0.48, 'O focinho e a boca do forno', 0, [-0.4, 0.88, 0]);
+  oven(); capy();
+
+  const lights = section('luzes');
+  new Autumn(scene, look, AUTUMN);
+  const wire = place(lanternStrings(), false, [0, 0, 0], 1, false);
+  cell(article(lights), 370, 460, 0.30, 0, 'Varal de luzinhas · sítio', 16, [0, 1.4, -3.6]);
+  cell(article(lights), 390, 260, 1, 0, 'Trecho no jogo', 28, [6, 1.9, -8]);
+  cell(article(lights), 390, 196, 2.80, 0, 'De perto', 0, [5.0, 3.71, -8]);
+  wire(); clearKit(); renderer.dispose();
 }
