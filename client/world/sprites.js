@@ -106,7 +106,7 @@ export class Atlas {
   constructor(unlocks = PLACES.spring.unlocks, paint = undefined) {
     const beach = paint === 'beach' || paint === true, autumn = paint === 'autumn';
     const c = document.createElement('canvas'); c.width = SIZE; this.g = c.getContext('2d');
-    c.height = this.height = beach || autumn ? 1536 : SIZE;   // the beach's pictures and names fill 1408, and fonts differ between phones
+    c.height = this.height = autumn ? 2048 : beach ? 1536 : SIZE;   // the beach's pictures and names fill 1408, the farm's more than 1536, and fonts differ between phones
     this.at = {}; this.x = this.y = this.row = 0; this.glyphs = {};
     for (const k in PAINT) if (k !== 'ice' && !((beach || autumn) && SPRING_PAINT.has(k))) this.icon(k, PAINT[k]);
     if (beach) {
