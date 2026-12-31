@@ -288,3 +288,14 @@ test('the oven has a broad flat muzzle over its recessed arch', () => {
     assert.ok(p && p.point.z < FORNO_MOUTH[2] - 0.07, 'nothing seals the opening');
   }
 });
+
+test('the capybara nose patch wraps over the muzzle and surrounds the nostrils', () => {
+  const patch = forno(12, 13), nostrils = forno(13, 14), muzzle = forno(5, 6);
+  for (const g of [patch, muzzle, nostrils]) g.computeBoundingBox();
+  const p = patch.boundingBox, m = muzzle.boundingBox, n = nostrils.boundingBox;
+  assert.ok(p.max.x / m.max.x > 0.37 && p.max.x / m.max.x < 0.47, 'a centered nose patch, not a separate snout');
+  assert.ok(p.max.z >= m.max.z && p.min.z < m.max.z - 0.14, 'the patch wraps over the front edge');
+  assert.ok(n.max.x < p.max.x - 0.05 && n.max.y >= p.max.y - 0.035, 'both nostrils are inside the upper nose patch');
+  assert.ok(points(nostrils).every(([x]) => Math.abs(x) > 0.04), 'two close but separated nostrils');
+  assert.ok(nostrils.attributes.color.getX(0) < patch.attributes.color.getX(0), 'nostrils are darker than the patch');
+});
