@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 const hooks = registerHooks({ resolve(id, ctx, next) { const file = id === 'three' ? 'three.min.js' : id.startsWith('three/addons/') ? id.slice(6) : null; return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx); } });
 const [{ AUTUMN_GOODS }, { AUTUMN_PAINT }, { itemGeometry }] = await Promise.all([import('../client/world/autumn-goods.js'), import('../client/world/autumn-paint.js'), import('../client/world/items.js')]).finally(() => hooks.deregister());
 const goods = ['uva','sucoUva','pinhao','pinhaoQuente','massa','mussarela','tomate','banana','calabresa','cebola','cruaMucarela','cruaMarguerita','pizzaMucarela','pizzaMarguerita','cruaBanana','pizzaBanana','cruaCalabresa','pizzaCalabresa'];
-const pads = ['vine','araucaria','tub','table','press','pot','oven','bench','bed','dairy','dough','forno'];
+const pads = ['longTable','cart','pizzaGigante','bananaTree','smokehouse','lights','bell','goCart','vine','araucaria','tub','table','press','pot','oven','bench','bed','dairy','dough','forno'];
 const models = Object.fromEntries(goods.map(id => [id,AUTUMN_GOODS[id]() ]));
 const reference = itemGeometry('juice');
 test('catalogue has every autumn good', () => assert.deepEqual(Object.keys(AUTUMN_GOODS).sort(),goods.toSorted()));

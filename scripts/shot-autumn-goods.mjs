@@ -113,7 +113,7 @@ async function paint() {
   for (const id in AUTUMN_GOODS) put(goods, id, AUTUMN_GOODS[id](), { rig: false });
   clearKit(); renderer.dispose();
 
-  // Every picture of the beach as the atlas paints it (sprites.js): large, and at the 25 px it may get on a phone.
+  // Every picture of the beach as the atlas paints it (sprites.js): large, and at the 24 px it may get on a phone.
   const sheet = document.createElement('section'); sheet.id = 'pictures';
   const pen = (g, fill, line = 6, stroke = '#4b3027') => { if(fill){g.fillStyle=fill;g.fill();} if(line){g.lineWidth=line;g.strokeStyle=stroke;g.stroke();} };
   const oval = (g,x,y,rx,ry,fill,line,rot=0) => {g.beginPath();g.ellipse(x,y,rx,ry,rot,0,Math.PI*2);pen(g,fill,line);};
@@ -122,7 +122,7 @@ async function paint() {
   const face = (g,x,y,s) => {for(const dx of [-19,19]) oval(g,x+dx*s,y,6*s,6*s,'#4b3027',0);};
   for (const [id,paint] of Object.entries(AUTUMN_PAINT)) {
     const figure=document.createElement('figure'), name=document.createElement('figcaption'); name.textContent=id;
-    for (const size of [112,40,25]) {const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');g.fillStyle=size<112?'#fffdf6':'#f8e6cb';g.fillRect(0,0,size,size);g.scale(size/128,size/128);g.lineJoin='round';paint(g,{pen,oval,poly,box,face,INK:'#4b3027'});figure.append(c);}
+    for (const size of [112,40,24]) {const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');g.fillStyle=size<112?'#fffdf6':'#f8e6cb';g.fillRect(0,0,size,size);g.scale(size/128,size/128);g.lineJoin='round';paint(g,{pen,oval,poly,box,face,INK:'#4b3027'});figure.append(c);}
     figure.append(name);sheet.append(figure);
   }
   document.body.append(sheet);
