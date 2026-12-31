@@ -341,3 +341,56 @@ test('helping many farms cannot evict beach history from the safety copy', () =>
   c.kept=copy; await p.evaluate(()=>localStorage.clear()); await p.reload(); await c.join();
   await until(async () => p.evaluate(()=>JSON.parse(localStorage.getItem('closet')||'{}').owned?.includes('sandcastle')), 'restored hat');
 }));
+
+test("cart marker follows all four edges without covering controls", () => using({ welcomeState:autumn }, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+  await p.evaluate(async S => {
+    const { HUD } = await import("/hud.js");
+    window.markerHud = new HUD(()=>{}, {muted:true}); markerHud.setPlace(S,"marker");
+  }, c.state);
+  for (const [width,height] of [[390,844],[320,568],[844,390]]) {
+    await p.setViewportSize({width,height});
+    for (const [edge,x,y] of [["left",-100,height/2],["right",width+100,height/2],["top",width/2,-100],["bottom",width/2,height+100]]) {
+      await p.evaluate(({x,y,S}) => { S.feasts={festa:{st:"order",x:0}}; markerHud.updateCartMarker(S,{screenOf:()=>({x,y,visible:true})}); }, {x,y,S:c.state});
+      const marker=p.locator(".cart-marker").last(); assert.equal(await marker.isVisible(),true);
+      const box=await marker.boundingBox();
+      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=width && box.y+box.height<=height, JSON.stringify(box));
+      for (const control of await p.locator("#game button:visible, #game .wallet:visible").all()) {
+        const b=await control.boundingBox();
+        assert.ok(!b || box.x+box.width<=b.x || b.x+b.width<=box.x || box.y+box.height<=b.y || b.y+b.height<=box.y, `${edge} overlaps ${await control.getAttribute("id")}`);
+      }
+      await picture(p,`marker-${width}x${height}-${edge}`);
+    }
+  }
+  assert.equal(await p.locator(".cart-marker").last().getAttribute("aria-hidden"),"true");
+  assert.equal(await p.locator(".cart-marker").last().locator("svg").count(),1);
+  for (const st of ["away","bake","eat","order"]) {
+    await p.evaluate(({S,st})=>{S.feasts={festa:{st,x:0}};markerHud.updateCartMarker(S,{screenOf:()=>({x:50,y:50,visible:true})});},{S:c.state,st});
+    assert.equal(await p.locator(".cart-marker").last().isVisible(),false);
+  }
+  await p.evaluate(S=>markerHud.updateCartMarker(S,{screenOf:()=>({x:-100,y:0,visible:true})}),c.state);
+  assert.equal(await p.locator(".cart-marker").last().isVisible(),false);
+}));
+
+test("new farm hints wait for news, put the cart first, and are read once", () => using({welcomeState:autumn, viewport:{width:320,height:568}}, async (c,p) => {
+  await p.addInitScript(() => { const later=window.setTimeout; window.setTimeout=(fn,ms,...args)=>later(fn,ms===5000?650:ms===3000?350:ms,...args); });
+  await p.evaluate(()=>{localStorage.setItem("guideDone:autumn","1"); for(const n of ["pot","bench","oven","table","bed","savings"]) localStorage.setItem(`guideNote:autumn:${n}`,"1");});
+  await p.reload(); await c.join(); await until(async()=>!await visible(p,"#arrival"),"arrived");
+  Object.assign(c.state.unlocked,{festa:true,banana:true,calabresa:true,burrinho:true});
+  c.state.feasts={festa:{st:"toOven",x:0,need:{},has:{},p:0,left:0}};
+  c.snap([{e:"bell",id:"festa"}]);
+  await until(async()=>await read(p,"#toast")==="O sino tocou: pizza gigante!","bell toast");
+  const entries=[["cart","Andem ao lado do carrinho!"],["longTable","Quando o sino tocar, levem os ingredientes ao carrinho!"],["bananaTree","Banana com canela! Pegue as bananas no pé"],["smokehouse","Calabresa e cebola fazem uma pizza caprichada"],["burrinho","O burrinho chegou! Ele ajuda a levar o carrinho"]];
+  for (const [key,message] of entries) {
+    await until(async()=>await read(p,"#toast")===message,key,15000);
+    const toast=await p.locator("#toast").boundingBox(), wallet=await p.locator(".wallet").boundingBox();
+    assert.ok(toast.x>=0 && toast.x+toast.width<=320 && toast.y>=wallet.y+wallet.height);
+    for (const b of await p.locator("#game button:visible").all()) {const r=await b.boundingBox(); assert.ok(!r || toast.y+toast.height<=r.y || r.y+r.height<=toast.y || toast.x+toast.width<=r.x || r.x+r.width<=toast.x);}
+    await picture(p,`hint-${key}-320`);
+    await until(()=>p.evaluate(k=>localStorage.getItem(`guideNote:autumn:${k}`)==="1",key),`${key} stored`);
+  }
+  c.snap([{e:"feast",id:"festa",amount:100}]); await until(async()=>await read(p,"#toast")==="Pizza gigante! Todos felizes!","feast toast");
+  await p.reload(); await c.join(); await wait(1000);
+  assert.ok(!entries.some(([,message])=>message===""));
+  assert.ok(!entries.map(([,message])=>message).includes(await read(p,"#toast")),"already read");
+}));

@@ -1,4 +1,5 @@
 const paths = {
+  pizza: '<circle cx="12" cy="12" r="9" fill="#edb164" stroke="#a05b30"/><circle cx="12" cy="12" r="7" fill="#ffe3a0" stroke="none"/><circle cx="9" cy="9" r="1.4" fill="#c74c38" stroke="none"/><circle cx="15" cy="10" r="1.4" fill="#c74c38" stroke="none"/><circle cx="12" cy="15" r="1.4" fill="#c74c38" stroke="none"/>',
   sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c2 2 2 4 0 6m3-9c4 4 4 8 0 12"/>',
   mute: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6m0-6-5 6"/>',
   emote: '<circle cx="12" cy="12" r="9"/><path d="M8 14c2 3 6 3 8 0M8 9h.01M16 9h.01"/>',

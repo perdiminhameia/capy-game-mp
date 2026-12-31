@@ -50,6 +50,12 @@ export class HUD {
     this.farmSeen = localStorage.getItem('farmSeen') === '1';
     this.visitedSummer = localStorage.getItem('visitedSummer') === '1';
     this.names = new Map();
+    this.cartMarker = document.createElement('div');
+    this.cartMarker.className = 'cart-marker';
+    this.cartMarker.setAttribute('aria-hidden', 'true');
+    this.cartMarker.hidden = true;
+    this.cartMarker.innerHTML = `<span class="cart-direction">➜</span>${icon('pizza')}`;
+    $('names').append(this.cartMarker);
     this.upgradeRows = new Map();
     this.roomId = 'first';
     this.notes = [];
@@ -128,6 +134,7 @@ export class HUD {
     this.amount = S.wallet;
     text('wallet', S.wallet.toLocaleString('pt-BR'));
     text('upgradePlace', this.config.name);
+    this.cartMarker.hidden = true;
     for (const node of this.names.values()) node.remove();
     this.names.clear();
     for (const id of ['guide', 'guideArrow', 'toss', 'carry', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
@@ -312,6 +319,7 @@ export class HUD {
     this.updateNotes(S);
     this.updateGuide(S, player, world, moved);
     this.updateNames(S, pid, world);
+    this.updateCartMarker(S, world);
   }
   // Next to the compost basket: a button that hides neither the basket nor anybody beside it: in front of them, or on a
   // sideways phone, where that space is missing, in the free part of the bottom row. Only the tap throws things away.
@@ -426,6 +434,29 @@ export class HUD {
     const arrow = guide ? element : element.firstElementChild;
     arrow.style.transform = `rotate(${angle}deg)`;
     if (guide) element.classList.toggle('on-screen', onScreen);
+  }
+  updateCartMarker(S, world) {
+    const cart = S.feasts?.festa, marker = this.cartMarker;
+    if (this.place !== 'autumn' || !cart || !['order', 'toOven', 'toTable'].includes(cart.st)) { marker.hidden = true; return; }
+    const point = world.screenOf(cart.x, 0, 0);
+    if (point.visible && point.x >= 0 && point.x <= innerWidth && point.y >= 0 && point.y <= innerHeight) { marker.hidden = true; return; }
+    marker.hidden = false;
+    this.positionArrow(marker, point, false);
+    // Leave the controls and any hint legible, even when the cart is beyond a corner.
+    const x = parseFloat(marker.style.left), preferred = Math.max(88, Math.min(innerHeight - 88, parseFloat(marker.style.top)));
+    const obstacles = document.querySelectorAll('#game button, #game .wallet, #guide, #toast');
+    let y = preferred;
+    for (let step = 0; step < Math.ceil(innerHeight / 44); step++) {
+      y = Math.max(22, Math.min(innerHeight - 22, preferred + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 44));
+      let clear = true;
+      for (const obstacle of obstacles) {
+        if (!obstacle.getClientRects().length || (obstacle.id === 'toast' && !obstacle.textContent)) continue;
+        const b = obstacle.getBoundingClientRect();
+        if (x + 21 > b.left && x - 21 < b.right && y + 21 > b.top && y - 21 < b.bottom) { clear = false; break; }
+      }
+      if (clear) break;
+    }
+    marker.style.top = y + 'px';
   }
   updateNames(S, pid, world) {
     const active = new Set();
