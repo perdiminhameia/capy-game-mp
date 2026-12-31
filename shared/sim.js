@@ -1,7 +1,7 @@
 import {
   COLORS, COMPOST_SLACK, EMOTES, ITEMS, PAD_RADIUS, PILE_REACH, PLACES, TRIP_SECONDS, HELPER_BASE_CAPACITY, HELPER_BASE_SPEED, HELPER_CAPACITY_PER_LEVEL,
   HELPER_REST, HELPER_SPEED_PER_LEVEL, MACHINE_RATE_PER_LEVEL, PACE, PLAYING, SHADE, SOIL_RATE_PER_LEVEL, TIP_BASE, TIP_MOOD_EXPONENT, TIP_PER_LEVEL,
-  benchNeeds, isOpen, padLimit, padPieces, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed,
+  benchNeeds, feastNeeds, isOpen, padLimit, padPieces, padVisible, partLimit, pizzaKitchen, placeOf, playerCapacity, playerSpeed,
 } from './config.js';
 import { distanceTo, resolve, walk } from './move.js';
 import { AFTER, JOBS, cleanLook, shellsFor } from './wardrobe.js';
@@ -33,7 +33,7 @@ function sorted(place) {
   // A dish and everything it is made of, one thing after the other.
   const madeOf = item => [item, ...of('machine').filter(([, m]) => m.to === item).flatMap(([, m]) => madeOf(m.from))];
   return { ...place, all, keeps: [...PROGRESS, ...(of('bench').length ? ['benches'] : []), ...(of('oven').length ? ['ovens'] : [])], goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
-    benches: of('bench'), ovens: of('oven'),
+    benches: of('bench'), ovens: of('oven'), feasts: of('feast'), paySpots: of('pool', 'feast'),
     shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks), tips: Object.entries(place.unlocks).filter(([, u]) => u.tips),
     // `scarce`: what a dish that begins on a truck is made of; there is only so much of it.
     dishes: place.menu.map(item => {
@@ -64,9 +64,10 @@ const nItem = (actor, item) => actor.carry.reduce((n, i) => n + (item === i), 0)
 const addCoins = (a, b) => Math.min(MAX_COINS, a + b);
 
 function readyStations(S) {
-  const { goods, vendors, trucks, machines, pools, shades, benches, ovens } = rules(S);
+  const { goods, vendors, trucks, machines, paySpots, shades, benches, ovens, feasts } = rules(S);
   if (benches.length) S.benches ??= {};
   if (ovens.length) S.ovens ??= {};
+  if (feasts.length) S.feasts ??= {};
   for (const [id, s] of goods) if (isOpen(S, id) && !S.sources[id]) S.sources[id] = { n: s.load ?? s.max, p: 0 };
   for (const [id, s] of trucks) if (isOpen(S, id) && !S.movers[id]) S.movers[id] = { x: s.from, z: s.z, ry: Math.sign(s.x - s.from) * Math.PI / 2, moving: true, here: false, _pause: 0 };
   for (const [id] of shades) if (isOpen(S, id) && !S.shades[id]) S.shades[id] = { x: markAt(S, id), mark: markAt(S, id), ok: true };
@@ -74,7 +75,9 @@ function readyStations(S) {
   for (const [id] of machines) if (isOpen(S, id) && !S.machines[id]) S.machines[id] = { in: 0, out: 0, p: 0 };
   for (const [id] of benches) if (isOpen(S, id)) S.benches[id] ??= { for: null, has: [], out: null };
   for (const [id] of ovens) if (isOpen(S, id)) S.ovens[id] ??= { in: [], out: [], p: 0 };
-  for (const [id] of pools) if (isOpen(S, id)) S.piles[id] ??= 0;
+  // A fresh feast starts here. Loading can replace its cart state after stations are ready.
+  for (const [id, s] of feasts) if (isOpen(S, id)) S.feasts[id] ??= { st: 'away', need: {}, has: {}, x: s.cart.start, p: 0, left: 5 };
+  for (const [id] of paySpots) if (isOpen(S, id)) S.piles[id] ??= 0;
 }
 
 // Where the mark is that the parasol of these chairs should stand on; each chairs' own way, as the clock of the place tells.
@@ -196,7 +199,7 @@ const isLater = id => /^[a-z]+$/.test(id) && !Object.hasOwn(PLACES, id);
 function enter(S, id) {
   const { _events, ...place } = load(id, S._kept[id], S.layouts);
   delete S._kept[id];
-  delete S.movers; delete S.shades; delete S.benches; delete S.ovens; // not every place has them
+  delete S.movers; delete S.shades; delete S.benches; delete S.ovens; delete S.feasts; // not every place has them
   Object.assign(S, place);
   S._events.push(..._events);
 }
@@ -564,6 +567,77 @@ function trucks(S, dt) {
   }
 }
 
+const beside = (p, x, z, reach) => (p.x - x) ** 2 + (p.z - z) ** 2 <= (reach + EPS) ** 2;
+
+function ringBell(S, id, s, f, rng) {
+  const { goods, gate, guests: kinds } = rules(S);
+  let kindsOpen = 0;
+  for (const [src, source] of goods) if (source.part && isOpen(S, src) && !f.need[source.item]) {
+    f.need[source.item] = 2;
+    kindsOpen++;
+  }
+  if (kindsOpen < 4) for (const part in f.need) f.need[part] = 3;
+  f.st = 'order'; f.left = 0;
+  const size = s.seats.length, group = `g${S._guestId + 1}`;
+  for (let seat = 0; seat < size; seat++) S.guests.push({ id: `g${++S._guestId}`, kind: kinds[Math.floor(rng() * kinds.length)] || kinds[0],
+    pool: id, seat, group, x: gate.x + (seat - (size - 1) / 2) * 0.7, z: gate.z, ry: Math.PI, st: 'walk', want: null, mood: 1 });
+  event(S, 'bell', s, { id });
+}
+
+function rollCart(S, id, f, cart, players, dt) {
+  const puller = S.helpers.find(h => h.role === 'puller');
+  const pulling = puller && pullerAt(S, puller, id, f.x, cart, dt);
+  let n = pulling ? 1 : 0;
+  for (const p of players) if (plays(S, p) && beside(p, f.x, cart.z, cart.walk)) n++;
+  if (!n) return;
+  const toOven = f.st === 'toOven', stop = toOven ? cart.oven : cart.table;
+  const x = toward(f.x, stop, Math.min(n, 2) * cart.speed * PACE * dt);
+  if (pulling) {
+    puller.ry = Math.sign(stop - f.x) * Math.PI / 2;
+    puller.x += x - f.x; puller.moving = x !== stop;
+  }
+  if (x === stop) {
+    for (const p of players) if (plays(S, p) && beside(p, f.x, cart.z, cart.walk)) job(S, p);
+    if (puller?._target === id) {
+      puller._target = puller._path = null; puller.moving = false;
+      takeBreak(S, puller);
+    }
+    f.st = toOven ? 'bake' : 'eat';
+  }
+  f.x = x;
+}
+
+function feasts(S, players, dt, rng) {
+  const { stations, dishes, recipes } = rules(S);
+  for (const id in S.feasts) {
+    const f = S.feasts[id], s = stations[id], { cart } = s;
+    if (f.st === 'away') {
+      f.x = toward(f.x, cart.start, cart.speed * PACE * 2 * dt);
+      f.left = f.left > dt + EPS ? f.left - dt : 0;
+      if (!f.left && f.x === cart.start) ringBell(S, id, s, f, rng);
+    } else if (f.st === 'order') {
+      // Everybody had a chance to add a part this tick; only now can the cart set out.
+      if (!feastNeeds(S, id).length) f.st = 'toOven';
+    } else if (f.st === 'toOven' || f.st === 'toTable') {
+      rollCart(S, id, f, cart, players, dt);
+    } else if (f.st === 'bake') {
+      f.p += dt * PACE * (1 + MACHINE_RATE_PER_LEVEL * (S.upgrades.machines || 0)) / cart.bake;
+      if (f.p < 1 - EPS) continue;
+      f.p = 1; f.st = 'toTable';
+      event(S, 'made', { x: f.x, z: cart.z }, { at: id, item: 'pizzaGigante' });
+    } else if (f.st === 'eat') {
+      const leader = S.guests.find(g => g.pool === id && g.group === g.id);
+      if (leader?.st === 'wait') {
+        let value = 0;
+        for (const dish of dishes) if (Object.hasOwn(recipes, dish.item) && dishOpen(S, dish)) value += ITEMS[dish.item].price;
+        reward(S, leader, 'pizzaGigante', Math.round(s.pays * value), rng, true);
+      } else if (!leader && !S.guests.some(g => g.pool === id)) {
+        f.st = 'away'; f.need = {}; f.has = {}; f.p = 0; f.left = s.pause / PACE;
+      }
+    }
+  }
+}
+
 const foot = (S, id) => { const s = rules(S).stations[id]; return point(s.x + S.shades[id].x, s.z - s.solid.d / 2); };
 // The marks wander; whoever stands still on one brings the parasol there, and so does the helper who goes to the parasol and pushes it.
 function shades(S, dt) {
@@ -682,7 +756,7 @@ function guests(S, dt, rng) {
       if (travel(g, g._path, GUEST_SPEED * dt)) S.guests.splice(i, 1);
     }
     if (g.st === 'sit' && g.group === g.id && !S.guests.some(o => o.group === g.id && o.st === 'walk')) {
-      g.want = order(S, g, rng); g.st = 'wait';
+      g.want = S.feasts?.[g.pool] ? { item: 'pizzaGigante', qty: 1, got: 0 } : order(S, g, rng); g.st = 'wait';
     }
   }
 }
@@ -710,7 +784,10 @@ function serve(S, a, g, rng) {
   job(S, a);
   event(S, 'serve', g, { ...actorField(a), item, guest: g.id });
   if (g.want.got < qty) return;
-  const base = ITEMS[item].price * qty;
+  reward(S, g, item, ITEMS[item].price * qty, rng);
+}
+
+function reward(S, g, item, base, rng, feast = false) {
   // In the shade guests are so happy that they give something extra, however long they waited.
   const { stations, tips } = rules(S);
   let extra = S.shades?.[g.pool]?.ok ? stations[g.pool].tip : 0;
@@ -719,7 +796,8 @@ function serve(S, a, g, rng) {
   const amount = Math.min(MAX_COINS - S.wallet - Object.values(S.piles).reduce((a, b) => a + b, 0), base + tip);
   S.earned = addCoins(S.earned, amount);
   S.piles[g.pool] += amount;
-  event(S, 'pay', rules(S).stations[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
+  if (feast) event(S, 'feast', stations[g.pool], { id: g.pool, amount });
+  event(S, 'pay', stations[g.pool].pile, { pool: g.pool, amount, tip: Math.max(0, amount - base) });
   S._happy++;
   g.st = 'happy'; g.want = null; g._happyUntil = S.time + (3 + rng()) / PACE;
   if (g.group) g.ate = item; // whoever joins now sees it on the table too
@@ -792,13 +870,28 @@ function putPizza(S, a, id, item, into) {
 }
 
 function playerActions(S, p, rng) {
-  const { goods, machines, pools, benches, ovens } = rules(S);
-  for (const [id, s] of pools) if (S.piles[id] && dist(p, s.pile) <= PILE_REACH + EPS) collect(S, p, id);
+  const { goods, machines, paySpots, benches, ovens } = rules(S);
+  for (const [id, s] of paySpots) if (S.piles[id] && dist(p, s.pile) <= PILE_REACH + EPS) collect(S, p, id);
   if (p._cool > EPS) return false;
-  const guest = S.guests.find(g => g.st === 'wait' && g.want && p.carry.includes(g.want.item) && within(S, p, g.pool));
+  const guest = S.guests.find(g => g.st === 'wait' && g.want && !S.feasts?.[g.pool] && p.carry.includes(g.want.item) && within(S, p, g.pool));
   if (guest) { serve(S, p, guest, rng); return true; }
   // Taking and putting down is for who stops: whoever walks past keeps what they carry, and nothing else.
   if (!stands(S, p)) return false;
+  for (const id in S.feasts) {
+    const f = S.feasts[id];
+    if (f.st !== 'order' || !p.carry.length) continue;
+    const { cart } = rules(S).stations[id];
+    if (!beside(p, f.x, cart.z, cart.reach)) continue;
+    for (const [part] of feastNeeds(S, id)) {
+      const i = p.carry.indexOf(part);
+      if (i < 0) continue;
+      p.carry.splice(i, 1);
+      f.has[part] = (f.has[part] || 0) + 1;
+      job(S, p);
+      event(S, 'put', p, { pid: p.id, item: part, to: id });
+      return true;
+    }
+  }
   for (const [id, m] of machines) if (S.machines[id] && within(S, p, id) && S.machines[id].in < m.maxIn && p.carry.includes(m.from)) {
     put(S, p, id); return true;
   }
@@ -848,7 +941,7 @@ function waiterJob(S, h) {
   const { stations } = rules(S);
   let best = Infinity, chosen;
   for (const g of S.guests) {
-    if (g.st !== 'wait' || !g.want || helperTarget(S, 'waiter', h, g.id)) continue;
+    if (g.st !== 'wait' || !g.want || S.feasts?.[g.pool] || helperTarget(S, 'waiter', h, g.id)) continue;
     const have = nItem(h, g.want.item);
     const pickup = have ? undefined : nearestStock(S, h, g.want.item, true);
     if (!have && (!pickup || S.ovens && h.carry.length >= helperCapacity(S))) continue;
@@ -882,7 +975,7 @@ function pickerJob(S, h) {
 
 function cashierJob(S, h) {
   let best = Infinity, chosen;
-  for (const [id, pool] of rules(S).pools) if (S.piles[id]) {
+  for (const [id, pool] of rules(S).paySpots) if (S.piles[id]) {
     const d = dist(h, pool.pile);
     if (d < best) { best = d; chosen = { id }; }
   }
@@ -935,9 +1028,37 @@ function shaderAction(S, h, speed, dt) {
   travel(h, h._path, speed * dt);
 }
 
+const helperSpeed = S => HELPER_BASE_SPEED + HELPER_SPEED_PER_LEVEL * (S.upgrades.helpers || 0);
+
+function pullerAt(S, h, id, x, cart, dt) {
+  if (h.rest && S.time + EPS < (h._restUntil ?? 0)) return false;
+  h.rest = false; h._restUntil = undefined;
+  // The unobstructed lane has room on this side, including at the long table.
+  const z = cart.z - 0.85;
+  if (h.z === z && beside(h, x, z, 0.5)) {
+    h._target = id; h._path = null;
+    return true;
+  }
+  if (h._target !== id || !h._path || Math.abs((h._path.goal?.x ?? Infinity) - x) > 0.45) {
+    h._target = id;
+    h._path = route(S, h, [point(x, z)]);
+  }
+  travel(h, h._path, helperSpeed(S) * dt);
+  return false;
+}
+
+function pullerHome(S, h, dt) {
+  if (h._target || h.rest && !(S.time + EPS >= h._restUntil)) return;
+  const { pad } = rules(S).unlocks[h.id.slice(2)];
+  h.rest = false;
+  h._path ??= route(S, h, [pad]);
+  if (travel(h, h._path, helperSpeed(S) * dt)) {
+    h._path = null; h.rest = true; h._restUntil = undefined;
+  }
+}
+
 function helperAction(S, h, dt, rng) {
-  if (h.role === 'puller') return false; // The cart is not in service yet.
-  const speed = HELPER_BASE_SPEED + HELPER_SPEED_PER_LEVEL * (S.upgrades.helpers || 0);
+  const speed = helperSpeed(S);
   const cap = helperCapacity(S);
   if (h.role === 'cashier') {
     if (!h._job || !S.piles[h._job.id]) h._job = cashierJob(S, h);
@@ -1000,9 +1121,11 @@ function advance(S, dt, rng) {
     if (playerActions(S, p, rng)) p._cool += TOUCH;
     else if (p._cool < 0) p._cool = 0;
   }
+  if (S.feasts) feasts(S, players, dt, rng);
   for (let i = 0; i < players.length; i++) payPad(S, players[(i + S._padRotation) % players.length], dt);
   if (players.length) S._padRotation = (S._padRotation + 1) % players.length;
   for (const h of S.helpers) {
+    if (h.role === 'puller') { pullerHome(S, h, dt); continue; }
     h.moving = false;
     h._cool -= dt;
     if (helperAction(S, h, dt, rng)) h._cool += TOUCH;

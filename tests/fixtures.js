@@ -54,7 +54,7 @@ export function beach(layout) {
 
 // The full farm kitchen, with three groups waiting and all four pizzas in the kitchen or on order.
 export function autumn() {
-  const S = { ...base(), place: 'autumn', layouts: {}, doneIn: ['spring', 'summer'], open: [], trip: null, benches: {}, ovens: {} };
+  const S = { ...base(), place: 'autumn', layouts: {}, doneIn: ['spring', 'summer'], open: [], trip: null, benches: {}, ovens: {}, feasts: {} };
   const { stations, unlocks, guests } = placeOf(S), orders = { tableA: 'pizzaMucarela', tableB: 'pizzaBanana', tableC: 'pizzaCalabresa' };
   S.time = 880; S.wallet = 490; S.earned = 7400;
   for (const id in unlocks) if (id !== 'forno') S.unlocked[id] = true;
@@ -73,14 +73,42 @@ export function autumn() {
     if (s.type === 'machine') S.machines[id] = { in: 3, out: 3, p: 0.5 };
     if (s.type === 'bench') S.benches[id] = id === 'benchA' ? { for: 'pizzaMarguerita', has: ['massa', 'tomate'], out: null } : { for: 'pizzaCalabresa', has: ['massa', 'calabresa'], out: null };
     if (s.type === 'oven') S.ovens[id] = { in: ['cruaMucarela', 'cruaMarguerita'], out: ['pizzaMucarela'], p: 0.45 };
-    if (s.type === 'pool') {
+    if (s.type === 'feast') {
+      const parts = ['massa', 'mussarela', 'tomate', 'banana', 'calabresa', 'cebola'];
+      S.feasts[id] = { st: 'order', need: Object.fromEntries(parts.map(part => [part, 2])), has: Object.fromEntries(parts.map(part => [part, 1])), x: s.cart.start, p: 0, left: 0 };
+      S.piles[id] = 0;
+    }
+    if (s.type === 'pool' || s.type === 'feast') {
       S.piles[id] = s.group ? 0 : 50;
       s.seats.forEach(([dx, dz], seat) => {
         const leader = !s.group || seat === 0, i = S.guests.length;
         S.guests.push({ id: `g${i}`, kind: guests[i % guests.length], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0,
           ...(s.group && { group: `g${i - seat}` }), st: leader ? 'wait' : 'sit', mood: 0.7,
-          want: leader ? { item: s.group ? orders[id] : s.menu[i % 2], qty: s.group ? 1 : seat + 1, got: 0 } : null });
+          want: leader ? { item: s.type === 'feast' ? 'pizzaGigante' : s.group ? orders[id] : s.menu[i % 2], qty: s.group ? 1 : seat + 1, got: 0 } : null });
       });
+    }
+  }
+  return S;
+}
+
+// The cart and its guests at each stop; away is returning to its starting place.
+export function autumnFeast(st) {
+  const S = autumn(), { cart, pause } = placeOf(S).stations.festa, f = S.feasts.festa;
+  f.st = st;
+  if (st === 'order') return S;
+  if (st === 'away') {
+    f.need = {}; f.has = {}; f.x = cart.table - 1; f.left = pause / 2;
+    S.guests = S.guests.filter(g => g.pool !== 'festa');
+    return S;
+  }
+  f.has = { ...f.need };
+  f.x = { toOven: (cart.start + cart.oven) / 2, bake: cart.oven, toTable: (cart.oven + cart.table) / 2, eat: cart.table }[st];
+  f.p = st === 'bake' ? 0.55 : st === 'toTable' || st === 'eat' ? 1 : 0;
+  if (st === 'eat') {
+    S.piles.festa = 900;
+    for (const g of S.guests) if (g.pool === 'festa') {
+      if (g.id === g.group) g.ate = 'pizzaGigante';
+      g.st = 'happy'; g.want = null;
     }
   }
   return S;
