@@ -55,5 +55,5 @@ export const AUTUMN = {
   stations: AUTUMN_STATIONS, unlocks: AUTUMN_UNLOCKS, upgrades: AUTUMN_UPGRADES,
   menu: ['sucoUva', 'pinhaoQuente', 'pizzaMucarela', 'pizzaMarguerita'], first: 'sucoUva', many: { 3: 'pizza', 4: 'cutia' },
   recipes: { pizzaMucarela: { raw: 'cruaMucarela', parts: ['massa', 'mussarela'] }, pizzaMarguerita: { raw: 'cruaMarguerita', parts: ['massa', 'mussarela', 'tomate'] } },
-  ending: 'forno', guests: ['sheep', 'owl', 'deer', 'squirrel', 'porcupine', 'guineafowl'], helpers: { cashier: 'gralha', picker: 'cutia', waiter: 'gamba' }, fetches: ['uva', 'pinhao'], flies: ['cashier'],
+  ending: 'forno', prize: 'pizza', guests: ['sheep', 'owl', 'deer', 'squirrel', 'porcupine', 'guineafowl'], helpers: { cashier: 'gralha', picker: 'cutia', waiter: 'gamba' }, fetches: ['uva', 'pinhao'], flies: ['cashier'],
 };

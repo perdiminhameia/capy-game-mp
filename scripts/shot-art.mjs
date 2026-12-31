@@ -72,7 +72,7 @@ try {
   const pictures = await page.evaluate(paintClothes, { size: 168 }); await mkdir(root + 'client/art/clothes', { recursive: true });
   for (const id in pictures) await writeFile(`${root}client/art/clothes/${id}.png`, Buffer.from(pictures[id].split(',')[1], 'base64'));
   // all of them on one sheet, to look at
-  const sheet = await page.evaluate(async (all) => { const c = document.createElement('canvas'); c.width = 6 * 220; c.height = 3 * 220; const g = c.getContext('2d'); g.fillStyle = '#fff9ed'; g.fillRect(0, 0, c.width, c.height); let i = 0; for (const id in all) { const m = new Image(); m.src = all[id]; await m.decode(); g.drawImage(m, (i % 6) * 220 + 10, Math.floor(i / 6) * 220 + 10, 200, 200); i++; } return c.toDataURL('image/png'); }, pictures);
+  const sheet = await page.evaluate(async (all) => { const c = document.createElement('canvas'); c.width = 6 * 220; c.height = Math.ceil(Object.keys(all).length / 6) * 220; const g = c.getContext('2d'); g.fillStyle = '#fff9ed'; g.fillRect(0, 0, c.width, c.height); let i = 0; for (const id in all) { const m = new Image(); m.src = all[id]; await m.decode(); g.drawImage(m, (i % 6) * 220 + 10, Math.floor(i / 6) * 220 + 10, 200, 200); i++; } return c.toDataURL('image/png'); }, pictures);
   await mkdir(root + 'tests/out', { recursive: true }); await writeFile(root + 'tests/out/clothes.png', Buffer.from(sheet.split(',')[1], 'base64'));
   if (errors.length) { console.error(errors); process.exitCode = 1; }
 } finally { await browser.close(); await site.close(); }

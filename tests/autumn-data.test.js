@@ -22,7 +22,7 @@ test('taste data has the contracted ids, recipes, and equipment', () => {
   for (const [id, s] of Object.entries(AUTUMN_STATIONS)) { if (s.item) assert.ok(ITEMS[s.item], id); if (s.unlock) assert.ok(AUTUMN_UNLOCKS[s.unlock], id); }
   assert.deepEqual(AUTUMN_STATIONS.tubA.seats, [[-1.03,-0.53],[0,-0.53],[1.03,-0.53]]);
   assert.deepEqual(AUTUMN_STATIONS.tableA.seats, [[-1.35,-0.72],[0,-0.88],[1.35,-0.72]]);
-  assert.equal(AUTUMN.prize, undefined);
+  assert.equal(AUTUMN.prize, 'pizza');
 });
 
 test('the layout leaves walking room, the lane, and clear marks', () => {

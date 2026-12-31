@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { registerHooks } from 'node:module';
 import { COLORS, PLACES, SPAWN, STATIONS, UNLOCKS } from '../shared/config.js';
 import { AFTER, CLOTHES, DREAM, JOBS, PRIZE, SLOTS, cleanLook, shellsFor } from '../shared/wardrobe.js';
 import * as sim from '../shared/sim.js';
@@ -46,11 +47,23 @@ test('the catalogue: something free and four things to buy for every part, one d
     assert.deepEqual(of.map((c) => c.price).filter((p) => p > 0 && p < 3000), [150, 400, 600, 800], slot);
   }
   assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].price >= 3000), [DREAM]);
-  assert.deepEqual(Object.keys(PLACES).filter((id) => !PLACES[id].prize), ['autumn']);
+  assert.deepEqual(Object.keys(PLACES).filter((id) => !PLACES[id].prize), []);
   const prizes = Object.values(PLACES).map((place) => place.prize).filter(Boolean);
   assert.equal(prizes[0], PRIZE); assert.deepEqual(Object.keys(CLOTHES).filter((id) => CLOTHES[id].prize), prizes, 'one for every place');
   for (const id of prizes) assert.equal(CLOTHES[id].price, undefined, 'not for sale');
   for (const id in CLOTHES) assert.ok((await fs.stat(new URL(`../client/art/clothes/${id}.png`, import.meta.url))).size > 2000, id);
+});
+
+test('pizza hat follows the head and stays within the other hats budget', async () => {
+  const hooks = registerHooks({ resolve(id, ctx, next) { const file = id === 'three' ? 'three.min.js' : id.startsWith('three/addons/') ? id.slice(6) : null; return next(file ? new URL(`../client/vendor/${file}`, import.meta.url).href : id, ctx); } });
+  let clothes, kit;
+  try { [clothes,kit] = await Promise.all([import('../client/world/clothes.js'), import('../client/world/kit.js')]); } finally { hooks.deregister(); }
+  const geometry = clothes.clothesGeometry('pizza');
+  const heavy = Math.max(...Object.keys(CLOTHES).filter(id => CLOTHES[id].slot === 'hat' && id !== 'pizza').map(id => clothes.clothesGeometry(id).index.count / 3));
+  assert.ok(geometry.index.count / 3 <= heavy);
+  assert.ok(geometry.attributes.aRig.array.every((v,i) => i % 4 !== 0 || v === kit.BONE.head));
+  geometry.computeBoundingBox();
+  assert.ok(clothes.HAT_TOP.pizza >= geometry.boundingBox.max.y);
 });
 
 test('a look is always complete and known, whatever comes in', () => {

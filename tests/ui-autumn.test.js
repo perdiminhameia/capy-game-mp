@@ -61,7 +61,7 @@ test('start screens and the season sheet show autumn with pictures and its own w
   });
 });
 
-test('farm guide, absent pizza state, and its ending without a hat', () => using({ welcomeState: autumn }, async (c, p) => {
+test('farm guide, absent pizza state, and its ending with a hat', () => using({ welcomeState: autumn }, async (c, p) => {
   await c.join();
   await until(async () => !await visible(p, '#arrival'), 'arrival');
   await until(() => visible(p, '#guide'), 'guide');
@@ -82,8 +82,11 @@ test('farm guide, absent pizza state, and its ending without a hat', () => using
   await until(() => visible(p, '#celebration'), 'farm celebration');
   assert.equal(await read(p, '#celebrationTitle'), 'Que fazenda aconchegante!');
   assert.equal(await read(p, '#celebrationText'), 'O forno-capivara está aceso. Pizza para todos!');
-  assert.equal(await visible(p, '#celebrationPrize'), false);
+  assert.equal(await visible(p, '#celebrationPrize'), true);
+  await p.setViewportSize({width:320,height:568});
   await wait(650);
+  const prize = await p.locator('#celebrationPrize').boundingBox();
+  assert.ok(prize && prize.x >= 0 && prize.y >= 0 && prize.x + prize.width <= 320 && prize.y + prize.height <= 568);
   await picture(p, 'celebration');
 }));
 
@@ -267,13 +270,14 @@ test('help history keeps prize places separately and drops owned or prize-free o
     const {Closet}=await import('/closet.js');
     const ids=Array.from({length:6},(_,i)=>`room${i}`);
     const mix=[...ids.map(id=>`summer:${id}`),...ids.map(id=>`autumn:${id}`)];
+    const old=PLACES.autumn.prize; delete PLACES.autumn.prize;
     const before=pendingHelpedIn(mix,[],4);
     localStorage.setItem('closet',JSON.stringify({owned:[],helpedIn:mix}));
     const closet=new Closet(); closet.collect([{n:'new',amount:1,open:1,place:'autumn'}],'farm','autumn');
     const after=JSON.parse(localStorage.getItem('closet')).helpedIn;
     closet.collect([{n:'again',amount:1,open:1,place:'summer'}],'room0','summer');
     const revisited=JSON.parse(localStorage.getItem('closet')).helpedIn;
-    const old=PLACES.autumn.prize; PLACES.autumn.prize='futureHat';
+    PLACES.autumn.prize='futureHat';
     const both=pendingHelpedIn(mix,[],4); const owned=pendingHelpedIn(mix,['sandcastle'],4);
     localStorage.setItem('closet',JSON.stringify({owned:[],helpedIn:mix}));
     const copy=pack();
@@ -333,7 +337,7 @@ test('helping many farms cannot evict beach history from the safety copy', () =>
     for(let i=0;i<8;i++) closet.collect([{n:`p${i}`,amount:1,open:1,place:'autumn'}],`farm${i}`,'autumn');
     return pack();
   });
-  assert.ok(copy.length<=900); assert.deepEqual(JSON.parse(Buffer.from(copy,'base64url')).i,['summer:first']);
+  assert.ok(copy.length<=900); assert.deepEqual(JSON.parse(Buffer.from(copy,'base64url')).i,['summer:first',...['farm4','farm5','farm6','farm7'].map(id=>`autumn:${id}`)]);
   c.kept=copy; await p.evaluate(()=>localStorage.clear()); await p.reload(); await c.join();
   await until(async () => p.evaluate(()=>JSON.parse(localStorage.getItem('closet')||'{}').owned?.includes('sandcastle')), 'restored hat');
 }));
