@@ -80,7 +80,7 @@ test('tables, tubs and helpers settle into distinct poses; orders, stock and coi
     res.water = world.water.count; res.steam = world.steam.geometry.instanceCount; res.towels = B.towel.n; res.fly = B.gralha.m[13];
     const entrant = V.guests.find((g) => g.pool === 'tubA'), start = [...s.tubA.seats[entrant.seat]];
     entrant.z = s.tubA.z + 2.2; entrant.st = 'walk'; world.reset(); step(0.03); Object.assign(V.guests.find((g) => g.id === entrant.id), { z: s.tubA.z + start[1], st: 'wait' }); step(0.09); res.hop = world.guests.get(entrant.id).y;
-    V.helpers.push({ id: 'gamba', role: 'waiter', x: -3.9, z: -4.2, ry: 0.4, moving: true, carry: [] });
+    V.helpers = V.helpers.filter((h) => h.id !== 'h4'); Object.assign(V.helpers.find((h) => h.id === 'h3'), { x: -3.9, z: -4.2, ry: 0.4, moving: true, carry: [] });
     focus(-5.0, -4.5); res.walk = [B.cutia, B.gamba].every((b) => b.n === 1 && b.m[13] < 0.2);
     const oven = s.oven, bench = s.benchA, b = BENCH_BOARD;
     const events = [
@@ -95,8 +95,8 @@ test('tables, tubs and helpers settle into distinct poses; orders, stock and coi
     step(0.02); return res;
   });
   assert.deepEqual(errors, []); assert.deepEqual(r.seats, [true, true, true]); assert.equal(r.bubbles.length, 1); assert.ok(Math.abs(r.bubbles[0] / 1.06 - 1.45) < 0.02); assert.equal(r.badges, 0);
-  assert.ok(r.servedTarget && r.paidTarget && r.inAir && r.served && r.cleared, JSON.stringify(r)); assert.deepEqual(r.wet, [true, true, true, true, true, true]);
-  assert.equal(r.water, 2); assert.equal(r.steam, 8); assert.equal(r.towels, 6); assert.ok(r.fly > 1.08 && r.hop > 0.4 && r.walk, JSON.stringify(r));
+  assert.ok(r.servedTarget && r.paidTarget && r.inAir && r.served && r.cleared, JSON.stringify(r)); assert.deepEqual(r.wet, Array(9).fill(true));
+  assert.equal(r.water, 3); assert.equal(r.steam, 12); assert.equal(r.towels, 9, JSON.stringify(r)); assert.ok(r.fly > 1.08 && r.hop > 0.4 && r.walk, JSON.stringify(r));
   assert.deepEqual(r.transfer, [true, true, true, true, true, true, true]); await page.close();
 });
 
@@ -115,47 +115,61 @@ test('savings change only at filled shares and all sculpted slices can be previe
       V.pads.forno = paid; world.events([{ e: 'piece', id: 'forno', n: i + 1 }], V); draw(1);
       const changing = info(), at = world.batches.fornoPiece.m[13]; draw(10); steps.push({ partial, changing, at, still: info() });
     }
-    V.pads.forno = cfg.unlocks.forno.cost; V.unlocked.forno = V.done = true; world.events([{ e: 'done' }], V); draw(28);
-    const lit = world.look.dusk.value, glow = info(); draw(128, 0.1); const relit = world.look.dusk.value;
-    V = views['autumn-full'](); world.reset(); draw(2); const initial = count(); let freed = 0, detached = 0, same = true;
+    V.pads.forno = cfg.unlocks.forno.cost; V.unlocked.forno = V.done = true; world.events([{ e: 'done' }], V); draw(46);
+    const lit = world.look.dusk.value, glow = info(); V.time += 24; draw(1); const relit = world.look.dusk.value;
+    V = views['autumn-full'](); world.reset(); draw(2); const initial = count(); let freed = 0, detached = 0, same = true, extraFreed = 0;
     for (let i = 0; i < 10; i++) {
       const land = world.land;
+      if (world.place === 'autumn') for (const id of ['cart', 'longTable', 'giantPizza', 'endingPizza', 'lanternStrings']) world.batches[id].mesh.geometry.addEventListener('dispose', () => extraFreed++);
       for (const resource of [world.atlas.texture, world.water.geometry, world.place === 'autumn' ? world.batches.forno.mesh.geometry : world.batches.castle.mesh.geometry]) resource.addEventListener('dispose', () => freed++);
       V = i % 2 ? views['autumn-full']() : views['beach-late'](); world.setPlace(V.place, V.layouts); draw(2);
       counts.push(count()); if (!land.parent) detached++; same &&= renderer === world.renderer;
     }
-    return { levels, steps, before, lit, glow, relit, counts, initial, same, freed, detached };
+    return { levels, steps, before, lit, glow, relit, counts, initial, same, freed, detached, extraFreed };
   });
   assert.deepEqual(errors, []); assert.deepEqual(r.levels, Array.from({ length: 23 }, (_, i) => [i, 1, 0])); assert.deepEqual(r.before, [[0, 1, 0]]);
   for (let i = 0; i < r.steps.length; i++) {
     const stage = (n) => Math.round(n * 21 / r.steps.length), s = r.steps[i];
     assert.deepEqual(s.partial, [stage(i), 1, 0]); assert.deepEqual(s.changing, [stage(i + 1), 1, 1]); assert.ok(s.at < -0.50); assert.deepEqual(s.still, [stage(i + 1), 1, 0]);
   }
-  assert.equal(r.lit, 1); assert.deepEqual(r.glow, [22, 1, 0]); assert.equal(r.relit, 0); assert.ok(r.same); assert.equal(r.freed, 30); assert.equal(r.detached, 10);
+  assert.equal(r.lit, 1); assert.deepEqual(r.glow, [22, 1, 0]); assert.equal(r.relit, 0); assert.ok(r.same); assert.equal(r.freed, 30); assert.equal(r.detached, 10); assert.equal(r.extraFreed, 25);
   // Program cache warming differs on the first round trip; subsequent visits retain nothing from their predecessors.
   for (let i = 2; i < r.counts.length; i++) assert.deepEqual(r.counts[i], r.counts[i % 2]);
   assert.ok(r.counts[1][0] <= r.initial[0]); assert.equal(r.counts[1][1], r.initial[1]); await page.close();
 });
 
-test('the heaviest farm stays under 105 calls and 135k triangles at phone and desktop sizes including shadows', async () => {
+test('the whole farm and its ending stay within their own budgets, including shadows', async () => {
   const { page, errors } = await open('webkit', 'autumn-full');
   const result = await page.evaluate(() => {
-    const bySize = {};
-    for (const [w, h] of [[390, 844], [844, 390], [1280, 720]]) {
-      const result = bySize[`${w}x${h}`] = { calls: 0, triangles: 0 }, bounds = PLACES.autumn.world;
-      world.resize(w, h, 1);
-      for (let i = 0; i <= 7; i++) for (let j = 0; j <= 11; j++) {
-        const x = bounds.minX + (bounds.maxX - bounds.minX) * i / 7, z = bounds.minZ + (bounds.maxZ - bounds.minZ) * j / 11;
-        Object.assign(V.players.p1, { x, z }); Object.assign(V.players.p2, { x: Math.min(bounds.maxX, x + 1.2), z: Math.max(bounds.minZ, z - 1.4) });
-        world.setLocal(null); world.setLocal('p1'); step(0.02); const s = world.stats();
-        if (s.calls > result.calls) { result.calls = s.calls; result.callSpot = [x, z]; }
-        if (s.triangles > result.triangles) { result.triangles = s.triangles; result.triangleSpot = [x, z]; }
+    const bounds = PLACES.autumn.world, maxima = {};
+    for (const phase of ['eat', 'order', 'bake', 'ending']) {
+      V = views['autumn-full']();
+      if (phase === 'order' || phase === 'bake') {
+        const feast = views['feast-' + phase](); V.feasts = feast.feasts;
+        V.guests = V.guests.filter((q) => q.pool !== 'festa').concat(feast.guests.filter((q) => q.pool === 'festa'));
+      }
+      V.unlocked.forno = true; world.reset(); step(0.02);
+      if (phase === 'ending') { world.events([{ e: 'done', id: 'forno' }], V); V.time += 9; }
+      const bySize = maxima[phase] = {};
+      for (const [w, h] of [[390, 844], [844, 390], [1280, 720]]) {
+        const result = bySize[`${w}x${h}`] = { calls: 0, triangles: 0 };
+        world.resize(w, h, 1);
+        for (let i = 0; i <= 7; i++) for (let j = 0; j <= 11; j++) {
+          const x = bounds.minX + (bounds.maxX - bounds.minX) * i / 7, z = bounds.minZ + (bounds.maxZ - bounds.minZ) * j / 11;
+          Object.assign(V.players.p1, { x, z }); Object.assign(V.players.p2, { x: Math.min(bounds.maxX, x + 1.2), z: Math.max(bounds.minZ, z - 1.4) });
+          world.fresh = true; world.render(V, 0); const s = world.stats(); // fix the phase, not the camera, across the grid
+          if (s.calls > result.calls) { result.calls = s.calls; result.callSpot = [x, z]; }
+          if (s.triangles > result.triangles) { result.triangles = s.triangles; result.triangleSpot = [x, z]; }
+        }
       }
     }
-    return bySize;
+    return maxima;
   });
   console.log('worst farms', JSON.stringify(result)); assert.deepEqual(errors, []);
-  for (const r of Object.values(result)) assert.ok(r.calls <= 105 && r.triangles <= 135000 && r.calls > 42 && r.triangles > 45000, JSON.stringify(r));
+  for (const [phase, sizes] of Object.entries(result)) for (const r of Object.values(sizes)) {
+    const ending = phase === 'ending';
+    assert.ok(r.calls <= (ending ? 120 : 110) && r.triangles <= (ending ? 150000 : 130000) && r.calls > 42 && r.triangles > 45000, JSON.stringify({ phase, ...r }));
+  }
   await page.close();
 });
 
@@ -166,4 +180,151 @@ test('who arrives while a table is happy sees its pizza there', async () => {
     for (const g of all) { g.st = 'happy'; g.want = null; } Object.assign(V.players.p1, { x: first.x, z: first.z + 3 }); const count = () => { world.reset(); step(0.03); return world.batches[item].n; }, without = count(); for (const g of V.guests) if (g.id === first.id) g.ate = item; return count() - without;
   });
   assert.deepEqual(errors, []); assert.equal(seen, 1); await page.close();
+});
+
+for (const engine of ['webkit', 'chromium']) test(`${engine}: the feast tells the order, walking, cooking, and sharing without text`, async () => {
+  const { page, errors } = await open(engine, 'feast-order');
+  const r = await page.evaluate(async () => {
+    const { FEAST_PIZZA, FEAST_SEAT_Y, CART_TOP } = await import('/world/autumn-stations.js');
+    const s = PLACES.autumn.stations.festa, B = world.batches, F = world.life.feast, out = {};
+    const draw = (n = 1, dt = 0.10) => { for (let i = 0; i < n; i++) step(dt); };
+    const at = (b, axis = 0) => b.m[12 + axis];
+    const stamp = (layer, id) => {
+      const uv = world.atlas.at[id].uv, a = [];
+      for (let i = 0; i < layer.n * 17; i += 17) if (layer.d[i + 7] === uv[0] && layer.d[i + 8] === uv[1]) a.push([...layer.d.slice(i, i + 17)]);
+      return a;
+    };
+    const overlay = (id) => stamp(world.overlay, id), ground = (id) => stamp(world.onGround, id);
+    const focus = (x, z) => { Object.assign(V.players.p1, { x, z }); world.fresh = true; draw(); };
+    const event = (...events) => world.events(events, V);
+    const active = () => world.flights.all.filter((f) => f.on);
+    const view = (id) => { V = views[id](); delete V.previewFeast; world.reset(); draw(); };
+    const f = () => V.feasts.festa;
+    const board = () => overlay('feastBoardTall')[0];
+    view('feast-order');
+    f().st = 'away'; f().need = {}; f().has = {}; draw(); out.away = [B.cart.n, B.giantPizza.n, overlay('feastBoardTall').length];
+    view('feast-order'); f().has = {}; draw(); out.dough = [B.giantPizza.n, F.filled, B.giantPizza.m[5]];
+    view('feast-order');
+    const party = () => V.guests.filter((q) => q.pool === 'festa');
+    out.order = [!!board(), B.cart.n, B.cartWheel.n, B.giantPizza.n, F.filled, ...F.quarters];
+    const boardStamps = (id) => overlay(id).filter((d) => d[0] === board()[0] && d[1] === board()[1]);
+    out.wishes = ['massa', 'mussarela', 'tomate', 'banana', 'calabresa', 'cebola'].map((p) => boardStamps(p)[0][14]);
+    out.counts = ['n1', 'n2', 'done'].map((p) => boardStamps(p).length);
+    event({ e: 'bell', id: 'festa' }); draw(4); out.bell = overlay('bell').length;
+    V.time += 3; draw(29); out.quiet = overlay('bell').length;
+    let disposed = 0, before = B.giantPizza.mesh.geometry;
+    before.addEventListener('dispose', () => disposed++);
+    f().has.mussarela++; f().has.tomate++;
+    event({ e: 'put', pid: 'p1', item: 'mussarela', to: 'festa' }); draw();
+    const flying = active().find((p) => p.kind === 'festa'); out.put = [!!flying, flying?.to?.x, flying?.to?.y, F.filled];
+    f().has.banana++; draw(4); out.landed = [F.filled, disposed, !!world.particles.rect.find((n) => n === 'puff'), at(B.giantPizza, 1) > CART_TOP[1]];
+    const since = B.giantPizza.mesh.geometry; draw(6); out.reused = since === B.giantPizza.mesh.geometry;
+    V.unlocked.calabresa = V.unlocked.banana = false;
+    for (const item of ['banana', 'calabresa', 'cebola']) delete f().need[item];
+    f().has.tomate = 2; draw(); out.earlyFlavours = [F.filled, ...F.quarters, overlay('feastBoard').length];
+    view('feast-oven');
+    const angle = (b) => Math.atan2(b.m[1], b.m[0]);
+    const wheel = angle(B.cartWheel); f().x -= 0.45; draw(3); out.rollLeft = [Math.sin(angle(B.cartWheel) - wheel) > 0, ground('goCartLeft').length, ground('cartRing')[0][5], F.rolling > 0];
+    draw(12); out.settles = F.rolling < 0.01;
+    const near = ground('cartRing')[0][12];
+    for (const pid in V.players) V.players[pid].z = 3.7; draw(); out.ringChanges = ground('cartRing')[0][12] < near;
+    view('feast-table'); const wheelRight = angle(B.cartWheel); f().x += 0.38; draw(4);
+    out.rollRight = [Math.sin(angle(B.cartWheel) - wheelRight) < 0, ground('goCart').length, overlay('feastBoardTall').length, ...F.quarters];
+    view('feast-bake');
+    const ring = () => overlay('ring').find((d) => d[0] === Math.fround(f().x) && Math.abs(d[1] - 1.94) < 0.01);
+    out.bake = [at(B.cart), F.heat, ring()?.[15]];
+    f().p = 0.9; draw(); out.ring = ring()?.[15];
+    before = B.giantPizza.mesh.geometry;
+    f().st = 'toTable'; event({ e: 'made', at: 'festa', item: 'pizzaGigante' }); draw();
+    out.baked = [before !== B.giantPizza.mesh.geometry, F.heat > 0, !!world.particles.rect.find((n) => n === 'spark')];
+    view('feast-order'); focus(s.x, -5);
+    out.seats = party().map((q) => { const a = world.guests.get(q.id); return a.wet === 1 && a.chair && Math.abs(a.y - FEAST_SEAT_Y) < 0.001; });
+    out.bigBubble = overlay('bubble').filter((d) => d[0] === Math.fround(s.x) && Math.abs(d[2] - s.z + 0.5) < 0.01).length;
+    out.vines = B.longTable.b[1];
+    const enter = party()[5]; enter.z = s.z + 2; enter.st = 'walk'; world.reset(); draw();
+    Object.assign(party()[5], { z: s.z + s.seats[5][1], st: 'sit' }); draw(2); out.hop = world.guests.get(enter.id).y;
+    f().st = 'eat'; f().x = s.cart.table; Object.assign(f().has, f().need);
+    for (const q of party()) { q.st = 'happy'; q.want = null; } party()[0].ate = 'pizzaGigante';
+    event({ e: 'feast', id: 'festa', amount: 195 }, { e: 'pay', pool: 'festa', amount: 195, tip: 30 }); draw(4);
+    const coins = active().filter((p) => p.item === 'coin');
+    out.pay = [coins.length, coins.every((p) => p.x === s.pile.x && p.z === s.pile.z), overlay('heart').length, overlay('paper').length];
+    world.reset(); draw(); out.welcome = [B.giantPizza.n, at(B.giantPizza), at(B.giantPizza, 1), at(B.giantPizza, 2), B.giantPizza.m[5], FEAST_PIZZA];
+    delete V.feasts; draw(); out.missing = [B.cart.n, B.giantPizza.n, B.longTable.n];
+    return out;
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(r.away, [1, 0, 0]); assert.deepEqual(r.dough, [1, 0, Math.fround(0.72)]);
+  assert.deepEqual(r.order, [true, 1, 2, 1, 1, 'Mucarela', null, null, null]);
+  assert.equal(r.wishes[0], Math.fround(0.65)); assert.deepEqual(r.wishes.slice(1), [1, 1, 1, 1, 1]);
+  assert.deepEqual(r.counts, [1, 4, 1]); assert.equal(r.bell, 1); assert.equal(r.quiet, 0);
+  assert.deepEqual(r.put, [true, -1, 0.78, 1]); assert.deepEqual(r.landed, [2, 1, true, true]); assert.ok(r.reused);
+  assert.deepEqual(r.earlyFlavours, [4, 'Mucarela', 'Marguerita', 'Mucarela', 'Marguerita', 1]);
+  assert.ok(r.rollLeft[0] && r.rollLeft[1] > 0 && r.rollLeft[2] === Math.fround(4.4) && r.rollLeft[3] && r.settles && r.ringChanges, JSON.stringify(r));
+  assert.ok(r.rollRight[0] && r.rollRight[1] > 0 && !r.rollRight[2]); assert.deepEqual(r.rollRight.slice(3), ['Mucarela', 'Marguerita', 'Banana', 'Calabresa']);
+  assert.deepEqual(r.bake, [Math.fround(-6.6), 1, Math.fround(1.65)]); assert.ok(r.ring > r.bake[2]); assert.deepEqual(r.baked, [true, true, true]);
+  assert.deepEqual(r.seats, Array(6).fill(true)); assert.equal(r.bigBubble, 1); assert.ok(r.vines > 1 && r.hop > 0.5);
+  assert.equal(r.pay[0], 6); assert.ok(r.pay[1] && r.pay[2] >= 6 && r.pay[3] >= 14);
+  assert.deepEqual(r.welcome.slice(0, 5), [1, Math.fround(5.6), Math.fround(r.welcome[5][1]), Math.fround(-2.6 + r.welcome[5][2]), Math.fround(0.62)]);
+  assert.deepEqual(r.missing, [0, 0, 1]); await page.close();
+});
+
+test('four-part boards fit the bench; onion greens, banana bunches, sausage and the other new stations use their own art', async () => {
+  const { page, errors } = await open('webkit', 'autumn-full');
+  const r = await page.evaluate(() => {
+    const B = world.batches, out = {};
+    const focus = (x, z) => { Object.assign(V.players.p1, { x, z, carry: [] }); world.reset(); step(0.02); };
+    const at = world.atlas.at, o = world.overlay;
+    const board = () => {
+      for (let j = 0; j < o.n * 17; j += 17) if (o.d[j + 7] === at.benchBoardTall.uv[0] && o.d[j + 8] === at.benchBoardTall.uv[1]) return o.d[j + 5];
+      return 0;
+    };
+    focus(4.5, 7.5);
+    out.calabresa = [board(), B.benchCalabresa.n, B.benchCebola.n, B.onionBed.n, B.cebola.n, B.smokehouse.n, B.calabresa.n];
+    V.benches.benchB = { for: 'pizzaBanana', has: ['massa', 'banana'], out: null }; step(0.03); out.banana = [B.bananaTree.n, B.benchBanana.n, B.banana.n];
+    focus(-6.6, 8.3); out.dairy2 = Array.from({ length: B.dairy.n }, (_, i) => B.dairy.m[i * 16 + 14]).includes(Math.fround(7.6));
+    focus(2.8, -13.2); out.pool = [B.table.n, B.tub.n];
+    out.bed = world.models.onions !== world.models.tomatoes && B.bed.mesh.geometry.uuid !== B.onionBed.mesh.geometry.uuid;
+    return out;
+  });
+  assert.deepEqual(errors, []);
+  assert.ok(r.calabresa[0] > 1.8 && r.calabresa[0] <= 2.2); assert.deepEqual(r.calabresa.slice(1), [4, 4, 1, 6, 1, 6]);
+  assert.deepEqual(r.banana, [1, 4, 6]); assert.equal(r.dairy2, true); assert.deepEqual(r.pool, [2, 1]); assert.ok(r.bed); await page.close();
+});
+
+test('the warm ending holds, walking releases the camera, and a later welcome keeps only the lights', async () => {
+  const { page, errors } = await open('webkit', 'autumn-full');
+  const r = await page.evaluate(() => {
+    const out = {}, B = world.batches, at = world.atlas.at, oven = PLACES.autumn.stations.forno, F = world.life.feast;
+    const focus = (x, z) => { Object.assign(V.players.p1, { x, z }); world.fresh = true; step(0.02); };
+    const light = () => {
+      const g = world.onGround;
+      for (let i = 0; i < g.n * 17; i += 17) if (g.d[i + 7] === at.puff.uv[0] && g.d[i + 8] === at.puff.uv[1] && g.d[i + 1] > 3.2 && g.d[i + 15] < 0) return g.d[i + 14];
+      return 0;
+    };
+    const fireflies = () => {
+      const g = world.onGround; let n = 0;
+      for (let i = 0; i < g.n * 17; i += 17) if (g.d[i + 7] === at.firefly.uv[0] && g.d[i + 8] === at.firefly.uv[1]) n++;
+      return n;
+    };
+    focus(-1, -10);
+    const before = world.at.z, geometry = B.endingPizza.mesh.geometry;
+    world.events([{ e: 'done', id: 'forno' }], V); V.time += 3.6;
+    for (let i = 0; i < 12; i++) step(0.07);
+    out.ovenView = [before, world.at.z, world.look.dusk.value, B.endingPizza.n, B.forno.n, B.forno.a[0], fireflies(), light()];
+    Object.assign(V.players.p1, { moving: true });
+    for (let i = 0; i < 8; i++) step(0.06);
+    out.walk = [F.lookAway, world.at.z];
+    V.time += 15; focus(oven.x, oven.z); out.hold = world.look.dusk.value;
+    V.time += 9; step(0.03); out.after = [world.look.dusk.value, B.endingPizza.n, B.lanternStrings.n, light(), B.endingPizza.mesh.geometry === geometry];
+    world.reset(); step(0.03); out.welcome = [world.look.dusk.value, B.endingPizza.n, B.lanternStrings.n, light()];
+    V.done = false; delete V.unlocked.forno; step(0.03); out.earlier = light();
+    delete V.unlocked.luzes; step(0.03); out.noLights = B.lanternStrings.n;
+    return out;
+  });
+  assert.deepEqual(errors, []);
+  assert.ok(r.ovenView[0] < -9 && r.ovenView[1] > 8); assert.deepEqual(r.ovenView.slice(2, 5), [1, 1, 1]);
+  assert.ok(r.ovenView[5] > 0.45 && r.ovenView[6] > 7 && r.ovenView[7] > 0.7);
+  assert.ok(r.walk[0] && r.walk[1] < -6); assert.equal(r.hold, 1);
+  assert.deepEqual(r.after.slice(0, 3), [0, 0, 1]); assert.ok(r.after[4]); assert.deepEqual(r.welcome, r.after.slice(0, 4));
+  assert.ok(r.welcome[3] > r.earlier && r.earlier > 0); assert.equal(r.noLights, 0); await page.close();
 });
