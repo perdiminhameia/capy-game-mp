@@ -52,10 +52,10 @@ export function beach(layout) {
   return S;
 }
 
-// The farm kitchen during Taste, with a group waiting for its pizza.
+// The full farm kitchen, with three groups waiting and all four pizzas in the kitchen or on order.
 export function autumn() {
   const S = { ...base(), place: 'autumn', layouts: {}, doneIn: ['spring', 'summer'], open: [], trip: null, benches: {}, ovens: {} };
-  const { stations, unlocks, guests, menu } = placeOf(S);
+  const { stations, unlocks, guests } = placeOf(S), orders = { tableA: 'pizzaMucarela', tableB: 'pizzaBanana', tableC: 'pizzaCalabresa' };
   S.time = 880; S.wallet = 490; S.earned = 7400;
   for (const id in unlocks) if (id !== 'forno') S.unlocked[id] = true;
   S.pads.forno = 1500;
@@ -63,11 +63,15 @@ export function autumn() {
   S.helpers = [
     { id: 'h-gralha', role: 'cashier', x: -0.8, z: 7.5, ry: 1, moving: true, rest: false, carry: [] },
     { id: 'h-cutia', role: 'picker', x: 2.5, z: -7.7, ry: 0, moving: true, rest: false, carry: ['pinhao', 'pinhao'] },
+    { id: 'h-gamba', role: 'waiter', x: 3.4, z: 10, ry: 0, moving: false, rest: true, carry: [] },
+    { id: 'h-gamba2', role: 'waiter', x: 7.3, z: 6.2, ry: 1, moving: true, rest: false, carry: ['pinhaoQuente'] },
+    { id: 'h-cutia2', role: 'picker', x: 5.2, z: -10.3, ry: 1, moving: true, rest: false, carry: ['pinhao'] },
+    { id: 'h-burrinho', role: 'puller', ...unlocks.burrinho.pad, ry: 0, moving: false, rest: true, carry: [] },
   ];
   for (const [id, s] of Object.entries(stations)) {
     if (s.type === 'source') S.sources[id] = { n: s.max - 1, p: 0.5 };
     if (s.type === 'machine') S.machines[id] = { in: 3, out: 3, p: 0.5 };
-    if (s.type === 'bench') S.benches[id] = { for: 'pizzaMarguerita', has: ['massa', 'tomate'], out: null };
+    if (s.type === 'bench') S.benches[id] = id === 'benchA' ? { for: 'pizzaMarguerita', has: ['massa', 'tomate'], out: null } : { for: 'pizzaCalabresa', has: ['massa', 'calabresa'], out: null };
     if (s.type === 'oven') S.ovens[id] = { in: ['cruaMucarela', 'cruaMarguerita'], out: ['pizzaMucarela'], p: 0.45 };
     if (s.type === 'pool') {
       S.piles[id] = s.group ? 0 : 50;
@@ -75,7 +79,7 @@ export function autumn() {
         const leader = !s.group || seat === 0, i = S.guests.length;
         S.guests.push({ id: `g${i}`, kind: guests[i % guests.length], pool: id, seat, x: s.x + dx, z: s.z + dz, ry: 0,
           ...(s.group && { group: `g${i - seat}` }), st: leader ? 'wait' : 'sit', mood: 0.7,
-          want: leader ? { item: s.group ? 'pizzaMucarela' : menu[i % 2], qty: s.group ? 1 : seat + 1, got: 0 } : null });
+          want: leader ? { item: s.group ? orders[id] : s.menu[i % 2], qty: s.group ? 1 : seat + 1, got: 0 } : null });
       });
     }
   }

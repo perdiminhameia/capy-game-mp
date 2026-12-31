@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ITEMS, PACE, PLACES, TRIP_SECONDS, benchNeeds, handsStuck, partLimit, playerCapacity, placeOf } from '../shared/config.js';
-import { addPlayer, createState, dropCarry, startTrip, step, view } from '../shared/sim.js';
+import { ITEMS, PACE, PLACES, TIP_BASE, TIP_MOOD_EXPONENT, TRIP_SECONDS, benchNeeds, handsStuck, partLimit, playerCapacity, placeOf } from '../shared/config.js';
+import { addPlayer, awayCoins, createState, dropCarry, startTrip, step, view } from '../shared/sim.js';
 import { play } from '../scripts/balance.mjs';
 
 const place = 'autumn', { ending, recipes, upgrades, unlocks } = PLACES[place];
-const taste = Object.keys(unlocks).filter(id => id !== ending);
+const all = Object.keys(unlocks), taste = all.slice(0, all.indexOf('cutia') + 1);
 const open = ids => Object.fromEntries(ids.map(id => [id, true]));
 const before = id => taste.slice(0, taste.indexOf(id));
 const through = id => [...before(id), id];
@@ -148,6 +148,64 @@ test('two players put in parts and the last cook gets the raw pizza immediately,
   assert.equal(b.carry.length, playerCapacity(S)); assert.ok(b.carry.includes(rawMa));
 });
 
+test('the benches ask for the parts of each of the four pizzas, and split orders between them', () => {
+  for (const [id, { parts }] of Object.entries(recipes)) {
+    const S = farm({ ids: all.slice(0, -1) });
+    order(S, id); order(S, mu, 'tableB'); step(S, dt);
+    assert.equal(S.benches.benchA.for, id); assert.deepEqual(benchNeeds(S, 'benchA'), parts);
+    assert.equal(S.benches.benchB.for, mu); assert.deepEqual(benchNeeds(S, 'benchB'), ['massa', 'mussarela']);
+  }
+});
+
+test('two cooks build and bake the four-part calabresa pizza', () => {
+  const S = farm({ ids: all.slice(0, all.indexOf('tableC') + 1), players: 2 }), [a, b] = Object.values(S.players), cal = 'pizzaCalabresa';
+  order(S, mu); const guest = order(S, cal, 'tableC');
+  at(S, 'benchB', a); a.carry.push('massa', 'cebola');
+  step(S, 0.5);
+  assert.deepEqual(S.benches.benchB, { for: cal, has: ['massa', 'cebola'], out: null });
+  at(S, 'benchB', b); b.carry.push('mussarela', 'calabresa', 'tomate', 'uva');
+  const events = step(S, 0.5);
+  assert.deepEqual(events.filter(e => e.to === 'benchB').map(e => [e.pid, e.item]), [[b.id, 'mussarela'], [b.id, 'calabresa']]);
+  assert.ok(events.some(e => e.e === 'made' && e.at === 'benchB' && e.item === 'cruaCalabresa'));
+  assert.deepEqual(b.carry, ['tomate', 'uva', 'cruaCalabresa']);
+  at(S, 'oven', b); step(S, PLACES[place].stations.oven.time / PACE + 0.5);
+  assert.ok(b.carry.includes(cal));
+  at(S, 'tableC', b); step(S, 0.5);
+  assert.equal(guest.ate, cal);
+});
+
+test('luzes adds 15% of every dish price to its tip, even after a long wait', () => {
+  for (const item of PLACES[place].menu) for (const mood of [0, 0.6, 1]) {
+    const price = ITEMS[item].price, pool = Object.hasOwn(recipes, item) ? 'tableA' : 'tubA';
+    const tips = [false, true].map(lights => {
+      const S = farm({ ids: all.slice(0, all.indexOf('luzes') + Number(lights)) });
+      const g = order(S, item, pool); g.mood = mood;
+      if (pool === 'tubA') delete g.group;
+      at(S, pool); S.players.p1.carry.push(item);
+      const [payment] = step(S, dt).filter(e => e.e === 'pay');
+      assert.equal(payment.amount, price + payment.tip);
+      const tip = Math.floor(price * (g.mood ** TIP_MOOD_EXPONENT * TIP_BASE + (lights ? 0.15 : 0)) + 1e-8);
+      assert.equal(payment.tip, tip, `${item}, mood ${mood}, lights ${lights}`);
+      return payment.tip;
+    });
+    assert.ok(Math.abs(tips[1] - tips[0] - price * 0.15) < 1);
+  }
+});
+
+test('the puller stands by the pad and rests even with hungry guests and work at the pot', () => {
+  const S = farm({ ids: all.slice(0, all.indexOf('burrinho')) }), { pad, cost } = unlocks.burrinho;
+  Object.assign(S.players.p1, pad); S.wallet = cost;
+  const unattended = awayCoins(S, 600);
+  assert.ok(step(S, 3).some(e => e.e === 'unlock' && e.id === 'burrinho'));
+  const h = S.helpers.find(h => h.role === 'puller'), state = () => [h.x, h.z, h.rest, h.moving, h.carry];
+  assert.deepEqual(state(), [pad.x, pad.z, true, false, []]);
+  assert.equal(awayCoins(S, 600), unattended);
+  order(S, ma); S.machines.pot.out = 4;
+  const events = step(S, 90);
+  assert.ok(!events.some(e => e.hid === h.id));
+  assert.deepEqual(state(), [pad.x, pad.z, true, false, []]);
+});
+
 test('oven queues four raw pizzas, bakes in order and waits with four cooked pizzas on the shelf', () => {
   const S = farm({ progress: { upgrades: { basket: 1 } } }), p = S.players.p1, oven = S.ovens.oven;
   const time = PLACES[place].stations.oven.time / PACE;
@@ -180,7 +238,7 @@ function checkSeats(S) {
     occupied.add(key);
     assert.equal(!!g.group, !!PLACES[place].stations[g.pool].group);
   }
-  for (const id of ['tableA', 'tableB']) {
+  for (const id of ['tableA', 'tableB', 'tableC']) {
     const parties = new Set(S.guests.filter(g => g.pool === id && g.st !== 'leave').map(g => g.group));
     assert.ok(parties.size <= 1, `${id} assigned twice`);
   }
@@ -301,11 +359,11 @@ function random(seed) {
 for (const players of [1, 4]) test(`30 random autumn minutes with ${players} playing: whole coins and every part or pizza accounted for`, t => {
   const S = farm({ players, arrivals: true, progress: { upgrades: { basket: 2 } } }), rng = random(530 + players);
   const { stations } = PLACES[place];
-  const goods = Object.keys(stations).filter(id => ['source', 'machine', 'bench', 'oven', 'pool'].includes(stations[id].type));
-  const byItem = { [rawMu]: recipes[mu].parts, [rawMa]: recipes[ma].parts, [mu]: recipes[mu].parts, [ma]: recipes[ma].parts };
-  const parts = ['massa', 'mussarela', 'tomate'], used = Object.fromEntries(parts.map(i => [i, 0]));
-  const pizzas = { [rawMu]: 0, [rawMa]: 0, [mu]: 0, [ma]: 0 };
-  const raw = { [mu]: rawMu, [ma]: rawMa };
+  const goods = Object.keys(stations).filter(id => ['source', 'machine', 'bench', 'oven', 'pool'].includes(stations[id].type) && (!stations[id].unlock || S.unlocked[stations[id].unlock]));
+  const byItem = Object.fromEntries(Object.entries(recipes).flatMap(([id, { raw, parts }]) => [[id, parts], [raw, parts]]));
+  const parts = [...new Set(Object.values(byItem).flat())], used = Object.fromEntries(parts.map(i => [i, 0]));
+  const pizzas = Object.fromEntries(Object.keys(byItem).map(i => [i, 0]));
+  const raw = Object.fromEntries(Object.entries(recipes).map(([id, recipe]) => [id, recipe.raw]));
   const startingSpend = Object.values(S.pads).reduce((a, b) => a + b, 0)
     + Object.entries(S.upgrades).reduce((n, [id, lv]) => n + upgrades[id].costs.slice(0, lv).reduce((a, b) => a + b, 0), 0);
   let paid = 0, baked = 0, served = 0;
@@ -316,25 +374,25 @@ for (const players of [1, 4]) test(`30 random autumn minutes with ${players} pla
     for (const p of patients) if (rng() < 0.66) {
       const pick = list => list[Math.floor(rng() * list.length)];
       const wants = S.guests.filter(g => g.st === 'wait' && g.want && p.carry.includes(g.want.item));
-      const needs = benchNeeds(S, 'benchA');
+      const bench = Object.keys(S.benches).find(id => benchNeeds(S, id).some(item => p.carry.includes(item)));
       if (handsStuck(S, p) && rng() < 0.2) { at(S, 'compost', p); dropCarry(S, p.id); }
       else if (wants.length && rng() < 0.6) at(S, pick(wants).pool, p);
       else if ((p.carry.some(item => Object.values(raw).includes(item)) || S.ovens.oven.out.length && !p.carry.length) && rng() < 0.7) at(S, 'oven', p);
-      else if (needs.some(item => p.carry.includes(item)) && rng() < 0.55) at(S, 'benchA', p);
+      else if (bench && rng() < 0.55) at(S, bench, p);
       else at(S, pick(goods), p);
     }
     for (const e of step(S, 1, rng)) {
       if (e.e === 'pay') { assert.ok(Number.isSafeInteger(e.amount)); paid += e.amount; }
       if (e.e === 'pick' && stations[e.src].part) add(used, e.item, 1);
-      if (e.e === 'made' && e.at === 'benchA') pizzas[e.item]++;
+      if (e.e === 'made' && e.at in S.benches) pizzas[e.item]++;
       if (e.e === 'made' && e.at === 'oven') { pizzas[raw[e.item]]--; pizzas[e.item]++; baked++; }
       if (e.e === 'serve' && Object.hasOwn(pizzas, e.item)) { debit(e.item); served++; }
       if (e.e === 'toss') for (const item of e.items) debit(item);
     }
     checkSeats(S);
-    const stuff = [...S.benches.benchA.has, S.benches.benchA.out, ...S.ovens.oven.in, ...S.ovens.oven.out,
+    const stuff = [...Object.values(S.benches).flatMap(b => [...b.has, b.out]), ...S.ovens.oven.in, ...S.ovens.oven.out,
       ...patients.flatMap(p => p.carry), ...S.helpers.flatMap(h => h.carry)];
-    const stock = { massa: 0, mussarela: 0, tomate: 0 };
+    const stock = Object.fromEntries(parts.map(i => [i, 0]));
     for (const item of stuff) add(stock, item, 1);
     assert.deepEqual(stock, used);
     for (const item in pizzas) assert.equal(stuff.filter(i => i === item).length, pizzas[item], item);
@@ -348,17 +406,26 @@ for (const players of [1, 4]) test(`30 random autumn minutes with ${players} pla
 
 const seeds = [1, 2, 3, 4];
 for (const seed of seeds) test(`Taste unlock cadence with one and two practice players (seed ${seed})`, t => {
-  const runs = [1, 2].map(count => play({ place, seed, count, limit: 17 * 60 }).purchases.filter(e => e.e === 'unlock' && e.id !== ending));
+  const runs = [1, 2].map(count => play({ place, seed, count, limit: 17 * 60 }).purchases.filter(e => e.e === 'unlock' && taste.includes(e.id)));
   for (const run of runs) {
     assert.deepEqual(run.map(e => e.id), taste);
     assert.ok(run[0].time <= 75);
-    assert.ok(run.find(e => e.id === 'pizza').time <= 300);
+    assert.ok(run.find(e => e.id === 'pizza').time <= 210);
     assert.ok(run.every((e, i) => e.time - (run[i - 1]?.time ?? 0) <= 150));
   }
   const [solo, duo] = runs.map(run => run.at(-1).time);
-  assert.ok(solo >= 13.5 * 60 && solo <= 17 * 60);
+  assert.ok(solo >= 12 * 60 && solo <= 17 * 60);
   assert.ok(duo <= solo * 0.75);
   t.diagnostic(`solo ${solo.toFixed(0)}s, co-op ${duo.toFixed(0)}s`);
+});
+
+test('one practice player finishes the whole farm in 45 to 60 minutes', t => {
+  const run = play({ place, limit: 60 * 60 }), opened = run.purchases.filter(e => e.e === 'unlock');
+  assert.deepEqual(opened.map(e => e.id), all);
+  assert.equal(opened.at(-1).id, ending);
+  assert.ok(run.S.done && run.time >= 45 * 60 && run.time <= 60 * 60, `${run.time}s`);
+  for (const dish of Object.keys(recipes)) assert.ok(run.dishes[dish] > 0, dish);
+  t.diagnostic(`${(run.time / 60).toFixed(1)} minutes, ${opened.length} unlocks`);
 });
 
 for (const [id, level] of [['pinhao', 1], ['pizza', 2], ['tomate', 3]]) test(`${id} raises one player's income by at least 12% (four seeds)`, t => {

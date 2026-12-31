@@ -14,7 +14,6 @@ const { addPlayer, createState, serialize, startTrip, step, view } = sim;
 const dt = 1 / 24, json = (x) => JSON.parse(JSON.stringify(x)), { autumn } = PLACES, { benchA, oven } = autumn.stations;
 const mu = 'pizzaMucarela', ma = 'pizzaMarguerita', rawMu = autumn.recipes[mu].raw, rawMa = autumn.recipes[ma].raw;
 const allOf = (place, but) => Object.fromEntries(Object.keys(PLACES[place].unlocks).filter((id) => id !== but).map((id) => [id, true]));
-const paidOf = (place, but) => Object.fromEntries(Object.entries(PLACES[place].unlocks).filter(([id]) => id !== but).map(([id, u]) => [id, u.cost]));
 function rngOf(x) { return () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32; }
 
 // The last version without autumn, as it is online: only in a folder that goes away again.
@@ -38,10 +37,12 @@ const WRITTEN = {
 
 const add = (S, of = sim) => { of.addPlayer(S, { id: 'p1', name: 'Ana', color: COLORS[0] }); return S.players.p1; };
 function go(S, to, of = sim, rng) { assert.equal(of.startTrip(S, 'p1', to), true, `to ${to}`); for (let i = 0; i < (TRIP_SECONDS + 1) * 24 && S.place !== to; i++) of.step(S, dt, rng); assert.equal(S.place, to); }
-// A kitchen in the middle of everything; without helpers, so that only players change it.
+// A Taste-era kitchen: the later waiter and second bench are not open yet.
 const KITCHEN = { benches: { benchA: { for: ma, has: ['tomate', 'massa'], out: null } }, ovens: { oven: { in: [rawMa, rawMu], out: [mu, ma, mu], p: 0.4375 } } };
+const taste = Object.keys(autumn.unlocks).slice(0, Object.keys(autumn.unlocks).indexOf('cutia') + 1);
+const tastePaid = Object.fromEntries(taste.map(id => [id, autumn.unlocks[id].cost]));
 const FARM = {
-  wallet: 77, earned: 9000, unlocked: { ...allOf('autumn', 'forno') }, pads: { ...paidOf('autumn', 'forno'), forno: 120 }, upgrades: { basket: 1 },
+  wallet: 77, earned: 9000, unlocked: Object.fromEntries(taste.map(id => [id, true])), pads: { ...tastePaid, forno: 120 }, upgrades: { basket: 1 },
   machines: { press: { in: 3, out: 2, p: 0.5 }, pot: { in: 1, out: 4, p: 0.25 } }, piles: { tubA: 5, tubB: 0, tableA: 88, tableB: 0 }, time: 700.5, done: false, ...KITCHEN,
 };
 const room = (farm = FARM, more = {}) => json({ ...serialize(createState()), open: ['summer', 'autumn'], place: 'autumn', places: { summer: JSON.parse(WRITTEN.atBeach).places.summer, autumn: farm }, ...more });
@@ -106,7 +107,7 @@ test('a loaded kitchen goes on: the pizza is finished, the oven bakes on', () =>
 });
 
 test('what makes no sense loses only itself', () => {
-  const NAMES = ['constructor', '__proto__', 'toString', 'hasOwnProperty', '', 'pizzaCalabresa', 'cruaCalabresa', 7, null, true, {}, [], ['massa'], [mu], [rawMu]];
+  const NAMES = ['constructor', '__proto__', 'toString', 'hasOwnProperty', '', 'pizzaGigante', 'cruaGigante', 7, null, true, {}, [], ['massa'], [mu], [rawMu]];
   const empty = { for: null, has: [], out: null }, cold = { in: [], out: [], p: 0 };
   for (const odd of [...NAMES, undefined, 'x', NaN]) {
     const what = JSON.stringify(odd) ?? String(odd), noList = Array.isArray(odd) ? { 0: rawMu, 1: mu, length: 2 } : odd;

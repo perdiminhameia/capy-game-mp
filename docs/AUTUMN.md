@@ -27,18 +27,20 @@ Fixed in every room:
 | helper pads | | `gralha` 0.8, 10 · `cutia` -6.2, 10 · `gamba` 3.4, 10 · `burrinho` 6.2, 10 | |
 
 Movable later (now: one good arrangement):
-| id | model | type | solid w, d | gives / makes |
-|---|---|---|---|---|
-| `vine1`, `vine2` | `vine` | source | 1.8, 1.2 | `uva` |
-| `press` | `press` | machine | 1.8, 1.4 | 2 `uva` → `sucoUva` |
-| `araucaria1`, `araucaria2` | `araucaria` | source | 1.4, 1.4 | `pinhao` |
-| `pot` | `pot` | machine | 1.8, 1.4 | 1 `pinhao` → `pinhaoQuente` |
-| `dough` | `dough` | source, `part: true` | 2.0, 1.4 | `massa` |
-| `dairy` | `dairy` | source, `part: true` | 2.4, 1.8 | `mussarela` |
-| `tomatoes` | `bed` | source, `part: true` | 2.2, 1.4 | `tomate` |
-| `benchA` (rest: `benchB`) | `bench` | bench | 2.2, 1.4 | builds pizzas |
-| `tubA`, `tubB` (rest: `tubC`) | `tub` | pool | 3.8, 3.0 | 3 seats, `menu: ['sucoUva', 'pinhaoQuente']` |
-| `tableA`, `tableB` (rest: `tableC`) | `table` | pool, `group: true` | 3.6, 2.6 | 3 seats, `menu`: the pizzas |
+| id | model | type | centre x, z in layout 0 | solid w, d | gives / makes |
+|---|---|---|---|---|---|
+| `vine1`, `vine2` | `vine` | source | -2.1, -7 · 1.4, -7 | 1.8, 1.2 | `uva` |
+| `press` | `press` | machine | -2.1, -3.2 | 1.8, 1.4 | 2 `uva` → `sucoUva` |
+| `araucaria1`, `araucaria2` | `araucaria` | source | 6.8, -8 · 6.8, -11 | 1.4, 1.4 | `pinhao` |
+| `pot` | `pot` | machine | 2.8, -10.8 | 1.8, 1.4 | 1 `pinhao` → `pinhaoQuente` |
+| `dough` | `dough` | source, `part: true` | -6.6, -10.3 | 2.0, 1.4 | `massa` |
+| `dairy`, `dairy2` | `dairy` | source, `part: true` | -6.3, -14.3 · -6.6, 7.6 | 2.4, 1.8 | `mussarela` |
+| `tomatoes`, `onions` | `bed` | source, `part: true` | -1.5, -14.1 · 8.3, 7.5 | 2.2, 1.4 | `tomate`, `cebola` |
+| `bananas` | `bananaTree` | source, `part: true` | 8.8, 11.3 | 1.4, 1.4 | `banana` |
+| `smokehouse` | `smokehouse` | source, `part: true` | 8.3, 0.6 | 2.0, 1.8 | `calabresa` |
+| `benchA`, `benchB` | `bench` | bench | -6.6, -6.5 · 3.3, 7.2 | 2.2, 1.4 | builds pizzas |
+| `tubA`, `tubB`, `tubC` | `tub` | pool | 2, 4 · 7.3, 4 · -2.3, -10.6 | 3.8, 3.0 | 3 seats, `menu: ['sucoUva', 'pinhaoQuente']` |
+| `tableA`, `tableB`, `tableC` | `table` | pool, `group: true` | -6.6, 4 · 7.4, -16.5 · 2.8, -15.5 | 3.6, 2.6 | 3 seats, `menu`: the pizzas |
 
 Reach is 1.2 for counters (sources, machines, bench, oven) as at the beach: 1.0 looked like touching a counter that does not answer. 1.3 for tubs and tables. As at the beach (tests/places-layouts.test.js): 1 m or more between solids, counters out of reach of each other
 (gap at least the sum of both reaches, unless they give the same item), beside a wall either 1 m or nothing, coins and pads and the start free, nothing to read right behind a tree.
@@ -94,7 +96,7 @@ First real player: 587 s on the farm, 522 coins earned, vine2, tubB and pinhao o
 | `gamba2` Gambá garçonete | waiter |
 | `cutia2` Cutia ajudante | picker |
 | `dairy2` Mais uma vaquinha | second dairy |
-| `luzes` Varal de luzinhas | lanterns over the whole farm; only cozy, and every tip a little larger (`tips: 0.15` of the price, added like the shade's) |
+| `luzes` Varal de luzinhas | pad (-0.9, 1.5); lanterns over the whole farm, and every tip a little larger (`tips: 0.15` of the price, added like the shade's) |
 | `forno` Forno-capivara | the ending; `fills` names all 21 others, 22 pieces |
 Items: `banana` Banana, `calabresa` Calabresa, `cebola` Cebola 0; `cruaBanana`/`pizzaBanana` Pizza de banana com canela (parts massa, mussarela, banana), `cruaCalabresa`/`pizzaCalabresa` Pizza calabresa (massa, mussarela, calabresa, cebola). Harder pays more.
 `pizzaGigante` Pizza gigante: ordered only at `festa`, never carried.
