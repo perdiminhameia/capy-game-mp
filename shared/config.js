@@ -1,6 +1,7 @@
 // Single source of truth for layout and balance. Pure data, imported by the server and the browser.
 // Units: metres and seconds. x grows right, z grows towards the camera (bottom of the screen).
 import { AUTUMN, AUTUMN_ITEMS } from './autumn.js';
+import { AUTUMN_LAYOUTS } from './autumn-layouts.js';
 import { SHADE, SUMMER, SUMMER_ITEMS } from './summer.js';
 import { SUMMER_LAYOUTS } from './summer-layouts.js';
 
@@ -108,10 +109,10 @@ export const PLACES = {
   summer: SUMMER,
   autumn: AUTUMN,
 };
-// Where things stand can differ from room to room. A place with LAYOUTS has lists of parts (at the beach: the pools and chairs, and the kitchen); a room has one of
+// Where things stand can differ from room to room. A place with LAYOUTS has lists of parts (on the farm: back garden and front); a room has one of
 // each, named by their numbers: '3.7'. A part says for each station of its own [x, z] and for pools [x, z, pile x, pile z]; `pads`: those that don't lie on their station.
 // Everything a part doesn't name stays where the place itself has it. Lists only ever get longer, and what is in them never changes: rooms were made with it.
-export const LAYOUTS = { summer: SUMMER_LAYOUTS };
+export const LAYOUTS = { summer: SUMMER_LAYOUTS, autumn: AUTUMN_LAYOUTS };
 // One by chance for each place that has some: what a new room gets, for good.
 export const newLayouts = (rng = Math.random) => Object.fromEntries(Object.entries(LAYOUTS).map(([id, parts]) => [id, parts.map((list) => Math.floor(rng() * list.length)).join('.')]));
 function arrange(place, parts, layout) {
