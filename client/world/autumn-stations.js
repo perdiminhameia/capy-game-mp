@@ -1,6 +1,6 @@
-// The vineyard, wooden baths, farm table and the capybara savings oven. All face +z.
+// Farm stations and feast props. All face +z.
 import * as THREE from 'three';
-import { Builder, BONE as B, blob, box, cyl, lathe, rbox } from './kit.js';
+import { Builder, BONE as B, blob, box, cyl, disc, lathe, rbox, torus } from './kit.js';
 
 const TAU = Math.PI * 2, UP = [-Math.PI / 2, 0, 0];
 const OAK = 0xae6e40, END = 0xe6ae70, BARK = 0x815035, DARK = 0x59392d, IRON = 0x50535a;
@@ -66,7 +66,9 @@ const pinePoint = (tier, i, radius, lift) => {
   return [r * Math.sin(a), y + lift, r * Math.cos(a)];
 };
 const araucariaSlots = pineHangers.map(([tier, i]) => pinePoint(tier, i, 0.79, -0.26));
-export const AUTUMN_SLOTS = { vine: vineSlots, araucaria: araucariaSlots };
+const bananaSlots = [[-0.47, 1.70, 0.46], [-0.11, 1.83, 0.57], [0.33, 1.77, 0.53],
+  [-0.30, 1.32, 0.50], [0.10, 1.39, 0.63], [0.47, 1.32, 0.47]];
+export const AUTUMN_SLOTS = { vine: vineSlots, araucaria: araucariaSlots, bananaTree: bananaSlots };
 
 function araucaria() {
   const b = new Builder();
@@ -172,8 +174,353 @@ function table() {
   return b.build({ ao: 0.24, y1: 0.46 });
 }
 
+// Three bevelled rings, shared by the seat and the thick live-edge table top.
+function plank(outline, y, z, depth) {
+  const points = [], faces = [], n = outline.length;
+  for (const [h, inset] of [[y, 0.985], [y - 0.034, 1], [y - depth, 0.982]]) {
+    for (const [x, d] of outline) points.push([x * inset, h, z + d * inset]);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (const k of [0, n]) faces.push(i + k, j + k, i + k + n, j + k, j + k + n, i + k + n);
+    if (i > 0 && i < n - 1) faces.push(0, j, i);
+  }
+  return mesh(points, faces);
+}
+const rectangle = (x, z, clip) => [[-x + clip, -z], [x - clip, -z], [x, -z + clip], [x, z - clip],
+  [x - clip, z], [-x + clip, z], [-x, z - clip], [-x, -z + clip]];
+const SUN_GOLD = 0xffce53, SUN_DARK = 0x724733;
+function tableFlowers(b, p) {
+  b.group(p, [0, 0, 0], 1, () => {
+    b.add(lathe([[0.104, 0], [0.124, 0.06], [0.088, 0.27], [0.064, 0.27], [0.06, 0.20]], 6),
+      (x, y) => y > 0.22 ? 0xefd2a1 : 0x5a8d7a);
+    const sprigs = [[-0.16, 0.46, 0.015, -0.30], [0.11, 0.52, -0.025, 0.40]];
+    for (const [x, y, z, turn] of sprigs) {
+      rod(b, [0, 0.21, 0], [x, y, z], 0.014, 0x55734c, 3);
+      b.group([x, y, z], [-0.61, turn, 0], 1, () => {
+        const points = [[0, 0, 0.012]], faces = [];
+        for (let i = 0; i < 16; i++) {
+          const a = i * TAU / 16, r = i % 2 ? 0.079 : 0.139;
+          points.push([Math.sin(a) * r, Math.cos(a) * r, 0]);
+          faces.push(0, (i + 1) % 16 + 1, i + 1);
+        }
+        b.add(mesh(points, faces), SUN_GOLD);
+        b.add(disc(0.059, 7), SUN_DARK, { p: [0, 0, 0.014] });
+      });
+    }
+  });
+}
+const FEAST_TOP = 0.90;
+export const FEAST_SEATS = [[-2.25, -0.55], [-1.35, -0.55], [-0.45, -0.55], [0.45, -0.55], [1.35, -0.55], [2.25, -0.55]];
+export const FEAST_SEAT_Y = 0.40;
+export const FEAST_PIZZA = [0, 0.91, 0.35];
+function longTable() {
+  const b = new Builder();
+  b.add(plank(rectangle(2.58, 0.519, 0.12), FEAST_TOP, 0.355, 0.12), (x, y, z) => y < 0.84 ? OAK : z < 0.1 ? 0xe0a364 : END);
+  b.add(plank(rectangle(2.63, 0.315, 0.075), FEAST_SEAT_Y, -0.55, 0.09), 0xc48654);
+  for (const x of [-1.94, 1.94]) {
+    for (const z of [0.05, 0.68]) b.add(box(0.14, 0.805, 0.15), OAK, { p: [x, 0.411, z], r: [0, 0, Math.sign(x) * 0.105] });
+    b.add(box(0.21, 0.326, 0.33), OAK, { p: [x, 0.174, -0.55], r: [0, 0, Math.sign(x) * 0.11] });
+    b.add(box(0.24, 0.06, 0.48), BARK, { p: [x, 0.03, -0.55] });
+  }
+  b.add(box(4.1, 0.09, 0.08), BARK, { p: [0, 0.727, 0.69] });
+  b.add(box(4.0, 0.075, 0.075), BARK, { p: [0, 0.24, -0.58] });
+  const xPost = 2.705, rear = -0.80, front = 0.76, eave = 2.45;
+  for (const side of [-1, 1]) {
+    const x = side * xPost;
+    for (const z of [rear, front]) {
+      b.add(box(0.113, 2.52, 0.112), (x, y, z) => z > 0 ? END : OAK, { p: [x, 1.26, z] });
+      b.add(box(0.159, 0.21, 0.176), 0xa28b75, { p: [x, 0.105, z] });
+    }
+    b.add(box(0.135, 0.128, 1.79), END, { p: [x, eave, -0.005] });
+    rod(b, [x, 2.10, front], [x, eave - 0.055, 0.39], 0.045, OAK);
+    rod(b, [x, 2.10, rear], [x - side * 0.37, eave - 0.055, rear], 0.045, OAK);
+  }
+  b.add(box(5.57, 0.125, 0.138), END, { p: [0, eave, rear] });
+  const leaf = grapeLeaf(), colors = [0xb64f37, 0xe1a247, 0x81974d, 0xaeaa52, 0xd67436, 0x617846];
+  b.details();
+  // Plum linen with woven golden selvedges and a small turned hem at the front.
+  const seams = [-0.55, -0.51, -0.475, -0.43, 0.43, 0.475, 0.51, 0.55];
+  for (let i = 0; i < seams.length - 1; i++) {
+    const l = seams[i], r = seams[i + 1], col = [0xa7494c, 0xe6b879, 0xc35956, 0xa7494c, 0xc35956, 0xe6b879, 0xa7494c][i];
+    const fold = (x) => 0.008 * Math.cos(16 * x);
+    b.add(mesh([[l, 0.906, -0.163], [r, 0.906, -0.163], [r, 0.906, 0.869], [l, 0.906, 0.869],
+      [l, 0.734 + fold(l), 0.897], [r, 0.734 + fold(r), 0.897]], [0, 2, 1, 0, 3, 2, 3, 5, 2, 3, 4, 5]), col);
+  }
+  tableFlowers(b, [1.91, FEAST_TOP, 0.37]);
+  b.group([-1.93, FEAST_TOP, 0.23], [0, -0.12, 0], 1.18, () => {
+    b.add(lathe([[0.10, 0], [0.158, 0.16], [0.087, 0.30], [0.105, 0.34], [0.077, 0.34], [0.073, 0.295]], 7),
+      (x, y) => y > 0.275 ? 0xf3c99f : y > 0.16 ? 0x976084 : 0x614261);
+    b.add(torus(0.091, 0.019, 5, 3), 0x925b83, { p: [-0.117, 0.201, 0] });
+    b.add(disc(0.072, 7), 0x683342, { p: [0, 0.301, 0], r: UP });
+  });
+  for (const [x, z, turn] of [[-1.32, 0.54, 0.3], [1.40, 0.62, -0.42]]) {
+    b.add(blob(0.208, 0.104, 0.098, { n: 2.7, w: 7, h: 4 }), (x, y) => y > 1.01 ? 0xd98e47 : 0xbd733a,
+      { p: [x, 0.976, z], r: [0, turn, 0] });
+    for (const dx of [-0.085, 0, 0.085]) b.add(disc(1, 4), 0xf4c786, { r: [UP[0], 0, -0.6 - turn], s: [0.023, 0.053, 1],
+      p: [x + dx, 1.082 - Math.abs(dx) * 0.06, z - dx * Math.sin(turn)] });
+  }
+  // This U is open at the front, and the leaves never bridge the guests' heads.
+  for (let i = 0; i < 15; i++) {
+    const x = -2.55 + i * 0.36, p = [x, 2.49 + 0.08 * Math.cos(i * 1.7), rear + 0.048],
+      sway = 0.71 * Math.sin(i * 2.1), a = i % 2 ? sway : Math.PI + sway;
+    b.add(leaf, colors[i % colors.length], { p, s: 0.255 + 0.102 * (0.5 + 0.5 * Math.sin(i * 4)), r: [0.72, a, i % 2 ? 0.17 : -0.18, 'YXZ'], b: B.frond, v: p });
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 2.70;
+    for (const [y, z, turn, size, i] of [[2.50, -0.49, -0.3, 0.34, 0], [2.46, 0.06, 0.29, 0.31, 3], [2.50, 0.56, 2.55, 0.26, 4], [2.08, -0.79, 0.20, 0.24, 2]]) {
+      const p = [x, y, z];
+      b.add(leaf, colors[i], { p, s: size, r: [y < 2.4 ? 1.06 : 0.81, turn * side, 0, 'YXZ'], b: B.frond, v: p });
+    }
+  }
+  for (const x of [-2.64, -0.86, 2.66]) {
+    const z = Math.abs(x) > 2.5 ? -0.24 : rear + 0.04;
+    rod(b, [x, 2.44, z], [x, 2.31, z], 0.014, 0x6e593a, 3);
+    for (const [dx, dy, dz, r] of [[-0.049, 0, 0, 0.062], [0.047, -0.027, 0.027, 0.07], [0.005, -0.09, 0.012, 0.059]])
+      b.add(blob(r, r, r, { w: 4, h: 3 }), dy ? 0x724d80 : 0x8c6288, { p: [x + dx, 2.30 + dy, z + dz] });
+  }
+  const lamps = [-2.35, -1.55, -0.78, 0, 0.78, 1.55, 2.35].map((x) => [x, 2.35 - 0.12 * (1 - (x / xPost) ** 2), rear + 0.09]);
+  const cable = [[-xPost, eave - 0.02, rear], ...lamps.map(([x, y, z]) => [x, y + 0.069, z]), [xPost, eave - 0.02, rear]];
+  const verts = cable.flatMap(([x, y, z]) => [[x, y - 0.007, z + 0.005], [x, y + 0.007, z - 0.005]]), tris = [];
+  for (let i = 2; i < verts.length; i += 2) tris.push(i - 2, i, i - 1, i, i + 1, i - 1);
+  b.add(mesh(verts, tris), DARK);
+  for (const p of lamps) b.add(bulb, bulbColor(p[1]), { p, s: 0.83, k: 1.15 });
+  return b.build({ rig: true, ao: 0.26, y1: 0.6 });
+}
+
+export const CART_TOP = [0, 0.78, 0];
+export const CART_WHEEL_R = 0.42;
+export const CART_WHEELS = [[0, CART_WHEEL_R, 0.87], [0, CART_WHEEL_R, -0.87]];
+const CART_PAINT = 0x4d755e, BRASS = 0xeaaf52;
+function cart() {
+  const b = new Builder();
+  b.add(lathe([[0.67, 0.675], [0.815, 0.675], [0.85, 0.75], [0.85, 0.78]], 16), END);
+  // A single disk keeps the board flat while the ring underneath is trimmed in green.
+  b.add(disc(0.85, 16), (x, y, z) => z > 0.23 ? 0xe8ab68 : END, { p: CART_TOP, r: UP });
+  b.add(lathe([[0.804, 0.641], [0.816, 0.679]], 16), CART_PAINT);
+  b.add(box(0.19, 0.12, 1.67), BARK, { p: [0, 0.456, 0] });
+  b.add(box(1.43, 0.13, 0.41), OAK, { p: [0, 0.602, 0] });
+  b.details();
+  for (const z of [-0.45, -0.15, 0.15, 0.45]) {
+    const x = Math.sqrt(0.85 ** 2 - z * z) - 0.027, h = CART_TOP[1] + 0.001;
+    b.add(mesh([[-x, h, z], [x, h, z], [x, h, z + 0.009], [-x, h, z + 0.009]], [0, 2, 1, 0, 3, 2]), 0xbb7950);
+  }
+  for (const x of [-1, 1]) {
+    for (const z of [-0.26, 0.26]) rod(b, [x * 0.61, 0.56, z * 0.67], [x * 1.016, 0.60, z], 0.041, OAK);
+    rod(b, [x * 1.016, 0.60, -0.27], [x * 1.016, 0.60, 0.27], 0.041, CART_PAINT, 5);
+    b.add(disc(0.034, 4), BRASS, { p: [x * 0.73, 0.782, 0.045], r: UP });
+  }
+  b.add(lathe([[0.081, 0], [0.066, 0.027], [0.05, 0.073], [0.025, 0.11]], 6), BRASS, { p: [0.99, 0.67, 0.18] });
+  b.add(box(0.037, 0.057, 0.037), BARK, { p: [0.99, 0.646, 0.18] });
+  return b.build({ rig: true });
+}
+function cartWheel() {
+  const b = new Builder(), r = CART_WHEEL_R, o = { r: [Math.PI / 2, 0, 0] };
+  b.add(lathe([[r - 0.068, -0.038], [r, -0.033], [r, 0.033], [r - 0.068, 0.038], [r - 0.068, -0.038]], 10), (x, y, z) => Math.hypot(x, y) > 0.412 ? CART_PAINT : OAK, o);
+  for (let i = 0; i < 5; i++) {
+    const a = i * TAU / 5;
+    rod(b, [0, 0, 0], [0.375 * Math.sin(a), 0.375 * Math.cos(a), 0], 0.037, END, 3, 0.048);
+  }
+  b.add(cyl(0.096, 0.096, 0.111, 7), BARK, o);
+  b.details();
+  b.add(cyl(0.044, 0.044, 0.126, 5), BRASS, o);
+  return b.build();
+}
+
+// The shared board and rolled crust have no cuts between quarters. Only the filling changes.
+const PIZZA_STEPS = 32;
+const onPizza = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+export function giantPizza(quarters, baked) {
+  const b = new Builder();
+  b.add(lathe([[0.994, 0], [1, 0.022], [0.975, 0.041], [0.78, 0.041]], 24),
+    (x, y, z) => y < 0.033 ? 0x9f673e : Math.sin(z * 25) > 0 ? 0xd19a60 : 0xc48b54);
+  const rings = [[0.925, 0.032], [0.982, 0.105], [0.956, 0.188], [0.874, 0.201], [0.812, 0.125]],
+    rim = [], rimFaces = [];
+  for (const [r, y] of rings) for (let i = 0; i < PIZZA_STEPS; i++) {
+    const a = i * TAU / PIZZA_STEPS, wave = 0.012 * Math.sin(7 * a) + 0.006 * Math.cos(11 * a);
+    rim.push(onPizza(a, r + wave, y + wave * (y > 0.12 ? 1.65 : 0.4)));
+  }
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < PIZZA_STEPS; i++) {
+    const k = j * PIZZA_STEPS, n = (i + 1) % PIZZA_STEPS;
+    rimFaces.push(k + i, k + n, k + i + PIZZA_STEPS, k + n, k + n + PIZZA_STEPS, k + i + PIZZA_STEPS);
+  }
+  b.add(mesh(rim, rimFaces), (x, y, z) => {
+    if (!baked) return y < 0.115 ? 0xdfc395 : y < 0.184 ? 0xead1a5 : 0xf8e3bc;
+    if (y < 0.12) return 0xb27439;
+    return y > 0.205 ? 0xc37b39 : y > 0.183 ? 0xe1a14d : 0xd99846;
+  });
+  const crust = (i) => rim[(rings.length - 1) * PIZZA_STEPS + i % PIZZA_STEPS];
+  b.details();
+  for (let q = 0; q < 4; q++) {
+    const kind = quarters[q], steps = PIZZA_STEPS / 4;
+    const outer = Array.from({ length: steps + 1 }, (_, i) => crust(steps * q + i));
+    const center = [0, 0.117, 0], top = [center, ...outer], faces = [];
+    for (let i = 1; i <= steps; i++) faces.push(0, i, i + 1);
+    b.add(mesh(top, faces), kind ? kind === 'Banana' ? 0xe5ab4d : baked ? 0xb75130 : 0xd77555 : baked ? 0xe4b373 : 0xf1dcb5);
+    if (!kind) continue;
+    const cheese = [onPizza(0, 0, 0.127), ...outer.map(([x, y, z], i) => {
+      const s = 0.93 + Math.cos((i + q * steps) * 2.51) * 0.02;
+      return [x * s, y + 0.012, z * s];
+    })];
+    const melt = kind === 'Banana' ? (baked ? 0xf4cb72 : 0xf8e4b0) : (baked ? 0xf6bf58 : 0xfcf0d3);
+    b.add(mesh(cheese, faces), melt);
+    // On a phone these need big silhouettes, with the same topping marks as the handheld pizzas.
+    b.group([0, 0.157, 0], [0, q * Math.PI / 2, 0], 1, () => {
+      const stamp = (x, z, rx, rz, color, seg = 8, y = 0, a = 0) => b.add(disc(1, seg), color,
+        { p: [x, y, z], r: [UP[0], 0, a], s: [rx, rz, 1] });
+      const pattern = [[0.23, 0.25], [0.19, 0.57], [0.57, 0.23], [0.45, 0.48]];
+      if (baked) {
+        stamp(0.38, 0.18, 0.042, 0.016, 0xffdc83, 4, -0.009, -0.8);
+        stamp(0.22, 0.42, 0.026, 0.014, 0xffdb78, 4, -0.008, 0.5);
+      }
+      if (kind === 'Mucarela') {
+        for (const [i, [x, z]] of pattern.entries()) stamp(x, z, 0.11, 0.039, baked ? 0xda923b : 0xead7ad, 6, 0, i * 1.5);
+        b.add(blob(0.088, 0.044, 0.065, { w: 6, h: 4 }), 0x494030, { p: [0.34, 0.005, 0.37], r: [0, -0.37, 0] });
+        stamp(0.345, 0.378, 0.029, 0.024, 0x2b2527, 6, 0.051);
+      } else if (kind === 'Marguerita') {
+        for (const [x, z] of pattern.slice(0, 3)) {
+          stamp(x, z, 0.117, 0.111, baked ? 0xc94637 : 0xe45346);
+          for (let i = 0; i < 5; i++) {
+            const a = i * TAU / 5;
+            stamp(x + Math.sin(a) * 0.034, z + Math.cos(a) * 0.034, 0.027, 0.039, 0xffeac7, 3, 0.004, a);
+          }
+        }
+        for (const [x, z, a] of [[0.41, 0.50, -0.97], [0.54, 0.45, 0.63], [0.36, 0.40, -0.42]])
+          stamp(x, z, 0.045, 0.102, baked ? 0x558343 : 0x559c4b, 4, 0.007, a);
+      } else if (kind === 'Banana') {
+        for (const [i, [x, z]] of pattern.entries()) {
+          const a = i % 2 ? -0.68 : 0.87;
+          stamp(x, z, 0.071, 0.134, baked ? 0xffda66 : 0xffe481, 8, 0, a);
+          for (const d of [-0.033, 0.033]) stamp(x - Math.sin(a) * d, z - Math.cos(a) * d, 0.058, 0.012, 0x9e6430, 4, 0.004, a);
+        }
+      } else if (kind === 'Calabresa') {
+        const onion = new THREE.RingGeometry(0.054, 0.086, 8);
+        for (const [i, [x, z]] of pattern.entries()) {
+          stamp(x, z, 0.103, 0.096, baked ? 0x933f37 : 0xb04a42);
+          b.add(onion, 0xfff3e7, { p: [x + (i % 2 ? 0.038 : -0.049), 0.006, z + (i % 2 ? -0.05 : 0.041)], r: UP });
+        }
+      }
+    });
+  }
+  return b.build();
+}
+
+// Rolled new growth and bent, split blades above the reachable bunches. The strips share a midrib.
+const bladeShape = [[0, 0, 0], [0.18, 0.17, 0.15], [0.36, 0.24, 0.26], [0.54, 0.22, 0.243],
+  [0.72, 0.14, 0.215], [0.87, -0.025, 0.133], [1.03, -0.28, 0]];
+function bananaBlade() {
+  const stations = bladeShape;
+  const points = [], faces = [];
+  for (const side of [-1, 1]) for (let i = 1; i < stations.length; i++) {
+    const [az, ay, aw] = stations[i - 1], [bz, by, bw] = stations[i];
+    const slash = i <= 2 || i === 6 ? 1 : (i + side) % 3 ? 0.53 : 0.65;
+    const tip = points.length;
+    points.push([0, ay + 0.012, az], [side * aw * slash, ay - aw * 0.26, az + aw * 0.09],
+      [side * bw, by - bw * 0.64, bz + bw * 0.14], [0, by + 0.012, bz]);
+    const panel = side < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const blade = i === 1 ? panel.slice(3) : i === stations.length - 1 ? panel.slice(0, 3) : panel;
+    faces.push(...blade.map((j) => j + tip));
+    const back = points.length;
+    points.push(...points.slice(tip, back).map(([x, y, z]) => [x, y - 0.006, z]));
+    faces.push(...blade.reverse().map((j) => j + back));
+  }
+  return mesh(points, faces);
+}
+function bananaTree() {
+  const b = new Builder();
+  const stems = [
+    [0.11, -0.15, 2.55, 0.18, -0.08, 0.04], [-0.34, -0.025, 2.18, 0.108, -0.14, 0.01], [0.32, -0.28, 1.87, 0.104, 0.14, 0.025],
+  ];
+  for (const [x, z, h, r, dx, dz] of stems) {
+    const g = lathe([[r, 0], [r * 0.73, 0.21], [r * 0.54, h * 0.62], [r * 0.44, h * 0.9], [r * 0.27, h]], 6).clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const k = p.getY(i) / h;
+      p.setXYZ(i, p.getX(i) + dx * k * k, p.getY(i), p.getZ(i) + dz * k);
+    }
+    g.computeVertexNormals();
+    b.add(g, (px, y, pz) => y < 0.24 ? 0x999458 : y > h * 0.8 ? 0x91a554 : px - x + (pz - z) * 0.6 > 0 ? 0x92a25c : 0x708d51,
+      { p: [x, 0, z] });
+  }
+  const blade = bananaBlade();
+  const veinVerts = bladeShape.slice(0, -1).flatMap(([z, y], i) => {
+    const w = 0.022 - i * 0.003;
+    return [[-w, y + 0.014, z], [w, y + 0.014, z]];
+  }), veinFaces = [];
+  for (let i = 2; i < veinVerts.length; i += 2) veinFaces.push(i - 2, i, i - 1, i, i + 1, i - 1);
+  const vein = mesh(veinVerts, veinFaces);
+  const crowns = [
+    [0, 2.47, -0.12, -1.16, 0.31, 1.07, 0x66924d], [0.04, 2.47, -0.15, 1.02, 0.28, 1.10, 0x689346],
+    [0.04, 2.47, -0.13, -2.70, -0.05, 1.11, 0x83a64d], [0.03, 2.42, -0.10, 2.30, 0.18, 1.10, 0x548247],
+    [-0.47, 2.17, 0, -1.24, -0.20, 0.85, 0x799b52], [-0.47, 2.13, -0.04, -2.22, 0.13, 0.72, 0x709451],
+    [0.45, 1.84, -0.24, 1.12, -0.32, 0.71, 0x8ca954], [0.44, 1.81, -0.23, 2.4, -0.32, 0.72, 0x62884b],
+  ];
+  for (const [i, [x, y, z, a, pitch, s, col]] of crowns.entries()) {
+    if (i === 4) b.details();
+    const p = [x, y, z];
+    const pose = { p, r: [pitch, a, (i % 3 - 1) * 0.23, 'YXZ'], s, b: B.frond, v: p };
+    b.add(blade, col, pose);
+    b.add(vein, i % 2 ? 0xb1b261 : 0xa0aa54, pose);
+  }
+  b.add(lathe([[0.128, 0.56], [0.126, 0.591]], 6), 0xa4a560, { p: [0.106, 0, -0.141] });
+  b.add(cyl(0.009, 0.074, 0.43, 5), 0xb1b458, { p: [0.03, 2.69, -0.116], r: [0.01, 0, 0.071], b: B.frond, v: [0.03, 2.5, -0.116] });
+  // The green lower hand and its dark blossom are permanent; the six golden goods sit above it.
+  rod(b, [0.035, 2.37, -0.09], [0.01, 2.10, 0.36], 0.043, 0x668047, 5);
+  rod(b, [0.01, 2.10, 0.36], [0.015, 1.04, 0.49], 0.038, 0x75894b, 5, 0.021);
+  for (const [x, y, z] of bananaSlots) rod(b, [x, y + 0.27, z], [0.013, y + 0.34, 0.38], 0.022, 0x8a9b51, 3, 0.013);
+  for (const x of [-0.104, 0.008, 0.104]) {
+    rod(b, [0.015, 1.25, 0.50], [x, 1.15, 0.59], 0.042, 0xa6aa4e, 4, 0.053);
+    rod(b, [x, 1.15, 0.59], [x * 1.58, 1.22, 0.65], 0.052, 0xc2ab50, 4, 0.026);
+  }
+  b.add(blob(0.069, 0.118, 0.054, { w: 5, h: 3 }), 0x99636e, { p: [0.025, 1.022, 0.545], r: [0.22, 0, -0.1] });
+  return b.build({ rig: true, ao: 0.27, y1: 0.66 });
+}
+
+const bulb = mesh([[0, 0.094, 0], [0, -0.087, 0], [0.060, -0.018, 0], [0, -0.018, 0.060], [-0.060, -0.018, 0], [0, -0.018, -0.060]],
+  [0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 2, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 2]);
+const bulbColor = (y) => (x, h) => h > y + 0.06 ? 0xbd824e : h > y - 0.045 ? 0xffdc8c : 0xffb653;
+const POLES_X = 9.9, POLES_Y = 4.52, POLES_Z = [-19.78, -15, -8, 0.6, 8.5, 13.0];
+const spans = [];
+for (const z of POLES_Z.slice(1, -1)) spans.push([[-POLES_X, z], [POLES_X, z], 0.99]);
+for (const x of [-POLES_X, POLES_X]) for (let i = 1; i < POLES_Z.length; i++) spans.push([[x, POLES_Z[i - 1]], [x, POLES_Z[i]], 0.52]);
+const spanPoint = ([[x, z], [u, v], sag], t) => [x + (u - x) * t, POLES_Y - 4 * sag * t * (1 - t), z + (v - z) * t];
+export const LANTERN_BULBS = spans.flatMap((span) => {
+  const [a, b] = span, count = Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / 1.1);
+  return Array.from({ length: count }, (_, i) => {
+    const [x, y, z] = spanPoint(span, (i + 0.5) / count);
+    return [x, y - 0.074, z];
+  });
+});
+export function lanternStrings() {
+  // No shadow: callers put this one detail batch in the non-casting pass (`cast: false`).
+  const b = new Builder(); b.details();
+  for (const x of [-POLES_X, POLES_X]) for (const z of POLES_Z) {
+    b.add(box(0.115, POLES_Y + 0.09, 0.109), (x, y, z) => y > POLES_Y - 0.17 ? END : OAK,
+      { p: [x, (POLES_Y + 0.09) / 2, z] });
+  }
+  for (const span of spans) {
+    const [a, c] = span, across = a[1] === c[1], n = across ? 10 : Math.round((c[1] - a[1]) / 2), points = [], faces = [];
+    for (let i = 0; i <= n; i++) {
+      const [x, y, z] = spanPoint(span, i / n), dx = across ? 0 : 0.013, dz = across ? 0.013 : 0;
+      points.push([x - dx, y + 0.005, z - dz], [x + dx, y - 0.005, z + dz]);
+      if (i) {
+        const j = i * 2;
+        faces.push(j - 2, j, j - 1, j, j + 1, j - 1, j - 1, j, j - 2, j - 1, j + 1, j);
+      }
+    }
+    // Separate the reversed ribbon so its pair does not cancel the vertex normals.
+    const count = points.length, indices = [];
+    for (let i = 0; i < faces.length; i++) indices.push(faces[i] + (i % 12 < 6 ? 0 : count));
+    b.add(mesh([...points, ...points], indices), 0x635044);
+  }
+  for (const p of LANTERN_BULBS) b.add(bulb, bulbColor(p[1]), { p, k: 1.39 });
+  return b.build();
+}
+
 export const FORNO_MOUTH = [0, 1.16, 0.934];
 const CLAY = 0xd58357, LITE = 0xe9a06a, TOAST = 0xba6243, BRICK = 0xa9533d, COAL = 0x342229;
+const faceClay = new THREE.Color(0xd39269), firingBrown = new THREE.Color(0xb37b55), faceTint = new THREE.Color();
+const firedClay = (x, y, z) => faceTint.copy(faceClay).lerp(firingBrown, Math.min(0.88,
+  Math.max(0, (z - 0.34) * 2.3) * (y > 1.65 ? 0.81 : 0.26) + Math.max(0, Math.abs(x) - 0.4) * 1.6));
 const mouth = (b, fn) => b.group(FORNO_MOUTH, [-0.42, 0, 0], 1, fn);
 // The recessed arch ends on a solid hearth. A front-facing ring across the opening would read as a plaque, not an oven.
 function ovenDoor(b, frame) {
@@ -194,7 +541,22 @@ function ovenDoor(b, frame) {
     }
   });
 }
-const ear = (b, x) => b.add(blob(0.14, 0.17, 0.10, small), CLAY, { p: [x, 1.88, -0.02], r: [0.09, x * 0.50, -x * 0.68] });
+const ear = (b, x) => b.add(blob(0.118, 0.125, 0.09, small), TOAST, { p: [x, 1.92, -0.255], r: [-0.30, x * 0.50, -x * 0.35] });
+// The capybara's bridge ends in a single broad chisel, not a separate snout button.
+function muzzle() {
+  const points = [], faces = [];
+  for (const [z, w, lo, hi, c] of [[0.22, 0.555, 1.41, 1.817, 0.128], [0.66, 0.58, 1.465, 1.728, 0.114],
+    [0.977, 0.552, 1.524, 1.723, 0.070], [1.075, 0.494, 1.564, 1.665, 0.038]]) {
+    points.push([-w + c, lo, z], [w - c, lo, z], [w, lo + c, z], [w, hi - c, z], [w - c, hi, z],
+      [-w + c, hi, z], [-w, hi - c, z], [-w, lo + c, z]);
+  }
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    for (let ring = 0; ring < 24; ring += 8) faces.push(ring + i, ring + j, ring + i + 8, ring + j, ring + j + 8, ring + i + 8);
+    if (i > 0 && i < 7) faces.push(24, 24 + i, 24 + j);
+  }
+  return mesh(points, faces);
+}
 const lantern = (b, x, z) => {
   b.add(cyl(0.095, 0.123, 0.23, 4), 0xffb748, { p: [x, 0.38, z], r: [0, Math.PI / 4, 0] });
   b.add(cyl(0.07, 0.136, 0.10, 4), IRON, { p: [x, 0.55, z], r: [0, Math.PI / 4, 0] });
@@ -208,26 +570,30 @@ const fornoSolids = {
   2: (b) => b.add(blob(0.76, 0.57, 0.77, { n: 2.45, w: 9, h: 6 }), CLAY, { p: [0, 0.67, -0.065] }),
   3: (b) => b.pair(blob(0.28, 0.36, 0.45, small), TOAST, { p: [0.57, 0.47, -0.19] }),
   4: (b) => b.pair(blob(0.20, 0.18, 0.33, small), LITE, { p: [0.52, 0.29, 0.52] }),
-  5: (b) => b.add(blob(0.65, 0.55, 0.63, { n: 2.5, w: 8, h: 6 }), CLAY, { p: [0, 1.14, -0.22] }),
-  6: (b) => b.add(blob(0.64, 0.318, 0.63, { n: 3.1, w: 10, h: 6 }), LITE, { p: [0, 1.54, 0.19] }),
+  5: (b) => b.add(blob(0.659, 0.626, 0.63, { n: 2.8, w: 10, h: 7 }), firedClay, { p: [0, 1.25, -0.202] }),
+  6: (b) => b.add(muzzle(), firedClay),
   7: (b) => ear(b, -0.445),
   8: (b) => ear(b, 0.445),
   10: (b) => b.pair(blob(0.21, 0.22, 0.31, { n: 2.7, ...small }), CLAY, { p: [0.39, 1.225, 0.53] }),
   15: (b) => b.add(box(0.30, 0.54, 0.31), BRICK, { p: [0.06, 1.80, -0.52], r: [0, -0.1, 0.09] }),
 };
 const fornoDetails = {
-  7: (b) => b.add(blob(0.078, 0.10, 0.04, { w: 5, h: 3 }), BRICK, { p: [-0.455, 1.919, 0.052], r: [-0.40, -0.25, 0.30] }),
-  8: (b) => b.add(blob(0.078, 0.10, 0.04, { w: 5, h: 3 }), BRICK, { p: [0.455, 1.919, 0.052], r: [-0.40, 0.25, -0.30] }),
+  7: (b) => b.add(blob(0.069, 0.073, 0.03, { w: 5, h: 3 }), DARK, { p: [-0.45, 1.947, -0.181], r: [-0.56, -0.25, 0.14] }),
+  8: (b) => b.add(blob(0.069, 0.073, 0.03, { w: 5, h: 3 }), DARK, { p: [0.45, 1.947, -0.181], r: [-0.56, 0.25, -0.14] }),
   9: (b) => {
     // Carved sleepy eyes follow the forward-facing slope of the cheeks.
     const eye = mesh([[-0.106, 0, 0], [-0.062, 0.043, 0.007], [0.003, 0.052, 0.009], [0.066, 0.028, 0.003], [0.106, -0.022, 0],
       [0.05, -0.003, 0.014], [-0.003, 0.016, 0.023], [-0.06, 0.011, 0.019]], [0, 7, 1, 1, 7, 6, 1, 6, 2, 2, 6, 3, 3, 6, 5, 3, 5, 4]);
-    b.pair(eye, DARK, { p: [0.386, 1.754, 0.59], r: [-0.83, 0.34, -0.18, 'YXZ'] });
+    b.pair(eye, DARK, { p: [0.496, 1.803, 0.388], r: [-0.80, 0.51, -0.20, 'YXZ'] });
+    b.pair(blob(0.051, 0.036, 0.016, { w: 5, h: 3 }), 0x49302c,
+      { p: [0.49, 1.806, 0.402], r: [-0.80, 0.51, -0.20, 'YXZ'] });
   },
   11: (b) => ovenDoor(b, false),
   12: (b) => ovenDoor(b, true),
-  13: (b) => b.add(blob(0.24, 0.068, 0.082, { n: 2.6, w: 7, h: 4 }), TOAST, { p: [0, 1.59, 0.802], r: [-0.50, 0, 0] }),
-  14: (b) => b.pair(blob(0.041, 0.027, 0.035, { w: 5, h: 3 }), DARK, { p: [0.093, 1.618, 0.864] }),
+  13: (b) => b.add(mesh([[-0.432, 1.725, 0.973], [-0.29, 1.727, 0.87], [0.29, 1.727, 0.87], [0.432, 1.725, 0.973],
+    [0.326, 1.666, 1.077], [-0.326, 1.666, 1.077], [-0.33, 1.726, 0.977], [0.33, 1.726, 0.977]], [0, 5, 6, 6, 5, 4, 6, 4, 7, 7, 4, 3, 0, 6, 1, 1, 6, 7, 1, 7, 2, 2, 7, 3]),
+    (x, y) => y > 1.72 ? 0xbc855e : 0xac7855),
+  14: (b) => b.pair(blob(0.056, 0.024, 0.012, { w: 5, h: 3 }), DARK, { p: [0.276, 1.683, 1.055], r: [-0.91, 0, -0.17] }),
   16: (b) => {
     b.add(rbox(0.42, 0.095, 0.40, 0.035), TOAST, { p: [0.033, 2.09, -0.52], r: [0, -0.1, 0] });
     b.add(box(0.248, 0.014, 0.23), COAL, { p: [0.033, 2.139, -0.52], r: [0, -0.1, 0] });
@@ -264,4 +630,7 @@ export function forno(from = 0, to = 22, heap = false, base = from === 0) {
   return b.build({ rig: true, ao: 0.23, y1: 0.62 });
 }
 
-export const AUTUMN_MODELS = { vine: [vine, true], araucaria: [araucaria, true], tub: [tub, false], table: [table, false], forno: [forno, true] };
+export const AUTUMN_MODELS = {
+  vine: [vine, true], araucaria: [araucaria, true], tub: [tub, false], table: [table, false], forno: [forno, true],
+  longTable: [longTable, true], cart: [cart, true], cartWheel: [cartWheel, false], bananaTree: [bananaTree, true],
+};
