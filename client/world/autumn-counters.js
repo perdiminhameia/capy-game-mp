@@ -1,6 +1,6 @@
 // Farm kitchen counters. All coordinates are local, with the customer at +z.
 import * as THREE from 'three';
-import { Builder, box, rbox, blob, cyl, torus, BONE as B } from './kit.js';
+import { Builder, box, rbox, blob, cyl, disc, torus, BONE as B } from './kit.js';
 
 const W = 0xaa7046, DARK = 0x70452f, LIGHT = 0xe1b47e, CREAM = 0xf5e6c8, STONE = 0xa9a397, IRON = 0x393b3c, RED = 0xb85f45;
 const small = { w: 8, h: 5 };
@@ -113,14 +113,21 @@ function dairy() {
   b.add(cyl(.055,.055,.04,7), IRON, {p:[.99,1,-.57]});
   return finish(b, true);
 }
-function bed() {
+function bed(onions = false) {
   const b = new Builder(); block(b, 2.2, 0.3, 1.4, 0, 0.15, 0, W); block(b, 2.05, 0.03, 1.25, 0, 0.305, 0, DARK); b.details();
-  for (const x of [-0.7, 0, 0.7]) {
+  if (onions) {
+    // Cut leek-green blades, no stakes or tomato leaves. The same bed holds the violet bulbs.
+    for (const x of [-0.76, -0.38, 0, 0.38, 0.76]) for (let i = 0; i < 4; i++) {
+      const dx = (i - 1.5) * 0.063, y = 0.22 + 0.044 * Math.sin(x * 9 + i);
+      b.add(blob(0.026, y, 0.029, { w: 4, h: 3 }), i % 2 ? 0x828f53 : 0x53804c,
+        { p: [x + dx * 0.9, 0.32 + y * 0.77, -0.43 + (i % 2) * 0.094], r: [i % 2 ? 0.26 : -0.23, 0, -dx * 4] });
+    }
+  } else for (const x of [-0.7, 0, 0.7]) {
     b.add(cyl(0.025, 0.025, 0.85, 5), LIGHT, { p: [x, 0.72, -0.47] });
     for (const dx of [-0.16, 0.16]) b.add(blob(0.2, 0.12, 0.14, small), 0x5b9b49, { p: [x + dx, 0.62, -0.44], r: [0, 0, dx * 2] });
   }
   for (const z of [-.3,.15,.57]) block(b,1.95,.012,.025,0,.328,z,0x9e7048);
-  for (const x of [-.7,0,.7]) {
+  if (!onions) for (const x of [-.7,0,.7]) {
     b.add(blob(.18,.1,.1,{w:7,h:4}), 0x75b453, {p:[x,.86,-.47]});
     block(b,.11,.025,.025,x,.66,-.34,CREAM);
   }
@@ -201,4 +208,24 @@ function smokehouse() {
   for (const x of [.59,.68,.77]) b.add(blob(.045,.13,.035,{w:5,h:3}),0x669450,{p:[x,1.47,.08],r:[0,0,(x-.68)*2],...rig});
   return finish(b,true);
 }
+// Close, deliberately flat slices for the pie on a counter. The whole parts still fly in from trays.
+const UP = [-Math.PI / 2, 0, 0];
+export function benchTopping(item) {
+  const b = new Builder();
+  if (item === 'cebola') {
+    b.add(new THREE.RingGeometry(0.040, 0.062, 8), 0xb96eab, { r: UP });
+    b.add(new THREE.RingGeometry(0.035, 0.051, 8), 0xffecfa, { r: UP, p: [0, 0.003, 0] });
+  } else if (item === 'calabresa') {
+    b.add(disc(0.070, 9), 0x7f3730, { r: UP });
+    b.add(disc(0.055, 8), 0xb74e42, { r: UP, p: [0, 0.002, 0] });
+    b.add(disc(0.009, 4), 0xe4a180, { r: UP, p: [0.023, 0.005, -0.012] });
+    b.add(disc(0.008, 4), 0xf0ad8e, { r: UP, p: [-0.019, 0.004, 0.015] });
+  } else {
+    b.add(disc(1, 8), 0xd99c32, { r: UP, s: [0.064, 0.105, 1] });
+    b.add(disc(1, 8), 0xffdf73, { r: UP, p: [0, 0.002, 0], s: [0.055, 0.091, 1] });
+    for (const z of [-0.035, 0.035]) b.add(disc(1, 4), 0xb27a39, { r: UP, p: [0, 0.005, z], s: [0.043, 0.011, 1] });
+  }
+  return finish(b);
+}
+export const onionBed = () => bed(true);
 export const AUTUMN_COUNTERS = { smokehouse: [smokehouse, true], press: [press, true], pot: [pot, true], dough: [dough, false], dairy: [dairy, true], bed: [bed, false], bench: [bench, false], oven: [oven, false] };

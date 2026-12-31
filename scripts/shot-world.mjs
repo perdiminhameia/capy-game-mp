@@ -55,10 +55,26 @@ const SHOTS = {
   'autumn-tubs': ['view=autumn&run=0&x=4.6&z=4.7', { scale: 1 }],
   'autumn-gate': ['view=autumn&run=0&x=-1.3&z=12.8', { scale: 1 }],
   'autumn-early': ['view=autumn-early&run=0', { scale: 1 }],
-  'autumn-full': ['view=autumn-full&run=0&x=-4.6&z=-4.7', { scale: 1 }],
+  autumn: ['view=autumn&run=0&x=-5.6&z=-5.0', { scale: 1 }],
+  'autumn-full': ['view=autumn-full&run=0&x=4.5&z=6.8', { scale: 1 }],
+  'autumn-orchard': ['view=autumn-full&run=0&x=7.0&z=9.7', { scale: 1 }],
+  'feast-waiting': ['view=feast-oven&run=0&x=-4.5&z=-3.2', { scale: 1, idleCart: true }],
+  'autumn-ending-barn': ['view=autumn-ending&run=0&x=0&z=-17.3', { scale: 1, endingMove: true, steps: 160 }],
+  'autumn-full-north': ['view=autumn-full&run=0&x=2.9&z=-14.0', { scale: 1 }],
+  'feast-order': ['view=feast-order&run=0', { scale: 1, feastEvent: 'bell' }],
+  'feast-oven': ['view=feast-oven&run=0', { scale: 1 }],
+  'feast-bake': ['view=feast-bake&run=0', { scale: 1 }],
+  'feast-table': ['view=feast-table&run=0', { scale: 1 }],
+  'feast-eat': ['view=feast-eat&run=0', { scale: 1, feastEvent: 'feast' }],
+  'feast-sideways': ['view=feast-order&run=0&x=1.2', { scale: 1, landscape: true }],
+  'feast-desktop': ['view=feast-eat&run=0&x=3.0&z=-0.3', { desktop: true, feastEvent: 'feast' }],
   'autumn-sideways': ['view=autumn-full&run=0&x=-4.6&z=-4.7', { scale: 1, landscape: true }],
   'autumn-wardrobe': ['view=autumn&run=0&x=-2.4&z=-7.9', { scale: 1, close: true }],
-  'autumn-ending': ['view=forno-22&run=0', { scale: 1, done: 1.8 }],
+  'autumn-ending-rise': ['view=autumn-ending&run=0', { scale: 1, steps: 75 }],
+  'autumn-ending': ['view=autumn-ending&run=0', { scale: 1, steps: 160 }],
+  'autumn-lights': ['view=autumn-full&run=0&x=-1.7&z=10.3', { scale: 1 }],
+  'autumn-ending-sideways': ['view=autumn-ending&run=0', { scale: 1, landscape: true, steps: 135 }],
+  'autumn-ending-desktop': ['view=autumn-ending&run=0', { desktop: true, steps: 190 }],
 };
 async function castleSheet() {
   const names = [...Array.from({ length: 16 }, (_, i) => String(i)), 'done', 'animation'];
@@ -86,7 +102,10 @@ async function main(args) {
     for (const name of names) {
       const [query, o = {}] = SHOTS[name], { page, errors } = await openWorld(browser, s.url, query, o);
       if (o.landscape) { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForFunction(() => world.w === 844); }
-      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done, piece, fornoPiece, close, served }) => { for (let i = 0; i < steps; i++) step(1 / 30);
+      const stats = await page.evaluate(({ steps = 24, effects, honk, build, done, piece, fornoPiece, close, served, feastEvent, idleCart, endingMove }) => {
+        if (idleCart) { delete V.previewFeast; V.players.p2.z = -3.2; }
+        if (endingMove) V.players.p1.moving = true;
+        for (let i = 0; i < steps; i++) step(1 / 30);
         if (piece) { V = views['castle-' + piece](); V.players.p1.x = -1; V.players.p1.z = 10; for (let i = 0; i < 8; i++) step(1 / 30); }
         if (fornoPiece) { V = views['forno-' + fornoPiece](); for (let i = 0; i < 7; i++) step(1 / 30); }
         if (close) { V.players.p1.carry = []; world.closeUp = { x: 195, y: 180, w: 390, h: 250 }; for (let i = 0; i < 16; i++) step(1 / 30); }
@@ -96,6 +115,7 @@ async function main(args) {
           world.events([{ e: 'serve', pid: 'p1', item, guest: lead.id, x: lead.x, z: lead.z }], V);
           for (let i = 0; i < 34; i++) step(1 / 30);
         }
+        if (feastEvent) { world.events([{ e: feastEvent, id: 'festa', amount: 195 }], V); for (let i = 0; i < (feastEvent === 'feast' ? 13 : 18); i++) step(1 / 30); }
         if (honk) { world.events([sample().honk], V); for (let i = 0; i < 9; i++) step(1 / 30); }
         if (build) { delete V.unlocked.castle; step(1 / 30); V.unlocked.castle = true; for (let i = 0; i < build * 30; i++) step(1 / 30); }
         if (done) { world.events([sample().done], V); for (let i = 0; i < done * 30; i++) step(1 / 30); }

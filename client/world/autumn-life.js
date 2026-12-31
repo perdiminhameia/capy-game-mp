@@ -2,16 +2,16 @@
 import * as THREE from 'three';
 import { padPieces } from '/shared/config.js';
 import { clearKit, shadowParts } from './kit.js';
-import { BENCH_BOARD, OVEN_SPOTS } from './autumn-counters.js';
+import { BENCH_BOARD, OVEN_SPOTS, benchTopping } from './autumn-counters.js';
 import { forno, FORNO_MOUTH, TABLE_PIZZA, TUB_SEATS } from './autumn-stations.js';
 import { UPRIGHT } from './sprites.js';
+import { AutumnFeast } from './autumn-feast.js';
 
-const EMPTY = Object.freeze({}), NONE = Object.freeze([]), NOOP = () => {}, FORNO_LAST = 22, EVENING = 8;
-const WARM = [1, 0.52, 0.15], HONEY = [1, 0.83, 0.47], CLAY = [0.86, 0.49, 0.30], SMOKE = [0.92, 0.86, 0.80], GRAPE = [0.75, 0.28, 0.76];
-const EVE = { sky: new THREE.Color(0xffd0b0), ground: new THREE.Color(0xcd8f73), skyColor: new THREE.Color(0xf1d6e2), sun: new THREE.Color(0xffcc81) };
+const EMPTY = Object.freeze({}), NONE = Object.freeze([]), NOOP = () => {}, FORNO_LAST = 22;
+const WARM = [1, 0.52, 0.15], CLAY = [0.86, 0.49, 0.30], SMOKE = [0.92, 0.86, 0.80], GRAPE = [0.75, 0.28, 0.76];
+const TOPPING = { banana: 'benchBanana', calabresa: 'benchCalabresa', cebola: 'benchCebola' };
 const DOUGH = 'massa', CHEESE = 'mussarela', TOMATO = 'tomate';
 const own = (o, id) => (o && typeof id === 'string' && Object.hasOwn(o, id) ? o[id] : undefined);
-const unit = (n) => Math.min(1, Math.max(0, n));
 const index = (n, len) => Math.max(0, Math.min(len - 1, n));
 const bounce = (t) => 1 - Math.exp(-9 * t) * Math.cos(17 * t);
 const TO_TABLE = { dur: 0.4, arc: 0.95, kind: 'serve' }, TO_TRAY = { dur: 0.33, arc: 0.36, kind: 'put' };
@@ -51,9 +51,9 @@ export function autumnWater(time, dusk) {
 }
 
 // A smaller, warmer puff than Spring's tall steam cloud; one material for both baths and the pot.
-export function autumnSteam(time) {
+export function autumnSteam(time, dusk) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: time }, transparent: true, depthWrite: false,
+    uniforms: { uTime: time, uDusk: dusk }, transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 iSeed; uniform float uTime; varying vec2 vUv; varying float vA;
       void main() {
         float t = fract(uTime * (.19 + iSeed.w * .05) + iSeed.w * 7.31);
@@ -61,22 +61,25 @@ export function autumnSteam(time) {
         vec4 m = viewMatrix * vec4(p, 1.); m.xy += position.xy * (.46 + t * .93);
         vUv = position.xy; vA = smoothstep(0., .25, t) * (1. - t); gl_Position = projectionMatrix * m;
       }`,
-    fragmentShader: `varying vec2 vUv; varying float vA;
+    fragmentShader: `uniform float uDusk; varying vec2 vUv; varying float vA;
       void main() {
         float d = 1. - length(vUv) * 2.; if (d <= 0.) discard;
-        gl_FragColor = vec4(1., .975, .91, d * d * (3. - 2. * d) * vA * .84);
+        gl_FragColor = vec4(1., .975 - .08 * uDusk, .91 - .14 * uDusk, d * d * (3. - 2. * d) * vA * (.84 + .65 * uDusk));
       }`,
   });
 }
 
 export class AutumnLife {
-  constructor(world) {
+  constructor(world, add) {
     this.world = world;
+    this.feast = new AutumnFeast(world, add); this.gazeTarget = this.feast.gazeTarget;
+    for (const id in TOPPING) add(TOPPING[id], benchTopping(id), 8, { cast: false });
     const cfg = world.cfg, recipes = cfg.recipes || EMPTY, keys = Object.keys(recipes);
     this.commonParts = (recipes[keys[0]]?.parts || NONE).filter((part) => keys.every((id) => recipes[id]?.parts?.includes(part)));
     this.tableById = Object.create(null); this.tables = []; this.tubs = []; this.pots = [];
     for (const id of world.stationIds) {
       const s = cfg.stations[id];
+      if (s.type === 'feast') continue;
       if (s.group) {
         const table = { s, group: null, item: null, happy: false, ready: 0, orderFrame: -1 };
         this.tableById[id] = table; this.tables.push(table);
@@ -89,16 +92,16 @@ export class AutumnLife {
     this.reset();
   }
   reset() {
-    this.fornoOpen = false; this.fornoStep = -1; this.fornoAge = 2; this.evening = 0; this.level = 0;
+    this.fornoOpen = false; this.fornoStep = -1; this.fornoAge = 2; this.feast.reset();
     for (const table of this.tables) { table.group = table.item = null; table.happy = false; table.ready = 0; table.orderFrame = -1; }
     this.world.daylight();
   }
   update(V, dt, here) {
     if (here) { this.fornoUpdate(V, dt); this.tableUpdate(V); }
-    // Stop and restore the light on a new welcome or after this short kitchen celebration.
-    this.evening = Math.max(0, this.evening - dt); const level = unit(this.level + (here && this.evening > 0 ? dt / 1.4 : -dt / 2.6));
-    if (this.level !== level) { this.level = level; this.light(level); }
+    this.feast.update(V, dt, here);
   }
+  gaze(dt, V) { return this.feast.gaze(V); }
+  celebrate(V) { return this.feast.celebrate(V); }
 
   // All the puffs use the existing steam draw call, including the working pot.
   steams(V) {
@@ -117,6 +120,9 @@ export class AutumnLife {
       }
     }
     w.steam.geometry.instanceCount = n / 4; w.seeds.needsUpdate = true;
+  }
+  source(model, s, grow) {
+    if (model === 'smokehouse') this.smoke(s.x - 0.66 * grow, 2.25 * grow, s.z - 0.57 * grow, 0.66 * grow);
   }
   working(model, s) {
     if (model !== 'press') return;
@@ -145,6 +151,7 @@ export class AutumnLife {
     w.batches[p.item]?.push(s.x + TABLE_PIZZA[0], TABLE_PIZZA[1] * grow, s.z + TABLE_PIZZA[2] * grow, 0.4, 0, 0, 1.35 * k);
   }
   tableOrder(q, a, mood) {
+    if (q.pool === 'festa') { this.feast.order(q, a, mood); return; }
     const w = this.world, p = own(this.tableById, q.pool); if (!p || p.orderFrame === w.frame || typeof q.group !== 'string' || !own(w.cfg.recipes, q.want.item)) return;
     p.orderFrame = w.frame;
     w.bubble(a, q.want, mood, 0, 1.81, false, p.s.x, p.s.z - 0.85, 1.54, true);
@@ -178,28 +185,38 @@ export class AutumnLife {
         for (let j = 0; j < 4; j++) { const a = j * Math.PI / 2; B[item].push(atX + Math.cos(a) * 0.12 * grow, y, atZ + Math.sin(a) * 0.12 * grow, a, 0, 0, 0.48 * grow, 0.105 * grow, 0.48 * grow); }
       } else if (item === TOMATO) {
         for (let j = 0; j < 3; j++) { const a = 0.65 + j * Math.PI * 2 / 3; B[item].push(atX + Math.cos(a) * 0.153 * grow, y + 0.025, atZ + Math.sin(a) * 0.153 * grow, a, 0, 0, 0.36 * grow, 0.117 * grow, 0.36 * grow); }
-      } else B[item].push(atX + 0.12 * Math.sin(i * 4), y, atZ + 0.13 * Math.cos(i * 4), i, 0, 0, 0.6 * grow, 0.25 * grow, 0.6 * grow);
+      } else if (own(TOPPING, item)) {
+        const offset = item === 'cebola' ? 0.63 : item === 'calabresa' ? -0.21 : 0.38;
+        for (let j = 0; j < 4; j++) {
+          const a = offset + j * Math.PI / 2, r = item === 'cebola' ? 0.121 : 0.193;
+          B[TOPPING[item]].push(atX + Math.cos(a) * r * grow, y + 0.031 * grow, atZ + Math.sin(a) * r * grow, -a, 0, 0, 0.9 * grow);
+        }
+      }
     }
     if (w.near > 0.3) return;
     const aim = own(w.cfg.recipes, b.for), parts = aim?.parts || this.commonParts;
     if (!parts.length) return;
-    const o = w.overlay, at = w.atlas.at, gap = 0.52 * grow, by = 1.55 * grow, bz = s.z - 0.47 * grow;
-    const size = 0.64 * grow, target = aim ? 0.69 * grow : 0, width = parts.length * gap + target + 0.27 * grow, start = (target - (parts.length - 1) * gap) / 2;
-    o.push(at.recipeBoard, s.x, by, bz, 0, 0, width, size);
-    if (aim && own(at, b.for)) o.push(at[b.for], s.x, by, bz, -width / 2 + 0.38 * grow, 0.005, 0.56 * grow, 0.56 * grow);
+    const o = w.overlay, at = w.atlas.at, two = parts.length > 3, by = (two ? 1.78 : 1.55) * grow, bz = s.z - 0.47 * grow;
+    const cols = two ? 2 : parts.length, target = aim ? 0.64 : 0, gap = (two ? 0.59 : 0.43) * grow;
+    const width = cols * gap + (target + 0.22) * grow, start = (target * grow - (cols - 1) * gap) / 2;
+    o.push(two ? at.benchBoardTall : at.recipeBoard, s.x, by, bz, 0, 0, width, (two ? 1.16 : 0.63) * grow);
+    if (aim && own(at, b.for)) o.push(at[b.for], s.x, by, bz, -width / 2 + 0.36 * grow, 0, 0.58 * grow, 0.58 * grow);
     for (let i = 0; i < parts.length; i++) {
       const icon = own(at, parts[i]); if (!icon) continue;
-      const done = have.includes(parts[i]), dx = start + i * gap;
-      o.push(icon, s.x, by, bz, dx, 0, 0.49 * grow, 0.49 * grow, null, done ? 1 : 0.40);
-      if (done) o.push(at.done, s.x, by, bz, dx + 0.17 * grow, -0.17 * grow, 0.23 * grow, 0.23 * grow);
+      const done = have.includes(parts[i]), dx = start + (i % cols) * gap, dy = two ? (i < cols ? 0.26 : -0.25) * grow : 0;
+      o.push(icon, s.x, by, bz, dx, dy, 0.49 * grow, 0.49 * grow, null, done ? 1 : 0.40);
+      if (done) o.push(at.done, s.x, by, bz, dx + 0.17 * grow, dy - 0.17 * grow, 0.23 * grow, 0.23 * grow);
     }
   }
+
   oven(V, id, s, p, grow) {
     const w = this.world, m = own(V.ovens, id);
     const incoming = Array.isArray(m?.in) ? m.in : NONE, outgoing = Array.isArray(m?.out) ? m.out : NONE;
     const busy = incoming.length > 0 && outgoing.length < s.maxOut;
-    this.hearth(s.x, 0.81 * grow, s.z + OVEN_SPOTS.mouth[2] * grow, grow, busy ? 1 : 0.22);
-    if (busy) this.smoke(s.x, 1.78 * grow, s.z - 0.30 * grow, grow);
+    const heat = this.feast.heat;
+    this.hearth(s.x, 0.81 * grow, s.z + OVEN_SPOTS.mouth[2] * grow, grow, heat ? 1 + heat * 1.1 : busy ? 1 : 0.22);
+    if (heat) w.onGround.push(w.atlas.at.puff, s.x, 0.86 * grow, s.z + 0.77 * grow, 0, 0, 1.54 * grow, 1.17 * grow, WARM, 0.67 * heat, -1, UPRIGHT);
+    if (busy || heat) this.smoke(s.x, 1.78 * grow, s.z - 0.30 * grow, grow);
     if (!m) return;
     for (let side = 0; side < 2; side++) {
       const list = side ? outgoing : incoming, spots = OVEN_STOCK[side];
@@ -245,6 +262,7 @@ export class AutumnLife {
     slot[0] = s.x + a[0]; slot[1] = a[1]; slot[2] = s.z + a[2]; return true;
   }
   made(V, id, s, item) {
+    if (s.type === 'feast') return this.feast.made(V, item);
     if (s.type !== 'bench' && s.type !== 'oven') return false;
     if (!own(this.world.goods, item)) return true;
     const w = this.world;
@@ -291,7 +309,8 @@ export class AutumnLife {
   forno(s, dt) {
     if (!this.fornoOpen) return;
     const w = this.world, B = w.batches, age = this.fornoAge;
-    B.forno.push(s.x, 0, s.z).anim(0, 0, 0, 0);
+    const e = this.feast.level, open = this.fornoStep === FORNO_LAST && age >= 0.68;
+    B.forno.push(s.x, 0, s.z).anim(open ? e * 0.52 : 0, 0, 0, 0);
     if (age < 0.68) {
       const t = age / 0.68, y = -0.99 * (1 - t) ** 3 + Math.sin(t * Math.PI * 3) * Math.exp(-t * 4.8) * 0.18;
       B.fornoPiece.push(s.x, y, s.z).anim(0, 0, 0, 0);
@@ -301,23 +320,9 @@ export class AutumnLife {
       }
     } else if (this.fornoStep === FORNO_LAST) {
       const x = s.x + FORNO_MOUTH[0], y = FORNO_MOUTH[1] - 0.10, z = s.z + FORNO_MOUTH[2] + 0.045;
-      this.hearth(x, y, z, 1, 0.34 + 0.66 * this.level);
-      if (Math.random() < dt * (this.evening > 0 ? 8 : 0.85)) w.particles.burst('ember', x, y, z, 1);
-      if (this.evening > 0) w.onGround.push(w.atlas.at.puff, x, 0.12, z + 0.54, 0, 0, 1.9, 1.46, HONEY, this.level * 0.55, -1);
+      this.hearth(x, y - e * 0.052, z + e * 0.15, 1 + e * 0.4, 0.34 + e * 0.95);
+      if (Math.random() < dt * (e > 0 ? 4 : 0.85)) w.particles.burst('ember', x, y, z, 1);
+      this.feast.finale(s);
     }
-  }
-  celebrate() {
-    this.evening = EVENING;
-    if (!this.ending) return;
-    const s = this.ending, p = this.world.particles;
-    p.burst('spark', s.x, 1.25, s.z + 0.76, 12, 1.15, 0.2); p.burst('confetti', s.x, 1.6, s.z + 0.77, 20, 1.05, 0.35);
-    return true;
-  }
-  light(t) {
-    const w = this.world, s = w.spec, e = t * t * (3 - 2 * t);
-    w.look.dusk.value = e; w.sunLow(s.low + (1 - s.low) * e);
-    w.scene.background.set(s.sky).lerp(EVE.sky, e); w.scene.fog.color.copy(w.scene.background);
-    w.sun.color.set(s.sunColor).lerp(EVE.sun, e); w.sun.intensity = s.sunIntensity + e * 0.42;
-    w.skyLight.color.set(s.skyColor).lerp(EVE.skyColor, e); w.skyLight.groundColor.set(s.grounds).lerp(EVE.ground, e); w.skyLight.intensity = s.skyIntensity - 0.38 * e;
   }
 }
