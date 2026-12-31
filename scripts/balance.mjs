@@ -8,7 +8,7 @@ const PLANS = {
   spring: { upgrades: 'tree2', share: 'juicer', machines: 'juicer', deeper: 'melons', cashier: 'otter' },
   summer: { upgrades: 'palm2', share: 'freezer', machines: 'palm2', deeper: 'caramelo', all: 'truck', cashier: 'arara' },
   // The farm has several dishes close together early on: buy only the walking and carrying essentials first.
-  autumn: { upgrades: 'vine2', share: 'vine2', machines: 'cutia', deeper: 'tomate', all: 'cutia', cashier: 'gralha', essentials: 'gralha', upgradeShare: 0.07 },
+  autumn: { upgrades: 'vine2', share: 'vine2', machines: 'gamba', deeper: 'tomate', all: 'gamba', cashier: 'gralha', essentials: 'gralha', upgradeShare: 0.07 },
 };
 const GUIDES = new Map();
 function guideTo(place, plan) {
@@ -186,15 +186,17 @@ function choose(S, bot, bots, upgradesEnabled, padsEnabled, tends, saves) {
   }
   if (S.benches) {
     const { raw, dishes } = pizzaKitchen(S);
-    for (const [id, bench] of Object.entries(S.benches)) {
-      const parts = benchNeeds(S, id), delivering = parts.filter(part => p.carry.includes(part));
+    const work = Object.entries(S.benches).map(([id, bench]) => ({ id, bench, parts: benchNeeds(S, id) }));
+    for (const { id, bench, parts } of work) {
+      const delivering = parts.filter(part => p.carry.includes(part));
       const value = bench.for ? worth(bench.for) : worth(dishes[0]) / 2;
       if (delivering.length) offer('put', id, value * (delivering.length === parts.length ? 1.7 : 0.45), goals(S, id), delivering[0]);
       if (p.carry.length >= cap) continue;
       if (bench.out) offer('pick', id, worth(raw[bench.out]) * 1.4, goals(S, id), bench.out, itemCount(p.carry, bench.out) + 1);
       for (const [src, source] of supply) if (source.part && parts.includes(source.item) && !p.carry.includes(source.item)
-        && !teammate[source.item] && S.sources[src]?.n) {
+        && (teammate[source.item] || 0) < work.filter(w => w.parts.includes(source.item)).length && S.sources[src]?.n) {
         const canFinish = delivering.length + 1 === parts.length;
+        // One of each part leaves room even for calabresa with the smallest basket.
         offer('pick', src, value * (canFinish ? 0.84 : 0.62), goals(S, src), source.item, 1);
       }
     }

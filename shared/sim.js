@@ -34,7 +34,7 @@ function sorted(place) {
   const madeOf = item => [item, ...of('machine').filter(([, m]) => m.to === item).flatMap(([, m]) => madeOf(m.from))];
   return { ...place, all, keeps: [...PROGRESS, ...(of('bench').length ? ['benches'] : []), ...(of('oven').length ? ['ovens'] : [])], goods: of('source', 'vendor', 'net', 'truck'), vendors: of('vendor'), trucks: of('truck'), machines: of('machine'), pools: of('pool'),
     benches: of('bench'), ovens: of('oven'),
-    shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks),
+    shades: of('pool').filter(([, s]) => s.shade), pads: Object.entries(place.unlocks), tips: Object.entries(place.unlocks).filter(([, u]) => u.tips),
     // `scarce`: what a dish that begins on a truck is made of; there is only so much of it.
     dishes: place.menu.map(item => {
       const parts = madeOf(item);
@@ -107,7 +107,7 @@ function loadOven({ raw }, { maxIn, maxOut }, entry) {
 
 function addHelper(S, id, role) {
   const { pad } = rules(S).unlocks[id], { x, z } = resolve(S, pad.x, pad.z, NPC_RADIUS);
-  S.helpers.push({ id: `h-${id}`, role, x, z, ry: 0, moving: false, carry: [], rest: false, _cool: 0, _job: null });
+  S.helpers.push({ id: `h-${id}`, role, x, z, ry: 0, moving: false, carry: [], rest: role === 'puller', _cool: 0, _job: null });
 }
 
 // One place as its progress tells it: every field of a state that belongs to the place and not to the room.
@@ -712,7 +712,9 @@ function serve(S, a, g, rng) {
   if (g.want.got < qty) return;
   const base = ITEMS[item].price * qty;
   // In the shade guests are so happy that they give something extra, however long they waited.
-  const extra = S.shades?.[g.pool]?.ok ? rules(S).stations[g.pool].tip : 0;
+  const { stations, tips } = rules(S);
+  let extra = S.shades?.[g.pool]?.ok ? stations[g.pool].tip : 0;
+  for (const [id, u] of tips) if (S.unlocked[id]) extra += u.tips;
   const tip = Math.floor(base * (g.mood ** TIP_MOOD_EXPONENT * (TIP_BASE + TIP_PER_LEVEL * (S.upgrades.service || 0)) + extra) + EPS);
   const amount = Math.min(MAX_COINS - S.wallet - Object.values(S.piles).reduce((a, b) => a + b, 0), base + tip);
   S.earned = addCoins(S.earned, amount);
@@ -934,6 +936,7 @@ function shaderAction(S, h, speed, dt) {
 }
 
 function helperAction(S, h, dt, rng) {
+  if (h.role === 'puller') return false; // The cart is not in service yet.
   const speed = HELPER_BASE_SPEED + HELPER_SPEED_PER_LEVEL * (S.upgrades.helpers || 0);
   const cap = helperCapacity(S);
   if (h.role === 'cashier') {
@@ -1052,7 +1055,10 @@ export function view(S) {
 }
 
 export function awayCoins(S, seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0 || !S.helpers.length) return 0;
-  const rate = 0.04 + S.helpers.length * 0.027;
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  let working = 0;
+  for (const h of S.helpers) if (h.role !== 'puller') working++;
+  if (!working) return 0;
+  const rate = 0.04 + working * 0.027;
   return Math.floor(Math.min(7200, seconds) * rate);
 }
