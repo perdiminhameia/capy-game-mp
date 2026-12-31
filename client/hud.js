@@ -287,8 +287,9 @@ export class HUD {
       $('keep').focus({ preventScroll: true });
     };
     if (this.place === 'autumn') {
-      this.celebrationTap = show;
-      document.addEventListener('pointerdown', show, true);
+      const from = performance.now() + 4000;   // whoever walks on meanwhile still sees the show
+      this.celebrationTap = () => { if (performance.now() >= from) show(); };
+      document.addEventListener('pointerdown', this.celebrationTap, true);
       this.celebrationTimer = setTimeout(show, 8000);
     } else show();
   }

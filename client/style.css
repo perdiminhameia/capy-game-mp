@@ -430,7 +430,7 @@ small {
 }
 .cart-marker[hidden] { display: none; }
 .cart-marker svg { width: 28px; height: 28px; }
-.cart-direction { position: absolute; top: -9px; color: #9a572d; font-size: 14px; line-height: 14px; transform-origin: center 28px; }
+.cart-direction { position: absolute; left: 36px; top: 12px; width: 14px; color: #9a572d; font-size: 14px; line-height: 14px; text-align: center; transform-origin: -17px 7px; }  /* turns around the pizza's middle */
 .cart-direction::before { content: '➜'; }
 .player-arrow {
   position: absolute;

@@ -354,6 +354,8 @@ test("cart marker follows all four edges without covering controls", () => using
       await p.evaluate(({x,y,S}) => { S.feasts={festa:{st:"order",x:0}}; markerHud.updateCartMarker(S,{screenOf:()=>({x,y,visible:true})}); }, {x,y,S:c.state});
       const marker=p.locator(".cart-marker").last(); assert.equal(await marker.isVisible(),true);
       const box=await marker.boundingBox();
+      const tip=await p.evaluate(()=>{const at=[...document.querySelectorAll(".cart-marker")].at(-1),m=at.getBoundingClientRect(),d=at.querySelector(".cart-direction").getBoundingClientRect();return [d.x+d.width/2-m.x-m.width/2,d.y+d.height/2-m.y-m.height/2];});
+      assert.ok({left:-tip[0],right:tip[0],top:-tip[1],bottom:tip[1]}[edge]>12, `${edge}: the arrow is on the side it points to ${tip}`);
       assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=width && box.y+box.height<=height, JSON.stringify(box));
       for (const control of await p.locator("#game button:visible, #game .wallet:visible").all()) {
         const b=await control.boundingBox();
@@ -456,7 +458,8 @@ test("farm card waits eight seconds, can be opened by touch, and cancels on a tr
   await p.evaluate(()=>localStorage.removeItem("celebratedPlace:autumn:first")); await p.reload(); await c.join();
   await until(async()=>!await visible(p,"#arrival"),"arrived again"); c.snap([{e:"done"}]);
   await wait(300); assert.equal(await visible(p,"#celebration"),false);
-  await p.mouse.click(180,300); await until(()=>visible(p,"#celebration"),"tap opens card");
+  await p.mouse.click(180,300); await wait(200); assert.equal(await visible(p,"#celebration"),false,"who walks on still sees the show");
+  await wait(3800); await p.mouse.click(180,300); await until(()=>visible(p,"#celebration"),"tap opens card",1500);
   await p.evaluate(()=>localStorage.removeItem("celebratedPlace:autumn:first")); await p.reload(); await c.join();
   await until(async()=>!await visible(p,"#arrival"),"arrived third time"); c.snap([{e:"done"}]); await wait(300);
   c.state.trip={to:"summer",by:me(c).id,left:8}; c.snap([{e:"trip",pid:me(c).id,to:"summer"}]);
