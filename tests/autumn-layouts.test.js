@@ -222,10 +222,10 @@ test('at the bell six guests find their seats, eat and find the way back in ever
   }
 });
 
-test('a solo practice player reaches forno in about the same time with each part', t => {
+test('a solo practice player reaches forno in about the same time with each part and with mixed ones', t => {
   const seed = 1, run = layout => play({ place: 'autumn', layout, seed, limit: 4200 });
   const first = run('0.0'); assert.ok(first.S.done, '0.0 finishes');
-  const layouts = [...parts[0].slice(1).map((_, i) => `${i + 1}.0`), ...parts[1].slice(1).map((_, i) => `0.${i + 1}`)];
+  const layouts = [...parts[0].slice(1).map((_, i) => `${i + 1}.0`), ...parts[1].slice(1).map((_, i) => `0.${i + 1}`), ...parts[0].slice(1).map((_, i) => `${i + 1}.${1 + (i * 3 + 6) % (parts[1].length - 1)}`)];
   const times = [first.time];
   for (const layout of layouts) {
     const { S, time } = run(layout);
