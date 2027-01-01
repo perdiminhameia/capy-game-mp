@@ -82,7 +82,7 @@ export class AutumnFeast {
     this.permanent = here && !!(V.unlocked?.forno || V.done);
     if (this.lit) this.lanterns(V);
     if (level > 0) this.twilight();
-    const s = here ? this.get(V) : null, before = this.st;
+    const s = here ? this.get(V) : null, before = this.st; this.wished = false;
     this.st = s?.st ?? null;
     this.heat = this.st === 'bake' ? 1 : this.st === 'toTable' ? Math.max(0, 1 - (w.time - this.bakedAt) * 0.8) : 0;
     if (!this.st) return;
@@ -147,7 +147,7 @@ export class AutumnFeast {
       const bounce = age < 0.58 ? Math.abs(Math.sin(age * 13)) * Math.exp(-age * 6) * 0.17 : 0;
       B.giantPizza.push(x, CART_TOP[1] + lift + bounce, z, Math.PI * 0.25, 0, tilt, 0.72);
     }
-    if (s.st === 'order' && this.nWishes && s.has && w.near < 0.3) this.board(x, z);
+    this.wished = s.st === 'order' && this.nWishes > 0 && !!s.has && w.near < 0.3;   // drawn last of all: draw()
     if (s.st === 'bake' && w.near < 0.3) {
       const y = 1.94, progress = Number.isFinite(s.p) ? unit(s.p) : 0;
       o.push(at.puff, x, y, z, 0, 0, 1.29, 1.29, AMBER, 0.26, -1);
@@ -163,18 +163,20 @@ export class AutumnFeast {
     const bell = w.time - this.bellAt;
     if (s.st === 'order' && bell < 3) {
       const a = smooth(bell / 0.18) * smooth((3 - bell) / 0.65), r = 2.5 + bell * 0.88;
-      o.push(at.bell, x, this.nWishes > 3 ? 4.48 : 3.72, z, 0, 0.05 * Math.sin(bell * 6), 1.10, 1.10, null, a, 0, Math.sin(bell * 8) * 0.11 * Math.exp(-bell * 0.6));
+      o.push(at.bell, x, this.nWishes > 3 ? 4.48 : 3.72, z, 0, 0.34 + 0.05 * Math.sin(bell * 6), 1.10, 1.10, null, a, 0, Math.sin(bell * 8) * 0.11 * Math.exp(-bell * 0.6));
       g.push(at.marker, x, 0.077, z, 0, 0, r, r, CREAM, a * 0.56);
     }
   }
+  // Above the guests' orders, whoever sits beside the lane: everybody has to be able to read it.
+  draw() { if (this.wished) this.board(this.x, this.lane.z); }
   board(x, z) {
     const w = this.world, o = w.overlay, at = w.atlas.at, two = this.nWishes > 3;
-    const n = two ? Math.ceil(this.nWishes / 2) : this.nWishes, gap = 0.75, width = 0.97 + n * gap;
+    const n = two ? Math.ceil(this.nWishes / 2) : this.nWishes, gap = 0.75, width = 0.97 + n * gap, up = 0.34;   // up the screen, clear of bubbles in front
     const y = two ? 2.66 : 2.22;
-    o.push(two ? at.feastBoardTall : at.feastBoard, x, y, z, 0, 0, width, two ? 1.60 : 0.98);
-    o.push(at.pizzaGigante, x, y, z, -width / 2 + 0.52, 0, 0.76, 0.76);
+    o.push(two ? at.feastBoardTall : at.feastBoard, x, y, z, 0, up, width, two ? 1.60 : 0.98);
+    o.push(at.pizzaGigante, x, y, z, -width / 2 + 0.52, up, 0.76, 0.76);
     for (let i = 0; i < this.nWishes; i++) {
-      const row = i < n ? 0 : 1, dx = -width / 2 + 1.21 + (i % n) * gap, dy = two ? 0.33 - row * 0.64 : 0.07;
+      const row = i < n ? 0 : 1, dx = -width / 2 + 1.21 + (i % n) * gap, dy = up + (two ? 0.33 - row * 0.64 : 0.07);
       const left = this.missing[i];
       o.push(at[PARTS[this.wishes[i]]], x, y, z, dx, dy, 0.61, 0.61, null, left ? 1 : 0.65);
       if (left) {

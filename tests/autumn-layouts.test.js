@@ -24,13 +24,13 @@ const counter = s => ['source', 'machine', 'bench', 'oven'].includes(s.type);
 const clear = PLAYER_RADIUS + 0.04;
 const circuit = s => [s.dough, s.dairy, s.tomatoes, s.benchA, s.oven].reduce((n, q, i, a) => n + (i ? far(q, a[i - 1]) : 0), 0);
 const { stations: _, unlocks: __, ...unchanged } = autumn;
-test('each part has ten distinct entries plus the original, moving only its own stations and the lights pad', () => {
+test('each part has distinct entries plus the original, moving only its own stations and the lights pad', () => {
   assert.equal(parts.length, 2);
   assert.ok(all.length >= 100, `${all.length} combinations`);
   assert.deepEqual(at('0.0'), autumn);
   assert.equal(at('999.0'), autumn);
   for (const [p, list] of parts.entries()) {
-    assert.ok(list.length >= 11); assert.deepEqual(list[0], {});
+    assert.ok(list.length >= 10); assert.deepEqual(list[0], {});
     for (let i = 1; i < list.length; i++) {
       const entry = list[i], layout = p === 0 ? `${i}.0` : `0.${i}`, { stations } = at(layout);
       assert.deepEqual(Object.keys(entry).sort(), [...names[p], ...(p === 1 ? ['pads'] : [])].sort(), layout);

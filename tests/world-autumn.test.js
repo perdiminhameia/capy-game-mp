@@ -206,6 +206,8 @@ for (const engine of ['webkit', 'chromium']) test(`${engine}: the feast tells th
     view('feast-order'); f().has = {}; draw(); out.dough = [B.giantPizza.n, F.filled, B.giantPizza.m[5]];
     view('feast-order');
     const party = () => V.guests.filter((q) => q.pool === 'festa');
+    const index = (id) => { const u = world.atlas.at[id].uv, o = world.overlay; let last = -1; for (let i = 0; i < o.n; i++) if (o.d[i * 17 + 7] === u[0] && o.d[i * 17 + 8] === u[1]) last = i; return last; };
+    out.onTop = index('feastBoardTall') > index('bubble') && index('bubble') > 0;
     out.order = [!!board(), B.cart.n, B.cartWheel.n, B.giantPizza.n, F.filled, ...F.quarters];
     const boardStamps = (id) => overlay(id).filter((d) => d[0] === board()[0] && d[1] === board()[1]);
     out.wishes = ['massa', 'mussarela', 'tomate', 'banana', 'calabresa', 'cebola'].map((p) => boardStamps(p)[0][14]);
@@ -254,7 +256,7 @@ for (const engine of ['webkit', 'chromium']) test(`${engine}: the feast tells th
   });
   assert.deepEqual(errors, []);
   assert.deepEqual(r.away, [1, 0, 0]); assert.deepEqual(r.dough, [1, 0, Math.fround(0.72)]);
-  assert.deepEqual(r.order, [true, 1, 2, 1, 1, 'Mucarela', null, null, null]);
+  assert.deepEqual(r.order, [true, 1, 2, 1, 1, 'Mucarela', null, null, null]); assert.ok(r.onTop, 'no order of another table covers what the cart still needs');
   assert.equal(r.wishes[0], Math.fround(0.65)); assert.deepEqual(r.wishes.slice(1), [1, 1, 1, 1, 1]);
   assert.deepEqual(r.counts, [1, 4, 1]); assert.equal(r.bell, 1); assert.equal(r.quiet, 0);
   assert.deepEqual(r.put, [true, -1, 0.78, 1]); assert.deepEqual(r.landed, [2, 1, true, true]); assert.ok(r.reused);

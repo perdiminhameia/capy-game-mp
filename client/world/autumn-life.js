@@ -100,6 +100,7 @@ export class AutumnLife {
     if (here) { this.fornoUpdate(V, dt); this.tableUpdate(V); }
     this.feast.update(V, dt, here);
   }
+  draw() { this.feast.draw(); }
   gaze(dt, V) { return this.feast.gaze(V); }
   celebrate(V) { return this.feast.celebrate(V); }
 
