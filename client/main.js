@@ -204,6 +204,8 @@ $("join").onsubmit = (e) => {
   rooms.enterFromForm();
 };
 function returnToStart(err) {
+  hud?.cancelCelebration();
+  audio.stopParty();
   clearTimeout(welcomeTimer); welcomeTimer = null;
   net?.stop();
   net = null;

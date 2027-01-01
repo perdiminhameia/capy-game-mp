@@ -6,6 +6,12 @@ import { canTravel, finishedIn, placeId, placeWithArticle } from './rooms.js';
 const $ = id => document.getElementById(id);
 const STUCK_AFTER = 5;      // seconds without a taker for full hands before the guide points at the compost basket
 const NOTE_TIME = 5000, NOTE_GAP = 1500;   // ms a hint about something new stays, and at least until the next one
+const TOAST_TIME = 3500, TOAST_MIN = 2000, TOAST_WAITING = 4;
+const SHEETS = ['sheet', 'roomSheet', 'closetSheet'];
+const CART_HALF = 32;   // the pizza and its arrow, also when the arrow is diagonal
+const NAME_MAX = 152;   // the player's tag (its CSS max-width) before the next measurement
+const overCart = (b, x, y) => x + CART_HALF > b.left && x - CART_HALF < b.right && y + CART_HALF > b.top && y - CART_HALF < b.bottom;
+const sheetOpen = () => SHEETS.some(id => !$(id).hidden);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const guides = {
   spring: ['Arraste o dedo para andar', 'Pare na árvore para pegar laranjas', 'Leve laranjas a um cliente', 'Pegue as moedas', 'Pare no quadrado para comprar'],
@@ -50,6 +56,8 @@ export class HUD {
     this.farmSeen = localStorage.getItem('farmSeen') === '1';
     this.visitedSummer = localStorage.getItem('visitedSummer') === '1';
     this.names = new Map();
+    this.nameSizes = new WeakMap();
+    this.tossBox = {};
     this.cartMarker = document.createElement('div');
     this.cartMarker.className = 'cart-marker';
     this.cartMarker.setAttribute('aria-hidden', 'true');
@@ -61,6 +69,12 @@ export class HUD {
     this.notes = [];
     this.note = null;         // the hint on screen now
     this.noteAfter = 0;
+    this.toastQueue = [];
+    this.news = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.note) { this.note = null; this.showToast(''); }
+      this.updateToasts();
+    });
     this.onParty = () => {};  // the beach's ending wants the sky free
     $('room').innerHTML = icon('room');
     const setMute = () => {
@@ -97,6 +111,7 @@ export class HUD {
   }
   setPlace(S, roomId) {
     const id = placeId(S);
+    this.toast('');
     if (this.roomId === roomId && this.config === placeOf(S)) return;
     this.cancelCelebration();
     this.roomId = roomId;
@@ -119,6 +134,7 @@ export class HUD {
       ...Object.entries(unlocks).filter(([, u]) => u.fills).map(([id]) => ['savings', S => Object.keys(S.unlocked).length > 3 && padVisible(S, id) && padLimit(S, id) > (S.pads[id] || 0)]),
     ];
     this.note = null;
+    this.noteAfter = 0;
     this.notes = Object.entries(notes).flatMap(([look, message]) => {
       const there = things.filter(([thing]) => thing === look).map(([, check]) => check), key = `guideNote:${id}:${look}`;
       return there.length && localStorage.getItem(key) !== '1' ? [{ key, message: look === 'savings' && id === 'autumn' ? 'Sobraram moedas? Guarde no forno-capivara, ou deixe para o fim' : message, ready: S => there.some(check => check(S)) }] : [];
@@ -136,11 +152,11 @@ export class HUD {
     text('wallet', S.wallet.toLocaleString('pt-BR'));
     text('upgradePlace', this.config.name);
     this.cartMarker.hidden = true;
+    this.cartLayout = null;
     for (const node of this.names.values()) node.remove();
     this.names.clear();
     for (const id of ['guide', 'guideArrow', 'toss', 'carry', 'shellsPop', 'emotes', 'celebration']) $(id).hidden = true;
     $('closet').classList.remove('news');
-    this.toast('');
     if (id === 'autumn') this.sawFarm();
     if (id === 'summer') {
       this.sawBeach();
@@ -194,27 +210,63 @@ export class HUD {
     clearTimeout(this.popTimer);
     this.popTimer = setTimeout(() => { pop.hidden = true; $('closet').classList.remove('news'); }, news ? 7000 : 2600);
   }
-  toast(message, travel = false, time = 3500) {
-    if (this.note?.message !== message) this.note = null; // a hint that was cut short comes again
-    text('toast', message);
-    $('toast').classList.toggle('travel-message', travel);
+  showToast(message, travel = false) {
     clearTimeout(this.toastTimer);
-    if (message) this.toastTimer = setTimeout(() => {
-      // Only a hint that was there to read counts as told.
-      if (this.note && !document.hidden) {
-        localStorage.setItem(this.note.key, '1');
-        this.notes = this.notes.filter(note => note !== this.note);
-        this.noteAfter = performance.now() + NOTE_GAP;
-      }
-      this.note = null;
-      this.toast('');
-    }, time);
+    this.toastTimer = null;
+    $('toast').classList.toggle('travel-message', travel);
+    text('toast', message);
+  }
+  toast(message, travel = false) {
+    if (message && !travel) { this.queueToast(message); return; }
+    this.toastQueue.length = 0;
+    this.news = this.note = null; // a hint that was cut short comes again
+    this.showToast(message, travel);
+    if (travel) this.toastTimer = setTimeout(() => this.showToast(''), TOAST_TIME);
+  }
+  queueToast(message, kind) {
+    if ($('toast').classList.contains('travel-message') || this.news?.message === message || this.toastQueue.some(item => item.message === message)) return;
+    const current = this.news;
+    this.toastQueue.push({ message, kind });
+    this.updateToasts();
+    if (this.toastQueue.length > TOAST_WAITING) {
+      const light = this.toastQueue.findIndex(item => ['piece', 'join', 'leave'].includes(item.kind));
+      const optional = light >= 0 ? light : this.toastQueue.findIndex(item => !['unlock', 'bell'].includes(item.kind));
+      // In an all-unlock burst, keep the announcements rather than throw away an unlock.
+      if (optional >= 0) this.toastQueue.splice(optional, 1);
+    }
+    if (this.news === current) this.scheduleToast();
+  }
+  updateToasts() {
+    if (!this.news && !this.toastQueue.length) return;
+    if (document.hidden || !$('arrival').hidden || sheetOpen() || !$('celebration').hidden) {
+      if (this.news?.since !== undefined) { this.news.since = undefined; this.showToast(''); }
+      return;
+    }
+    this.news ||= this.toastQueue.shift();
+    if (this.news.since !== undefined) return;
+    this.note = null;
+    this.showToast(this.news.message);
+    this.news.since = performance.now();
+    this.scheduleToast();
+  }
+  scheduleToast() {
+    if (this.news?.since === undefined) return;
+    clearTimeout(this.toastTimer);
+    const time = this.toastQueue.length ? TOAST_MIN : TOAST_TIME;
+    this.toastTimer = setTimeout(() => {
+      this.updateToasts();
+      if (this.news.since === undefined) return;
+      this.news = null;
+      this.showToast('');
+      this.updateToasts();
+    }, Math.max(0, time - (performance.now() - this.news.since)));
   }
   showTrip(S, asker, waiting) {
     const trip = S?.trip, place = trip && Object.hasOwn(PLACES, trip.to) ? trip.to : null;
     $('trip').hidden = !place;
     $('stay').disabled = !!waiting;
     if (!place) { this.announcedTrip = null; text('tripStatus', ''); return; }
+    this.cancelCelebration();
     const request = `${asker || 'Uma capivara'} quer ir para ${placeWithArticle(place)}!`;
     const seconds = Math.max(1, Math.min(TRIP_SECONDS, Math.ceil(trip.left) || TRIP_SECONDS));
     if (request !== this.announcedTrip) text('tripStatus', `${request} Partindo em ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}.`);
@@ -248,7 +300,7 @@ export class HUD {
         join: `${event.name} chegou`,
         leave: `${event.name} saiu`,
       }[event.e];
-      if (message && !$('toast').classList.contains('travel-message')) this.toast(message, false, event.e === 'bell' ? 3000 : 3500);
+      if (message) this.queueToast(message, event.e);
     }
   }
   cancelCelebration() {
@@ -256,6 +308,8 @@ export class HUD {
     this.celebrationTimer = null;
     if (this.celebrationTap) document.removeEventListener('pointerdown', this.celebrationTap, true);
     this.celebrationTap = null;
+    this.celebrationObserver?.disconnect();
+    this.celebrationObserver = null;
   }
   // Once per phone for each room and place.
   celebrate(S) {
@@ -277,7 +331,7 @@ export class HUD {
     $('goSpring').hidden = this.place !== 'summer';
     // At the beach the sunset and the fireworks are the party: a small card below them, and nothing else in the way.
     $('celebration').classList.toggle('party', party);
-    if (party) {
+    if (this.place === 'summer') {
       for (const id of ['sheet', 'roomSheet', 'emotes']) $(id).hidden = true;
       this.onParty();
     }
@@ -288,13 +342,22 @@ export class HUD {
     };
     if (this.place === 'autumn') {
       const from = performance.now() + 4000;   // whoever walks on meanwhile still sees the show
-      this.celebrationTap = () => { if (performance.now() >= from) show(); };
+      // A tap in the garden can skip ahead, but a tap opening or using a sheet cannot.
+      this.celebrationTap = e => {
+        if (e.target === $('world') && !sheetOpen() && performance.now() >= from) show();
+      };
       document.addEventListener('pointerdown', this.celebrationTap, true);
-      this.celebrationTimer = setTimeout(show, 8000);
+      this.celebrationTimer = setTimeout(() => {
+        this.celebrationTimer = null;
+        if (!sheetOpen()) { show(); return; }
+        this.celebrationObserver = new MutationObserver(() => { if (!sheetOpen()) show(); });
+        for (const id of SHEETS) this.celebrationObserver.observe($(id), { attributeFilter: ['hidden'] });
+      }, 8000);
     } else show();
   }
   update(S, pid, world, dt, moved) {
-    if (S.trip && this.celebrationTimer) this.cancelCelebration();
+    if (S.trip && (this.celebrationTimer || this.celebrationObserver)) this.cancelCelebration();
+    this.updateToasts();
     const player = S.players[pid];
     if (!player) return;
     this.amount += (S.wallet - this.amount) * Math.min(1, dt * 6);
@@ -355,8 +418,15 @@ export class HUD {
     if (button.textContent !== label) button.textContent = label;
     const at = world.screenOf(x, 0, z + 1.8), half = button.offsetWidth / 2 + 12, sideways = innerWidth > innerHeight;
     const free = ($('carry').getBoundingClientRect().right + $('emote').getBoundingClientRect().left) / 2;
-    button.style.left = (sideways ? free : Math.max(half, Math.min(innerWidth - half, at.x))) + 'px';
-    button.style.top = (sideways ? innerHeight - 68 : Math.max(130, Math.min(innerHeight - 135, at.y))) + 'px';
+    const xAt = sideways ? free : Math.max(half, Math.min(innerWidth - half, at.x));
+    const underMessages = $('toast').textContent ? Math.max(195, innerHeight / 4 + 60) : 130;
+    const yAt = sideways ? innerHeight - 68 : Math.min(innerHeight - 135, Math.max(underMessages, at.y));
+    button.style.left = xAt + 'px';
+    button.style.top = yAt + 'px';
+    this.tossBox.left = xAt - half;
+    this.tossBox.right = xAt + half;
+    this.tossBox.top = yAt;
+    this.tossBox.bottom = yAt + 52;
   }
   updateGuide(S, player, world, moved) {
     const progress = this.progress, serveAt = this.starter ? 3 : 2;
@@ -422,16 +492,25 @@ export class HUD {
   updateNotes(S) {
     const learned = this.progress.learned || {};
     const allowEarly = this.place === 'autumn' && (performance.now() - this.guideStarted >= 40000 || (!!learned.move + !!learned.pick + !!learned.put + !!learned.serve + !!learned.collect + !!learned.buy) >= 2);
-    const busy = (!this.guideDone && !allowEarly) || this.stuck || S.trip || !$('arrival').hidden || !$('closetSheet').hidden || !$('roomSheet').hidden || !$('sheet').hidden || !$('celebration').hidden;
-    if (this.note) {
-      if (busy) this.toast('');
-      return;
-    }
-    if (busy || $('toast').textContent || performance.now() < this.noteAfter) return;
-    const note = this.notes.find(note => note.ready(S));
+    const busy = (!this.guideDone && !allowEarly) || this.stuck || S.trip || !$('arrival').hidden || sheetOpen() || !$('celebration').hidden || document.hidden;
+    if (this.note && busy) { this.note = null; this.showToast(''); }
+    if (busy) return;
+    for (const note of this.notes) if (!note.due && note.ready(S)) note.due = true;
+    if (this.news || this.toastQueue.length || $('toast').textContent || performance.now() < this.noteAfter) return;
+    const note = this.notes.find(note => note.due);
     if (!note) return;
     this.note = note;
-    this.toast(note.message, false, NOTE_TIME);
+    this.showToast(note.message);
+    this.toastTimer = setTimeout(() => {
+      // Only a hint that was there to read counts as told.
+      if (!document.hidden && !sheetOpen()) {
+        localStorage.setItem(note.key, '1');
+        this.notes = this.notes.filter(other => other !== note);
+        this.noteAfter = performance.now() + NOTE_GAP;
+      }
+      this.note = null;
+      this.showToast('');
+    }, NOTE_TIME);
   }
   pointAtButton(arrow, button) {
     const box = button.getBoundingClientRect(), below = box.top < innerHeight / 2;
@@ -452,28 +531,50 @@ export class HUD {
     arrow.style.transform = `rotate(${angle}deg)`;
     if (guide) element.classList.toggle('on-screen', onScreen);
   }
-  updateCartMarker(S, world) {
-    const cart = S.feasts?.festa, marker = this.cartMarker;
-    if (this.place !== 'autumn' || !cart || !['order', 'toOven', 'toTable'].includes(cart.st)) { marker.hidden = true; return; }
-    const point = world.screenOf(cart.x, 0, 0);
-    if (point.visible && point.x >= 0 && point.x <= innerWidth && point.y >= 0 && point.y <= innerHeight) { marker.hidden = true; return; }
-    marker.hidden = false;
-    this.positionArrow(marker, point, false);
-    // Leave the controls and any hint legible, even when the cart is beyond a corner.
-    const x = parseFloat(marker.style.left), preferred = Math.max(88, Math.min(innerHeight - 88, parseFloat(marker.style.top)));
-    const obstacles = document.querySelectorAll('#game button, #game .wallet, #guide, #toast');
-    let y = preferred;
-    for (let step = 0; step < Math.ceil(innerHeight / 44); step++) {
-      y = Math.max(22, Math.min(innerHeight - 22, preferred + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 44));
-      let clear = true;
-      for (const obstacle of obstacles) {
-        if (!obstacle.getClientRects().length || (obstacle.id === 'toast' && !obstacle.textContent)) continue;
-        const b = obstacle.getBoundingClientRect();
-        if (x + 21 > b.left && x - 21 < b.right && y + 21 > b.top && y - 21 < b.bottom) { clear = false; break; }
-      }
-      if (clear) break;
+  measureCartLayout(now, w, h) {
+    const last = this.cartLayout;
+    if (last && w === last.w && h === last.h && now - last.at < 250) return last;
+    const hud = [...document.querySelectorAll('#game .top, #game .bottom, #game .messages, #trip')]
+      .map(node => node.getBoundingClientRect()).filter(box => box.width && box.height);
+    // Only the tags' sizes are cached. Their screen positions can change every frame.
+    for (const name of this.names.values()) this.nameSizes.set(name, { text: name.lastElementChild.textContent, w: name.offsetWidth, h: name.offsetHeight });
+    return this.cartLayout = { at: now, w, h, hud };
+  }
+  cartFits(x, y, boxes) {
+    for (const box of boxes) if (overCart(box, x, y)) return false;
+    if (!$('toss').hidden && overCart(this.tossBox, x, y)) return false;
+    // The emote buttons may have just opened, before any measurements: reserve their whole corner.
+    if (!$('emotes').hidden && x + CART_HALF > innerWidth - 185 && y + CART_HALF > innerHeight - 140 && y - CART_HALF < innerHeight - 80) return false;
+    for (const tag of this.names.values()) {
+      const size = this.nameSizes.get(tag), measured = size?.text === tag.lastElementChild.textContent;
+      if (Math.abs(x - parseFloat(tag.style.left)) < CART_HALF + (measured ? size.w : NAME_MAX) / 2 &&
+          Math.abs(y - parseFloat(tag.style.top)) < CART_HALF + (measured ? size.h : 28) / 2) return false;
     }
-    marker.style.top = y + 'px';
+    return true;
+  }
+  updateCartMarker(S, world) {
+    const cart = S.feasts?.festa, marker = this.cartMarker, w = innerWidth, h = innerHeight;
+    if (this.place !== 'autumn' || !cart || !['order', 'toOven', 'toTable'].includes(cart.st) || sheetOpen()) { marker.hidden = true; return; }
+    const point = world.screenOf(cart.x, 0, 0);
+    if (point.visible && point.x >= 0 && point.x <= w && point.y >= 0 && point.y <= h) { marker.hidden = true; return; }
+    const { hud } = this.measureCartLayout(performance.now(), w, h);
+    const x = Math.max(CART_HALF, Math.min(w - CART_HALF, point.x));
+    const preferred = Math.max(88, Math.min(h - 88, point.y));
+    // Try the closest free spot on this edge before looking further in. If the screen is
+    // full, don't paint over a name or cover a button just to show the marker.
+    for (let lane = 0; lane < 3; lane++) {
+      const left = x + (w / 2 - x) * lane / 2;
+      for (let step = 0; step <= 2 * Math.ceil(h / 24); step++) {
+        const y = preferred + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 24;
+        if (y < CART_HALF || y > h - CART_HALF || !this.cartFits(left, y, hud)) continue;
+        marker.style.left = left + 'px';
+        marker.style.top = y + 'px';
+        marker.firstElementChild.style.transform = `rotate(${Math.atan2(point.y - h / 2, point.x - w / 2) * 180 / Math.PI}deg)`;
+        marker.hidden = false;
+        return;
+      }
+    }
+    marker.hidden = true;
   }
   updateNames(S, pid, world) {
     const active = new Set();
