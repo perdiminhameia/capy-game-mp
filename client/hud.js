@@ -497,7 +497,8 @@ export class HUD {
     if (busy) return;
     for (const note of this.notes) if (!note.due && note.ready(S)) note.due = true;
     if (this.news || this.toastQueue.length || $('toast').textContent || performance.now() < this.noteAfter) return;
-    const note = this.notes.find(note => note.due);
+    // A cart that has arrived meanwhile needs nobody beside it: that hint waits for the next trip.
+    const note = this.notes.find(note => note.due && (!note.key.endsWith(':cart') || note.ready(S)));
     if (!note) return;
     this.note = note;
     this.showToast(note.message);

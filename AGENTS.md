@@ -5,15 +5,15 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 
 ## Commands
 - Start: `./scripts/start.sh` (port 8377, or `PORT=…`); saves in `data/` (git-ignored)
-- Tests: `timeout 400 .runtime/node --test tests/` (expected: 571 tests, 0 skipped, about 90 s, more on a busy computer)
-- Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players (`--place summer`: the beach)
+- Tests: `timeout 400 .runtime/node --test tests/` (expected: 794 tests, 0 skipped, about 2 minutes, more on a busy computer)
+- Balance: `.runtime/node scripts/balance.mjs [1|2] [seed] [--no-upgrades]` plays a whole game with practice players (`--place summer`: the beach, `--place autumn`: the farm)
 - Public server: `deploy/update.sh <ssh target>` puts the committed version online; `scripts/load.mjs` simulates players
 - Screenshots to look at: `scripts/shot-ui.mjs`, `scripts/shot-world.mjs`; art, also the wardrobe's pictures: `scripts/shot-art.mjs` (all write to `tests/out/` or `client/`)
 - `.runtime/` (git-ignored) holds Node, esbuild and Playwright with WebKit and Chromium. Without it, plain Node runs the
   game and the tests that need no browser.
 
 ## Structure
-- `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `patch.js` what changed between two views, `sim.js` the simulation (server only)
+- `shared/`: `config.js` layout and balance of the spring and the list of `PLACES`, `summer.js` the beach, `autumn.js` the farm (rules in `docs/AUTUMN.md`), `*-layouts.js` how they may stand, `wardrobe.js` clothes and what they cost, `move.js` walking and collisions, `patch.js` what changed between two views, `sim.js` the simulation (server only)
 - `server/`: `app.js` HTTP files, the rooms API and WebSocket; `rooms.js` the list of rooms, making, deleting and codes; `room.js` one
   room: its loop, players and saving; `files.js` patient reads and folder syncs; `server.js` the command line entry
 - The public server (`docs/PUBLIC.md`): `server/public.js` start, pages, API and socket rules; `public-rooms.js` a room's life cycle; `limits.js`; `assets.js` addresses that phones may keep; `admin.js`,
@@ -40,7 +40,7 @@ capybaras. The rules, state, protocol and module contracts are in `docs/SPEC.md`
 - After balance changes: one practice player finishes in 22-32 minutes, no purchase gap over 150 s, two players finish
   30 to 40 % sooner, upgrades pay off, and late in the game (upgrades at 2 or more) the helpers alone
   earn less than half of what they and one busy player earn.
-  Those are spring's numbers; the beach's stand in docs/SPEC.md (Places) and in `tests/places-balance.test.js`.
+  Those are spring's numbers; the beach's stand in docs/SPEC.md (Places) and in `tests/places-balance.test.js`, the farm's in docs/AUTUMN.md and `tests/autumn-balance.test.js`.
 - Look at screenshots after every visual change.
 - `data/` is somebody's real progress: don't change or delete it. Tests and trial servers use their own folder and port.
 - Give every test command a time limit, and stop only processes you started, by pid, after checking their folder.

@@ -526,7 +526,8 @@ test("a farm hint cut short comes back after the news; travel and changing place
     observer.observe(live, {childList:true});
     await new Promise(resolve => setTimeout(resolve, 700));
     const unread = localStorage.getItem("guideNote:autumn:cart");
-    h.updateNotes(S); const retried = live.textContent;
+    h.updateNotes(S); const arrived = live.textContent; // the cart is in the oven: nobody has to walk now
+    S.feasts.festa.st = "toTable"; h.updateNotes(S); const retried = live.textContent;
     observer.disconnect();
     h.events([{e:"bell"}, {e:"join",name:"Rui"}], S, pid);
     h.toast("Lia preferiu ficar aqui.", true);
@@ -537,11 +538,11 @@ test("a farm hint cut short comes back after the news; travel and changing place
     h.events([{e:"bell"}, {e:"piece"}], S, pid);
     h.setPlace(S,"another room");
     await new Promise(resolve => setTimeout(resolve, 300));
-    return { note, messages, unread, retried, travel, afterTravel, final:live.textContent };
+    return { note, messages, unread, arrived, retried, travel, afterTravel, final:live.textContent };
   }, c.state);
   assert.deepEqual(result, {
     note:"Andem ao lado do carrinho!", messages:[unlockText("vine2"), unlockText("tubB"), "O forno-capivara ganhou mais um pedaço!"],
-    unread:null, retried:"Andem ao lado do carrinho!", travel:"Lia preferiu ficar aqui.", afterTravel:"", final:"",
+    unread:null, arrived:"", retried:"Andem ao lado do carrinho!", travel:"Lia preferiu ficar aqui.", afterTravel:"", final:"",
   });
 }));
 

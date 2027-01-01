@@ -1,13 +1,11 @@
-# Autumn: contract for building it
+# Autumn: the farm, its rules and its contract
 
 Level 3, `autumn`, "Outono", "Difícil". A farm kitchen in the late afternoon: pick, build, bake, share. Cozy: warm low light, lanterns, steam, soft sounds.
-Everything in `docs/SPEC.md` holds; this says what is new. When autumn is finished the rules move into SPEC.md. Player texts: Brazilian Portuguese, short and warm, no real brands.
+Everything in `docs/SPEC.md` holds; this says what is new. Player texts: Brazilian Portuguese, short and warm, no real brands.
 Never harder by speed. Nothing burns, spoils or is lost. Everything works for one person alone.
 
-## Stages
-- **Taste** (done, commit f8fe304, played and liked by the person): place, travel, juice, pinhão, muçarela, marguerita; unlocks up to `cutia`, and the capybara oven as savings box.
-- **Rest** (now, see "The rest"): banana, calabresa, giant pizza with cart, burrinho, second bench, more seats, layouts, ending, hat.
-Data of the rest is not added before it works.
+## State
+Finished: everything below is built and tested. What it says about "taste" and "rest" is the order in which it was made; the rules hold. Winter is the next place: `shared/autumn*.js`, `client/world/autumn*.js` and the tables by place in the client show what a place needs.
 
 ## Drawing budget (hard)
 Measured on the full beach: 100 draw calls, 145k triangles, shadows included. Limits: 120 calls, 150k. Autumn has more things, so its models are lighter than the beach's:
