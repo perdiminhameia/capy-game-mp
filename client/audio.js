@@ -23,8 +23,10 @@ export class Audio {
     this.later = [];
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.hidden) this.ctx.suspend().catch(() => {});
-      else this.resume();
+      if (document.hidden) {
+        this.stopParty();
+        this.ctx.suspend().catch(() => {});
+      } else this.resume();
     });
     // iOS can put the context in an interrupted state after calls and app switching.
     document.addEventListener('pointerdown', () => this.resume());

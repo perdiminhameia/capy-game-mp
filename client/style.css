@@ -336,11 +336,17 @@ small {
   color: white;
   font-weight: bold;
 }
-#guide {
+.messages {
   position: absolute;
+  inset-inline: 12px;
   top: max(75px, calc(env(safe-area-inset-top) + 60px));
-  left: 50%;
-  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.messages:has(#guide[hidden]) { top: max(25%, calc(env(safe-area-inset-top) + 60px)); }
+.messages:has(#guide.beach-guide:not([hidden])) { top: max(105px, calc(env(safe-area-inset-top) + 95px)); }
+#guide {
   background: #fff9eced;
   border-radius: 15px;
   padding: 10px 16px;
@@ -357,10 +363,6 @@ small {
   color: #d87d34;
 }
 #toast {
-  position: absolute;
-  top: 25%;
-  left: 50%;
-  transform: translateX(-50%);
   background: #654b3be8;
   color: white;
   border-radius: 16px;
@@ -372,7 +374,9 @@ small {
 }
 #toast:not(:empty) {
   padding: 10px 16px;
+  overflow-wrap: anywhere;
 }
+#guide:not([hidden]) + #toast:not(:empty) { margin-top: 8px; }
 #stick {
   position: absolute;
   width: 96px;
@@ -496,7 +500,10 @@ small {
 }
 .player-arrow {
   transform: translate(-50%, -50%);
+  max-width: 152px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .price-coin {
   display: inline-flex;
@@ -904,10 +911,23 @@ body.trying #guide, body.trying #guideArrow, body.trying #names, body.trying #to
 body:has(#trip:not([hidden]), .sheet-overlay:not([hidden]), #celebration:not([hidden])) :is(#guide, #guideArrow) { visibility: hidden; }
 body:has(.sheet-overlay:not([hidden]), #celebration:not([hidden])) #toast:not(.travel-message) { visibility: hidden; }
 body:has(#trip:not([hidden])) :is(.sheet, #celebration .card) { max-height: calc(100dvh - max(140px, calc(env(safe-area-inset-top) + 130px))); }
-body:has(#trip:not([hidden])) #toast { top: max(136px, calc(env(safe-area-inset-top) + 126px)); }
+body:has(#trip:not([hidden])) #toast {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+  top: max(136px, calc(env(safe-area-inset-top) + 126px));
+  margin-top: 0;
+}
 body:has(#trip:not([hidden])) #celebration { align-items: end; }
 body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
-#toast.travel-message { z-index: 6; top: max(70px, calc(env(safe-area-inset-top) + 60px)); visibility: visible; }
+#toast.travel-message { z-index: 6; visibility: visible; }
+body:has(.sheet-overlay:not([hidden]), #trip:not([hidden]), #celebration:not([hidden])) #toast.travel-message {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+  top: max(70px, calc(env(safe-area-inset-top) + 60px));
+  margin-top: 0;
+}
 @media (max-height: 500px) {
   body:has(#trip:not([hidden])) #closetSheet { align-items: end; }
   body:has(#trip:not([hidden])) .closet-sheet { overflow: auto; }
@@ -959,8 +979,6 @@ body:has(#trip:not([hidden])) #celebration .hero { width: 72px; }
   #guideArrow.on-screen { animation: none; }
 }
 @keyframes arrival-hold { to { opacity: 1; } }
-#guide.beach-guide { top: max(105px, calc(env(safe-area-inset-top) + 95px)); }
-
 /* ---- The start screen: the whole of it scrolls, so that nothing ends in the middle of the card. ---- */
 #start.overlay { align-items: flex-start; overflow-x: hidden; }
 #start .card { margin: auto 0; max-height: none; overflow: visible; }

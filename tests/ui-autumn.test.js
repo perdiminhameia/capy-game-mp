@@ -480,3 +480,238 @@ test("accordion voices are detuned saws through a low pass with a soft swell", (
   assert.ok(result.oscillators[0].pitch<440 && result.oscillators[1].pitch>440);
   assert.deepEqual(result.filters,[{type:"lowpass",frequency:1450}]); assert.ok(result.ramps.some(r=>r[0]==="ramp" && r[1]===.003 && r[2]>1));
 }));
+
+const shellSizes = [[390,844], [320,568], [568,320]];
+const bellText = "O sino tocou: pizza gigante!";
+const unlockText = id => `Novidade: ${PLACES.autumn.unlocks[id].name}`;
+
+test("farm news are announced in order, with time to read and only four ordinary waiting", () => using({ welcomeState:autumn }, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+  await p.evaluate(() => {
+    const live = document.querySelector("#toast[role=status]");
+    window.announced = [];
+    new MutationObserver(() => announced.push({ text:live.textContent, at:performance.now() })).observe(live, { childList:true });
+  });
+  Object.assign(c.state.unlocked, { vine2:true, tubB:true });
+  c.snap([{e:"bell"}, {e:"unlock",id:"vine2"}, {e:"bell"}]);
+  await until(async () => await read(p,"#toast") === bellText, "bell before the unlock", 3000);
+  c.snap([{e:"unlock",id:"tubB"}, {e:"piece"}, {e:"join",name:"Leo"}]); // four waiting
+  c.snap([{e:"leave",name:"Lia"}, {e:"feast"}, {e:"unlock",id:"vine2"}]); // piece and Leo are older
+  const expected = [bellText, unlockText("vine2"), unlockText("tubB"), "Lia saiu", "Pizza gigante! Todos felizes!"];
+  await until(() => p.evaluate(last => announced.some(a => a.text === last) && announced.at(-1).text === "", expected.at(-1)), "all queued news read", 16000);
+  const list = await p.evaluate(() => announced);
+  assert.deepEqual(list.filter(a => a.text).map(a => a.text), expected, "the live region got every retained message once");
+  for (const [i, item] of list.entries()) if (item.text) {
+    const duration = list[i + 1].at - item.at;
+    assert.ok(duration >= (item.text === expected.at(-1) ? 3400 : 1900), `${item.text}: ${duration} ms`);
+  }
+}));
+
+test("a farm hint cut short comes back after the news; travel and changing place flush queued news", () => using({ welcomeState:autumn }, async (c,p) => {
+  // Keep each message on screen for several frames, with no real wait for the full reading time.
+  await p.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...args) => later(fn, ms >= 1800 && ms <= 5000 ? 200 : ms, ...args); });
+  await p.reload();
+  await p.evaluate(() => localStorage.setItem("guideDone:autumn", "1"));
+  await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+  const result = await p.evaluate(async S => {
+    const {HUD} = await import("/hud.js"), h = new HUD(() => {}, {muted:true});
+    const live = document.querySelector("#toast"), pid = Object.keys(S.players)[0];
+    h.setPlace(S,"test");
+    S.feasts = { festa:{st:"toOven", x:0} };
+    h.updateNotes(S); const note = live.textContent;
+    S.feasts.festa.st = "bake";
+    h.events([{e:"unlock",id:"vine2"}, {e:"unlock",id:"tubB"}, {e:"piece"}], S, pid);
+    const messages = [live.textContent];
+    const observer = new MutationObserver(() => { if (live.textContent) messages.push(live.textContent); });
+    observer.observe(live, {childList:true});
+    await new Promise(resolve => setTimeout(resolve, 700));
+    const unread = localStorage.getItem("guideNote:autumn:cart");
+    h.updateNotes(S); const retried = live.textContent;
+    observer.disconnect();
+    h.events([{e:"bell"}, {e:"join",name:"Rui"}], S, pid);
+    h.toast("Lia preferiu ficar aqui.", true);
+    const travel = live.textContent;
+    h.events([{e:"join",name:"Duda"}], S, pid);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const afterTravel = live.textContent;
+    h.events([{e:"bell"}, {e:"piece"}], S, pid);
+    h.setPlace(S,"another room");
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return { note, messages, unread, retried, travel, afterTravel, final:live.textContent };
+  }, c.state);
+  assert.deepEqual(result, {
+    note:"Andem ao lado do carrinho!", messages:[unlockText("vine2"), unlockText("tubB"), "O forno-capivara ganhou mais um pedaço!"],
+    unread:null, retried:"Andem ao lado do carrinho!", travel:"Lia preferiu ficar aqui.", afterTravel:"", final:"",
+  });
+}));
+
+test("the farm card gives way to every open sheet without taking focus or delaying the hat", () => using({ welcomeState:autumn }, async (c,p) => {
+  await p.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...args) => later(fn, ms === 8000 ? 1500 : ms, ...args); });
+  const sheets = [["closet", "closetSheet", "closetClose"], ["upgrades", "sheet", "close"], ["room", "roomSheet", "roomClose"]];
+  for (const [i,[width,height]] of shellSizes.entries()) {
+    const [open,sheet,close] = sheets[i];
+    await p.setViewportSize({width,height});
+    await p.evaluate(() => localStorage.removeItem("celebratedPlace:autumn:first"));
+    await p.reload(); await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+    c.state.unlocked.forno = true; c.state.done = true; c.state.doneIn.push("autumn"); c.snap([{e:"done"}]);
+    await until(() => p.evaluate(() => JSON.parse(localStorage.getItem("closet"))?.owned.includes("pizza")), "hat before the card");
+    await until(() => p.evaluate(() => localStorage.getItem("celebratedPlace:autumn:first") === "1"), "ending is already underway");
+    assert.equal(await visible(p,"#celebration"), false);
+    await p.locator(`#${open}`).click();
+    await p.locator(`#${close}`).focus();
+    await wait(1650);
+    assert.equal(await visible(p,`#${sheet}`), true, sheet);
+    assert.equal(await visible(p,"#celebration"), false, sheet);
+    assert.equal(await p.evaluate(() => document.activeElement.id), close);
+    await picture(p,`shell-ending-waits-${width}x${height}`);
+    await p.locator(`#${close}`).click();
+    await until(() => visible(p,"#celebration"), `card now that ${sheet} closed`, 500);
+    assert.equal(await p.evaluate(() => document.activeElement.id), "keep");
+    await wait(550);
+    await picture(p,`shell-ending-card-${width}x${height}`);
+  }
+}));
+
+test("a deleted room or a visitor sent away cancels both the farm card and the playing dance", () => using({ welcomeState:autumn }, async (c,p) => {
+  await p.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...args) => later(fn, ms === 8000 ? 1200 : ms, ...args); });
+  for (const code of ["room", "locked"]) {
+    await p.evaluate(() => localStorage.removeItem("celebratedPlace:autumn:first"));
+    await p.reload();
+    await p.evaluate(async () => {
+      const { Audio } = await import("/audio.js"), dance = Audio.prototype.farmDance, play = Audio.prototype.accordion;
+      window.accordionNotes = 0;
+      Audio.prototype.farmDance = function () { window.playingDance = this; return dance.call(this); };
+      Audio.prototype.accordion = function (...args) { accordionNotes++; return play.apply(this, args); };
+    });
+    await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+    c.state.unlocked.forno = true; c.state.done = true; c.state.doneIn.push("autumn"); c.snap([{e:"done"}]);
+    await until(() => p.evaluate(() => window.accordionNotes > 0 && localStorage.getItem("celebratedPlace:autumn:first") === "1"), "playing with card pending");
+    if (code === "locked") {
+      await p.locator("#upgrades").click();
+      await wait(1300); // also cancel a card that was already due but is waiting for a sheet
+    }
+    c.socket.send(JSON.stringify({t:"err", code}));
+    await until(() => visible(p,"#start"), "back at the start");
+    const count = await p.evaluate(() => accordionNotes);
+    assert.equal(await p.evaluate(() => playingDance.later.length), 0);
+    await wait(1400);
+    assert.equal(await visible(p,"#celebration"), false);
+    assert.equal(await p.evaluate(() => accordionNotes), count, "no more notes on the start screen");
+    assert.equal(await p.evaluate(() => document.activeElement.id === "keep"), false);
+  }
+}));
+
+test("hiding the page drops scheduled bell strokes, dance notes and fireworks but keeps the ambience", () => using({}, async (c,p) => {
+  const result = await p.evaluate(async () => {
+    const { Audio } = await import("/audio.js"), a = new Audio();
+    let hidden = false, suspended = 0, resumed = 0, id = 0;
+    Object.defineProperty(document, "hidden", {configurable:true, get:() => hidden});
+    const later = window.setTimeout, clear = window.clearTimeout, pending = new Map(), tails = [];
+    const makeBus = () => ({connected:true, connect(){}, disconnect(){this.connected = false;}});
+    const param = {value:0, setValueAtTime(){}, exponentialRampToValueAtTime(){}};
+    const source = () => ({connect(n){return n;}, frequency:param, start(at){tails.push(at);}, stop(){}});
+    const ambience = {bus:{value:.006}};
+    a.ctx = {
+      state:"running", currentTime:1, sampleRate:8, destination:{},
+      suspend(){suspended++; this.state = "suspended"; return Promise.resolve();},
+      resume(){resumed++; this.state = "running"; return Promise.resolve();},
+      createGain(){return Object.assign(makeBus(), {gain:param});}, createOscillator:source, createBufferSource:source,
+      createBiquadFilter(){return {connect(n){return n;}, frequency:param};}, createBuffer(){return {getChannelData(){return new Float32Array(8);}};},
+    };
+    a.muted = false; a.noise = ambience; a.ambienceGain = ambience.bus;
+    try {
+      window.setTimeout = (fn, ms) => { pending.set(++id, {fn, ms}); return id; };
+      window.clearTimeout = id => pending.delete(id);
+      return ["autumn", "summer"].map(place => {
+        a.effects = makeBus(); a.place = place; const bus = a.effects;
+        tails.length = 0;
+        if (place === "autumn") a.bell();
+        a.special({e:"done"});
+        if (place === "summer") pending.values().next().value.fn(); // one rocket has started and queued its sparkle
+        const scheduled = pending.size, delayed = tails.some(time => time > a.ctx.currentTime);
+        hidden = true; document.dispatchEvent(new Event("visibilitychange"));
+        hidden = false; document.dispatchEvent(new Event("visibilitychange"));
+        return {scheduled, delayed, pending:pending.size, disconnected:!bus.connected, renewed:a.effects !== bus,
+          ambience:a.noise === ambience && a.ambienceGain === ambience.bus, suspended, resumed, playing:a.playing};
+      });
+    } finally { window.setTimeout = later; window.clearTimeout = clear; delete document.hidden; }
+  });
+  for (const [i, stats] of result.entries()) {
+    assert.ok(stats.scheduled > 0 && stats.delayed, "JS timers and future Web Audio nodes were scheduled");
+    assert.deepEqual(stats, {scheduled:stats.scheduled, delayed:true, pending:0, disconnected:true, renewed:true, ambience:true, suspended:i+1, resumed:i+1, playing:true});
+  }
+}));
+
+const boxesOverlap = (a,b) => a && b && a.x < b.x+b.width && a.x+a.width > b.x && a.y < b.y+b.height && a.y+a.height > b.y;
+
+test("the whole cart arrow dodges moving names and buttons; layout is measured four times a second or on resize", () => using({welcomeState:autumn}, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,"#arrival"), "arrived");
+  await p.evaluate(async S => {
+    const { HUD } = await import("/hud.js");
+    window.cartHUD = new HUD(() => {}, {muted:true}); cartHUD.setPlace(S,"names");
+    window.cartState = S; S.feasts = {festa:{st:"order", x:-1}};
+  }, c.state);
+  const marker = p.locator(".cart-marker").last(), direction = marker.locator(".cart-direction");
+  for (const [width,height] of shellSizes) {
+    await p.setViewportSize({width,height});
+    const stats = await p.evaluate(() => {
+      const h = cartHUD, S = cartState;
+      const pid = Object.keys(S.players)[0];
+      S.players.remote = {...S.players[pid], id:"remote", name:"Amiga da Lia", x:-1, z:0};
+      let at = innerHeight / 2, clock = 1200, reads = 0;
+      const world = {screenOf:(x, y) => ({x:-100,y: y === 1 ? at : innerHeight / 2, visible:true})};
+      const rect = Element.prototype.getBoundingClientRect;
+      Object.defineProperty(performance,"now",{configurable:true,value:() => clock});
+      try {
+        Element.prototype.getBoundingClientRect = function () { reads++; return rect.call(this); };
+        h.updateNames(S,pid,world); h.updateCartMarker(S,world);
+        const initial = reads;
+        for (let n = 1; n < 15; n++) { clock += 16; h.updateCartMarker(S,world); }
+        const between = reads;
+        clock += 250; h.updateCartMarker(S,world); const refreshed = reads;
+        at = parseFloat(h.cartMarker.style.top); // the name moves while the cached measurements are still current
+        h.updateNames(S,pid,world); h.updateCartMarker(S,world);
+        return {initial, between, refreshed, moved:parseFloat(h.cartMarker.style.top) !== at};
+      } finally { Element.prototype.getBoundingClientRect = rect; delete performance.now; }
+    });
+    assert.ok(stats.initial > 0, "measures on each resize");
+    assert.equal(stats.between, stats.initial, "no more obstacle layouts for another 224 ms");
+    assert.equal(stats.refreshed, stats.initial * 2, "one more pass after the interval");
+    assert.ok(stats.moved, "fresh name position used immediately");
+    const name = await p.locator(".player-arrow").last().boundingBox();
+    for (const box of [await marker.boundingBox(), await direction.boundingBox()]) assert.ok(box && !boxesOverlap(box,name), `${width}x${height}: no name overlap`);
+    await picture(p,`shell-cart-name-${width}x${height}`);
+    await p.evaluate(() => {
+      const S = cartState; delete S.players.remote;
+      const world = {screenOf:() => ({x:innerWidth-45, y:innerHeight+200, visible:true})};
+      cartHUD.updateNames(S,Object.keys(S.players)[0],world); cartHUD.updateCartMarker(S,world);
+    });
+    for (const box of [await marker.boundingBox(), await direction.boundingBox()]) {
+      assert.ok(box && box.x >= 0 && box.x+box.width <= width && box.y >= 0 && box.y+box.height <= height);
+      for (const control of await p.locator("#game button:visible, #game .wallet:visible").all()) {
+        assert.ok(!boxesOverlap(box,await control.boundingBox()), `${width}x${height}: no control overlap`);
+      }
+    }
+    await picture(p,`shell-cart-controls-${width}x${height}`);
+  }
+}));
+
+test("the toast and first steps stack clear of the wallet and buttons, even on a sideways phone", () => using({welcomeState:realAutumn, stubWorld:false}, async (c,p) => {
+  await c.join(); await until(async () => !await visible(p,"#arrival") && await visible(p,"#guide"), "arrived and first steps");
+  for (const [width,height] of [...shellSizes, [1280,720]]) {
+    await p.setViewportSize({width,height});
+    c.snap([{e:"bell",id:"festa"}]);
+    await until(async () => await read(p,"#toast") === bellText, "bell toast");
+    const guide = await p.locator("#guide").boundingBox(), toast = await p.locator("#toast").boundingBox();
+    assert.ok(guide && toast && guide.y+guide.height <= toast.y, `${width}x${height}: non-overlapping stack ${JSON.stringify([guide,toast])}`);
+    for (const control of await p.locator("#game button:visible, #game .wallet:visible").all()) {
+      const box = await control.boundingBox();
+      assert.ok(!boxesOverlap(box,toast) && !boxesOverlap(box,guide), `${width}x${height}: does not cover a control`);
+    }
+    await picture(p,`shell-toast-guide-${width}x${height}`);
+    c.snap([{e:"unlock",id:"vine2"}]);
+    await until(async () => await read(p,"#toast") === unlockText("vine2"), "the unlock follows the bell");
+    if (width !== 1280) await picture(p,`shell-toast-unlock-${width}x${height}`);
+    await until(async () => await read(p,"#toast") === "", "clear for the next picture");
+  }
+}));
